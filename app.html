@@ -1656,7 +1656,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-01g-may';
+  var BUILD_ID = '2026-12-01h-may';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -5751,7 +5751,7 @@
   var ADJ_DIFF = ['cap','ra','vao','duoi','tren','trai','phai','truoc','sau','chinh','phu','tho','tinh','hut','day','dung','ngang'];
   function adjSame(a, b){
     var x = adjKey(a), y = adjKey(b); if (!x || !y) return 0;
-    if (x === y) return 1;
+    if (x === y || x.replace(/ /g,'') === y.replace(/ /g,'')) return 1;
     var A = x.split(' '), B = y.split(' '), n = A.filter(function(t){ return B.indexOf(t) >= 0; }).length;
     var odd = A.filter(function(t){ return B.indexOf(t) < 0; }).concat(B.filter(function(t){ return A.indexOf(t) < 0; }));
     if (odd.some(function(t){ return ADJ_DIFF.indexOf(t) >= 0 || /[0-9]/.test(t); })) return 0;
@@ -5815,7 +5815,7 @@
       // trùng hẳn xét trước, rồi mới tới gần giống
       var left = [];
       (parsed.names || []).forEach(function(n){
-        var i = items.findIndex(function(it, k){ return !used[k] && adjKey(it.name) === adjKey(n); });
+        var i = items.findIndex(function(it, k){ return !used[k] && adjKey(it.name).replace(/ /g,'') === adjKey(n).replace(/ /g,''); });
         if (i >= 0) used[i] = {name:n, exact:true}; else left.push(n);
       });
       left.forEach(function(n){
@@ -6033,6 +6033,8 @@
                 txt = txt.normalize('NFC').replace(/\s+/g,' ').trim();
                 // PDF Word hay tách phụ âm cuối khỏi chữ có dấu ("tấ n", "máy ngh iền" kiểu cũ): nối lại "<chữ có dấu> + n/m/c/t/p/ng/nh/ch" đứng lẻ
                 txt = txt.replace(/([áàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ])\s(ng|nh|ch|n|m|c|t|p)(?=\s|$|[:,.;)])/g, '$1$2');
+                // Cũng nối nguyên âm cuối bị tách: "tả i", "liệ u", "má y" (trừ "y tế")
+                txt = txt.replace(/([áàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ])\s(i|u|o|y(?!\s*tế))(?![a-zA-ZÀ-ỹ0-9])/gi, '$1$2');
                 if (txt) allLines.push(txt);
               });
             });
