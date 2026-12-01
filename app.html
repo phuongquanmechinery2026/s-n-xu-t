@@ -1542,7 +1542,8 @@
       <div class="pq-navlbl">Đơn hàng</div>
       <div class="tab" data-view="current" data-group="donhang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h7M18 4v4M15 16v4"/></svg>Công việc hiện tại <span class="count" id="countCurrent">0</span></div>
       <div class="tab" data-view="yearly" data-group="donhang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l3 4v14H4V7zM8 12h8M8 16h5"/></svg>Tổng đơn hàng trong năm <span class="count" id="countYearly">0</span></div>
-      <div class="tab" data-view="hoso" data-group="donhang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4zM9 14l2 2 4-4"/></svg>Dự toán &amp; Hoàn công <span class="count" id="countHoso" style="display:none;">0</span></div>
+      <div class="tab" data-view="dutoan" data-group="donhang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4zM12 10v7M9.5 12h5M9.5 15h5"/></svg>Dự toán <span class="count" id="countDt" style="display:none;">0</span></div>
+      <div class="tab" data-view="hoancong" data-group="donhang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4zM9 14l2 2 4-4"/></svg>Hoàn công <span class="count" id="countHc" style="display:none;">0</span></div>
       <div class="pq-navlbl">Vật tư &amp; Kho</div>
       <div class="tab" data-view="mrp" data-group="vattukho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/></svg>Vật tư cần mua</div>
       <div class="tab" data-view="reqdate" data-group="vattukho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-9-9"/></svg>Vật tư theo ngày yêu cầu</div>
@@ -1655,7 +1656,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-01e-may';
+  var BUILD_ID = '2026-12-01f-may';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2330,7 +2331,7 @@
   var NAV_GROUPS = [
     {key:'tongquan', label:'Tổng quan', views:['dashboard']},
     {key:'congviec', label:'Công việc', views:['tasks','kanban','alerts','tcal']},
-    {key:'donhang',  label:'Đơn hàng',  views:['current','yearly','hoso']},
+    {key:'donhang',  label:'Đơn hàng',  views:['current','yearly','dutoan','hoancong']},
     {key:'vattukho', label:'Vật tư & Kho', views:['mrp','reqdate','pr','xuat','issue','kho']},
     {key:'kehoach',  label:'Kế hoạch', views:['plan','lich','tiendo']},
     {key:'sheets',   label:'Sheets tham khảo', views:['electric']}
@@ -2385,7 +2386,7 @@
     try { var ca = document.getElementById('countAlert'); if (ca){ var nA = cvAlertCount(); ca.textContent = nA; ca.style.display = nA ? '' : 'none'; } } catch(e){}
     var main = document.getElementById('main');
     // Màn hình bảng/chi tiết -> rộng gần hết màn hình; Tổng quan/Kế hoạch -> vừa phải.
-    main.classList.toggle('main-wide', ['hoso','current','yearly','order','mrp','reqdate','kho','electric','lich','tiendo','pr','issue','tasks','kanban','xuat','alerts','tcal'].indexOf(STATE.view)>=0);
+    main.classList.toggle('main-wide', ['dutoan','hoancong','current','yearly','order','mrp','reqdate','kho','electric','lich','tiendo','pr','issue','tasks','kanban','xuat','alerts','tcal'].indexOf(STATE.view)>=0);
     if (STATE.view==='dashboard') main.innerHTML = renderDashboardPQ();
     else if (STATE.view==='current'){
       // Khi lọc "Đã giao": phải hiện được các đơn ĐÃ giao (không thì bấm chip
@@ -2411,7 +2412,7 @@
     else if (STATE.view==='issue') main.innerHTML = renderIssue();
     else if (STATE.view==='xuat') main.innerHTML = renderXuat();
     else if (STATE.view==='electric') main.innerHTML = renderElectric();
-    else if (STATE.view==='hoso') main.innerHTML = renderHoso();
+    else if (STATE.view==='dutoan' || STATE.view==='hoancong') main.innerHTML = renderHoso(STATE.view);
     try { codeLinks(); } catch(e){ console.error('links', e); }
     wireDynamic();
     resyncStatusColors();
@@ -5428,18 +5429,20 @@
      Trừ đơn Nhà xưởng, đơn cũ không mã và đơn đã bấm "Không cần". */
   var ROUTE = {pending:null, tries:0};
   var HC_FROM = '2026-03-01';
-  var HOSO = {map:null, ts:0, busy:false, off:false, filter:'dt_giao', sel:{}};
+  var HOSO = {map:null, ts:0, busy:false, off:false, f:{dutoan:'thieu', hoancong:'thieu'}, sel:{}};
+  function isHosoView(v){ return v==='dutoan' || v==='hoancong'; }
   function routeHash(){
     var h = '#' + (STATE.dept==='dien' ? 'dien' : 'ck') + '/' + STATE.view;
     if (STATE.view==='order' && STATE.currentOrderId) h += '/' + encodeURIComponent(STATE.currentOrderId) + '/' + (STATE.orderTab||'vt');
-    if (STATE.view==='hoso') h += '/' + HOSO.filter;
+    if (isHosoView(STATE.view)) h += '/' + HOSO.f[STATE.view];
     return h;
   }
   function routeParse(h){
     var m = /^#(ck|dien)\/([a-z]+)(?:\/([^\/]+))?(?:\/([^\/]+))?$/.exec(h || ''); if (!m) return null;
     var r = {dept: m[1]==='dien' ? 'dien' : 'cokhi', view:m[2]}, a = m[3] ? decodeURIComponent(m[3]) : '', b = m[4] ? decodeURIComponent(m[4]) : '';
     if (r.view==='order'){ r.id = a; r.tab = b || 'vt'; if (!a) return null; }
-    else if (r.view==='hoso'){ if (a==='don') r.modal = b; else r.filter = a; }
+    else if (r.view==='hoso'){ if (a==='don') r.modal = b; r.view = (a||'').indexOf('hc')===0 ? 'hoancong' : 'dutoan'; }   // link kiểu cũ
+    else if (isHosoView(r.view)) r.filter = a;
     else if (!groupOfView(r.view)) return null;
     return r;
   }
@@ -5455,7 +5458,11 @@
     ROUTE.pending = null;
     if (r.dept !== STATE.dept) setDept(r.dept);
     if (r.view==='order') openOrder(r.id, r.tab);
-    else { if (r.filter) HOSO.filter = r.filter; setView(r.view); }
+    else {
+      if (r.modal && r.view==='dutoan' && !showDt()) r.view = 'hoancong';
+      if (r.filter && isHosoView(r.view)) HOSO.f[r.view] = r.filter;
+      setView(r.view);
+    }
     if (r.modal) openHoso(r.modal);
     NAV.last = navKey(); try { history.replaceState(history.state, '', location.pathname + location.search + routeHash()); } catch(e){}
   }
@@ -5515,7 +5522,7 @@
       if (!j || !j.ok) return;
       var changed = JSON.stringify(HOSO.map) !== JSON.stringify(j.items);
       HOSO.map = j.items;
-      if (changed && (STATE.view==='dashboard' || STATE.view==='hoso') && !document.querySelector('.modal-backdrop')) renderAll(); else hosoBadge();
+      if (changed && (STATE.view==='dashboard' || isHosoView(STATE.view)) && !document.querySelector('.modal-backdrop')) renderAll(); else hosoBadge();
     }).catch(function(){ HOSO.busy = false; HOSO.ts = Date.now(); });
   }
   function hosoInfo(o){ return (HOSO.map && HOSO.map[o.id]) || {dt:0, hc:0, dtSkip:false, hcSkip:false}; }
@@ -5546,105 +5553,89 @@
     });
   }
   function delivered(o){ return rollupStatus(o)==='ĐÃ GIAO'; }
-  function hosoCounts(){
-    var L = activeOrders(), c = {dt:0, dtG:0, hc:0, hcG:0};
-    L.forEach(function(o){
-      if (missDt(o)){ c.dt++; if (delivered(o)) c.dtG++; }
-      if (missHc(o)){ c.hc++; if (delivered(o)) c.hcG++; }
-    });
-    return c;
+  // 2 trang riêng (anh Quốc duyệt mẫu 01/12): chỉ đơn ĐÃ GIAO; lọc Tất cả / Chưa có / Đã có / Bỏ; mặc định Chưa có
+  var HOSO_CHIPS = [['all','Tất cả'], ['thieu','Chưa có'], ['have','Đã có'], ['skip','Bỏ']];
+  function hosoUniverse(o, kind){ return delivered(o) && (kind==='dutoan' ? needDt(o) : needHc(o)); }
+  function hosoState(o, kind){
+    var x = hosoInfo(o), dt = kind==='dutoan';
+    if ((dt ? x.dt : x.hc) || (dt ? x.dtHave : x.hcHave)) return 'have';
+    return (dt ? x.dtSkip : x.hcSkip) ? 'skip' : 'miss';
   }
+  function hosoCount(kind, state){ return activeOrders().filter(function(o){ return hosoUniverse(o, kind) && (!state || hosoState(o, kind)===state); }).length; }
   function hosoBadge(){
-    var el = document.getElementById('countHoso'); if (!el) return;
-    if (!HOSO.map){ el.style.display = 'none'; return; }
-    var n = activeOrders().filter(function(o){ return delivered(o) && ((showDt() && missDt(o)) || (showHc() && missHc(o))); }).length;
-    el.textContent = n; el.style.display = n ? '' : 'none';
+    [['countDt','dutoan', showDt()], ['countHc','hoancong', showHc()]].forEach(function(x){
+      var el = document.getElementById(x[0]); if (!el) return;
+      var n = (HOSO.map && x[2]) ? hosoCount(x[1], 'miss') : 0;
+      el.textContent = n; el.style.display = n ? '' : 'none';
+    });
   }
   function hosoDash(){
-    if (!HOSO.map) return '';
-    var c = hosoCounts();
-    var card = function(filter, title, g, all, color){
-      return '<div role="button" tabindex="0" data-hoso-go="'+filter+'" style="flex:1;min-width:260px;cursor:pointer;background:var(--surface,#fff);border:1px solid var(--border,#dde1dd);border-left:6px solid '+color+';border-radius:14px;padding:14px 18px;">'+
-        '<div style="font-weight:700;">'+title+'</div><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;"><b class="num" style="font-size:30px;color:'+color+';">'+g+'</b><span>đơn <b>đã giao máy</b> còn thiếu</span></div>'+
-        '<div class="hint-txt">Tính cả đơn chưa giao: '+all+' đơn · bấm để xem danh sách</div></div>';
+    if (!HOSO.map || (!showDt() && !showHc())) return '';
+    var card = function(view, title, color){
+      return '<div role="button" tabindex="0" data-hoso-go="'+view+'" style="flex:1;min-width:260px;cursor:pointer;background:var(--surface,#fff);border:1px solid var(--border,#dde1dd);border-left:6px solid '+color+';border-radius:14px;padding:14px 18px;">'+
+        '<div style="font-weight:700;">'+title+'</div><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;"><b class="num" style="font-size:30px;color:'+color+';">'+hosoCount(view,'miss')+'</b><span>đơn <b>đã giao máy</b> còn thiếu</span></div>'+
+        '<div class="hint-txt">Bấm để xem danh sách</div></div>';
     };
-    if (!showDt() && !showHc()) return '';
-    return '<div style="display:flex;gap:14px;flex-wrap:wrap;margin:0 0 16px;">'+(showDt() ? card('dt_giao','💰 Cần dự toán (đơn 2026)', c.dtG, c.dt, '#d97706') : '')+(showHc() ? card('hc_giao','📐 Cần bản vẽ hoàn công (từ 03/2026)', c.hcG, c.hc, '#2563eb') : '')+'</div>';
+    return '<div style="display:flex;gap:14px;flex-wrap:wrap;margin:0 0 16px;">'+(showDt() ? card('dutoan','💰 Cần dự toán (đơn 2026)', '#d97706') : '')+(showHc() ? card('hoancong','📐 Cần bản vẽ hoàn công (từ 03/2026)', '#2563eb') : '')+'</div>';
   }
-  var HOSO_FILTERS = [['dt_giao','Đã giao · thiếu dự toán'], ['hc_giao','Đã giao · thiếu hoàn công'], ['dt','Tất cả thiếu dự toán'], ['hc','Tất cả thiếu hoàn công'], ['all','Tất cả còn thiếu'], ['xong','Đã có / Đã bỏ']];
-  // Danh sách làm việc chỉ hiện việc CÒN THIẾU. Cái đã có / đã bỏ chỉ xem ở mục "Đã có / Đã bỏ".
-  function hosoMissing(o){ return (showDt() && missDt(o)) || (showHc() && missHc(o)); }
-  function hosoDone(o, kind){ var x = hosoInfo(o); return kind==='dutoan' ? !!(x.dt || x.dtHave || x.dtSkip) : !!(x.hc || x.hcHave || x.hcSkip); }
-  function hosoMatch(o, f){
-    if (!needDt(o)) return false;
-    if (f==='dt_giao') return delivered(o) && missDt(o);
-    if (f==='hc_giao') return delivered(o) && missHc(o);
-    if (f==='dt') return missDt(o);
-    if (f==='hc') return missHc(o);
-    if (f==='xong') return (showDt() && hosoDone(o,'dutoan')) || (showHc() && hosoDone(o,'hoancong'));
-    return hosoMissing(o);
+  // Tên khách rút gọn: bỏ người liên hệ, số điện thoại, thiết bị phía sau và chữ "Công ty TNHH / CP"
+  function hosoShortName(o){
+    var full = String(o.customerInfo || orderTitle(o) || '').replace(/\s+/g,' ').trim();
+    var t = full.split(/\s*[—–]\s*|\s+-\s*|-\s+|\s+(?:Mr|Mrs|Ms)\.?\s+|\s+0\d{2,3}[ .]?\d{3}/i)[0].trim();
+    t = t.replace(/^(?:(?:công ty|cty|ct|tnhh|cổ phần|cp|mtv|một thành viên)(?=\s|$)[\s.]*)+/i, '').trim();
+    return t.length >= 3 ? t : full;
   }
-  function hosoCell(o, kind){
-    var x = hosoInfo(o), dt = kind==='dutoan', n = dt ? x.dt : x.hc, skip = dt ? x.dtSkip : x.hcSkip, have = dt ? x.dtHave : x.hcHave, need = dt ? needDt(o) : needHc(o);
-    var done = hosoDone(o, kind), showDone = HOSO.filter === 'xong';
-    var btn = function(mark, label, title, cls){ return '<button class="hs-btn '+(cls||'')+'" data-hoso-mark="'+esc(o.id)+'" data-kind="'+kind+'" data-mark="'+mark+'" title="'+title+'">'+label+'</button>'; };
-    if (showDone){
-      if (!done) return '<span class="hs-dash">—</span>';
-      var undo = canMarkHoso() && !n ? btn('', '↺ Trả lại', 'Trả lại: chưa có') : '';
-      if (n) return '<span class="pill pill-good">✓ Đã có ('+n+' file)</span>';
-      return (have ? '<span class="pill pill-good">✓ Đã có</span>' : '<span class="pill pill-neutral">Đã bỏ</span>') + undo;
-    }
-    if (done || !need) return '<span class="hs-dash">—</span>';
-    return canMarkHoso() ? btn('have', '✓ Đã có', 'Đã có sẵn, không cần nạp file', 'ok') + btn('skip', '✕ Bỏ', 'Đơn này không cần', 'no') : '<span class="hs-miss">Chưa có</span>';
-  }
-  function renderHoso(){
+  function renderHoso(kind){
+    var dt = kind==='dutoan', title = dt ? 'Dự toán' : 'Hoàn công';
     if (HOSO.off) return '<div class="empty-note">Mục này chỉ dùng trên bản web (chetao.onrender.com).</div>';
-    if (!HOSO.map) return '<div class="empty-note">Đang tải danh sách hồ sơ…</div>';
-    var vDt = showDt(), vHc = showHc();
-    if (!vDt && !vHc) return '<div class="empty-note">Tài khoản của bạn không xem mục Dự toán / Hoàn công.</div>';
-    var FL = HOSO_FILTERS.filter(function(f){ return (vDt || f[0].indexOf('dt') !== 0) && (vHc || f[0].indexOf('hc') !== 0); });
-    if (!FL.some(function(f){ return f[0]===HOSO.filter; })) HOSO.filter = FL[0][0];
-    // đang xem danh sách dự toán thì chỉ hiện cột dự toán (hoàn công cũng vậy) cho gọn
-    var cDt = vDt && HOSO.filter.indexOf('hc') !== 0, cHc = vHc && HOSO.filter.indexOf('dt') !== 0;
-    var all = activeOrders(), q = stripDiacritics(STATE.search || '').toLowerCase().trim();
-    var text = function(o){ return (o.code||'')+' '+(o.customerInfo||'')+' '+(o.items||[]).map(function(i){ return i.name||''; }).join(' '); };
-    var rows = all.filter(function(o){ return hosoMatch(o, HOSO.filter) && (!q || stripDiacritics(text(o)).toLowerCase().indexOf(q) >= 0); })
-      .sort(function(a,b){ return a.code < b.code ? 1 : -1; });
+    if (!HOSO.map) return '<div class="empty-note">Đang tải danh sách…</div>';
+    if (!(dt ? showDt() : showHc())) return '<div class="empty-note">Tài khoản của bạn không xem mục '+title+'.</div>';
+    if (!HOSO_CHIPS.some(function(c){ return c[0]===HOSO.f[kind]; })) HOSO.f[kind] = 'thieu';
+    var f = HOSO.f[kind], want = {thieu:'miss', have:'have', skip:'skip'}[f];
+    var uni = activeOrders().filter(function(o){ return hosoUniverse(o, kind); });
+    var q = stripDiacritics(STATE.search || '').toLowerCase().trim();
+    var rows = uni.filter(function(o){
+      if (want && hosoState(o, kind) !== want) return false;
+      return !q || stripDiacritics((o.code||'')+' '+(o.customerInfo||'')+' '+(o.items||[]).map(function(i){ return i.name||''; }).join(' ')).toLowerCase().indexOf(q) >= 0;
+    }).sort(function(a,b){ return a.code < b.code ? 1 : -1; });
     var h = '<style>.hoso-panel .panel-body{padding:14px 16px;}'+
-      '.hs-chips{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;}.hs-chips .btn{font-size:15px;padding:9px 16px;}'+
+      '.hs-chips{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;}.hs-chips .btn{font-size:15px;padding:9px 18px;border-radius:999px;}'+
       '.hoso-tbl{width:100%;border-collapse:collapse;font-size:15.5px;}.hoso-tbl th{text-align:left;padding:11px 10px;background:var(--surface-2,#f1f3f4);font-size:13px;text-transform:uppercase;color:var(--text-muted,#667);white-space:nowrap;}'+
       '.hoso-tbl td{padding:12px 10px;border-top:1px solid var(--border,#dfe4e2);vertical-align:middle;}.hoso-tbl tbody tr:nth-child(even) td{background:rgba(120,140,150,.06);}'+
-      '.hoso-tbl .code-link{font-size:17px;white-space:nowrap;}.hs-cus{font-weight:700;line-height:1.35;}.hs-items{margin:4px 0 0;padding:0 0 0 18px;font-size:14px;line-height:1.45;color:var(--text-muted,#556);}'+
-      '.hs-date{font-size:15px;white-space:nowrap;}.hs-st{margin-top:5px;}.hoso-tbl .nw{white-space:nowrap;}'+
+      '.hoso-tbl .code-link{font-size:17px;white-space:nowrap;}.hs-cus{font-weight:700;line-height:1.35;}.hs-items{margin:3px 0 0;font-size:14.5px;line-height:1.45;color:var(--text-muted,#556);}'+
+      '.hs-date{font-size:15px;white-space:nowrap;}.hoso-tbl .nw{white-space:nowrap;}'+
       '.hs-btn{font:inherit;font-size:14.5px;font-weight:700;padding:8px 14px;margin:2px 6px 2px 0;border-radius:8px;cursor:pointer;border:1.5px solid var(--border,#cfd6d3);background:var(--surface,#fff);color:inherit;}'+
-      '.hs-btn.ok{border-color:#2f8f5b;color:#17693f;}.hs-btn.no{color:#7a6a66;}.hs-btn:hover{filter:brightness(.95);}.hs-dash{color:var(--text-muted,#99a);}.hs-miss{color:#b45309;font-weight:700;}'+
-      '.hoso-tbl input[type=checkbox],.hs-all{width:20px;height:20px;cursor:pointer;}.hs-bulk{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 10px;font-size:15px;}.hs-bulk .btn{font-size:14.5px;padding:7px 14px;}'+
+      '.hs-btn.ok{border-color:#2f8f5b;color:#17693f;}.hs-btn.no{color:#7a6a66;}.hs-btn:hover{filter:brightness(.95);}.hs-miss{color:#b45309;font-weight:700;margin-right:6px;}'+
+      '.hoso-tbl input[type=checkbox]{width:20px;height:20px;cursor:pointer;}.hs-bulk{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 10px;font-size:15px;}.hs-bulk .btn{font-size:14.5px;padding:7px 14px;}'+
       '@media (min-width:1101px){#app main .hoso-panel,#app main .hoso-panel .panel-body{overflow:visible;}#app main table.hoso-tbl thead th{position:sticky;top:var(--topbar-h,59px);z-index:12;box-shadow:0 2px 4px rgba(19,33,50,.12);}}'+
       '@media (max-width:1100px){.hoso-wrap{overflow:auto;}}</style>';
-    h += '<div class="panel hoso-panel"><div class="panel-head"><h2>'+esc(hosoTitle())+' — '+(STATE.dept==='dien'?'Điện':'Cơ khí')+'</h2><span class="pqd-meta" style="font-size:15px;">'+rows.length+' đơn</span></div><div class="panel-body">';
-    h += '<div class="hs-chips">' + FL.map(function(f){
-      var n = all.filter(function(o){ return hosoMatch(o, f[0]); }).length;
-      return '<button class="btn'+(HOSO.filter===f[0]?' btn-primary':'')+'" data-hoso-filter="'+f[0]+'">'+f[1]+' ('+n+')</button>';
+    h += '<div class="panel hoso-panel"><div class="panel-head"><h2>'+title+' — '+(STATE.dept==='dien'?'Điện':'Cơ khí')+'</h2><span class="pqd-meta" style="font-size:15px;">Đơn đã giao máy'+(dt ? ' trong năm 2026' : ' từ tháng 3/2026')+'</span></div><div class="panel-body">';
+    h += '<div class="hs-chips">' + HOSO_CHIPS.map(function(c){
+      var n = c[0]==='all' ? uni.length : uni.filter(function(o){ return hosoState(o, kind)==={thieu:'miss', have:'have', skip:'skip'}[c[0]]; }).length;
+      return '<button class="btn'+(f===c[0]?' btn-primary':'')+'" data-hoso-filter="'+c[0]+'">'+c[1]+' ('+n+')</button>';
     }).join('') + '</div>';
-    if (!rows.length) return h + '<div class="empty-note">'+(HOSO.filter==='xong' ? 'Chưa có đơn nào được đánh dấu.' : 'Không còn đơn nào thiếu trong mục này.')+'</div></div></div>';
-    var marker = canMarkHoso() && HOSO.filter !== 'xong', selIds = rows.filter(function(o){ return HOSO.sel[o.id]; });
+    if (!rows.length) return h + '<div class="empty-note">'+(f==='thieu' ? 'Không còn đơn nào thiếu '+title.toLowerCase()+'.' : 'Không có đơn nào trong mục này.')+'</div></div></div>';
+    var canMk = canMarkHoso(), marker = canMk && f==='thieu', selIds = rows.filter(function(o){ return HOSO.sel[o.id]; });
     if (marker){
-      var bb = function(kind, mark, label){ return '<button class="btn" data-hoso-bulk="'+kind+'" data-mark="'+mark+'">'+label+'</button>'; };
-      if (selIds.length) h += '<div class="hs-bulk"><b>Đã chọn '+selIds.length+' đơn:</b> '+(cDt ? '<span>Dự toán</span>'+bb('dutoan','have','✓ Đã có')+bb('dutoan','skip','✕ Bỏ') : '')+
-        (cHc ? '<span style="margin-left:10px;">Hoàn công</span>'+bb('hoancong','have','✓ Đã có')+bb('hoancong','skip','✕ Bỏ') : '')+'</div>';
-      else h += '<p class="hint-txt" style="margin:0 0 10px;font-size:14px;">Tích ô đầu dòng để "Đã có" / "Bỏ" nhiều đơn một lượt. Đơn đã đánh dấu sẽ ẩn khỏi danh sách này.</p>';
+      if (selIds.length) h += '<div class="hs-bulk"><b>Đã chọn '+selIds.length+' đơn:</b><button class="btn" data-hoso-bulk="'+kind+'" data-mark="have">✓ Đã có</button><button class="btn" data-hoso-bulk="'+kind+'" data-mark="skip">✕ Bỏ</button></div>';
+      else h += '<p class="hint-txt" style="margin:0 0 10px;font-size:14px;">Bấm "Đã có" hoặc "Bỏ" thì dòng đó rời khỏi danh sách này ngay. Muốn làm nhiều đơn một lượt thì tích ô đầu dòng.</p>';
     }
-    h += '<div class="hoso-wrap"><table class="hoso-tbl"><thead><tr>'+(marker ? '<th><input type="checkbox" class="hs-all" data-hoso-all title="Chọn tất cả đơn đang hiện"'+(selIds.length===rows.length?' checked':'')+'></th>' : '')+
-      '<th>Mã đơn</th><th style="width:45%;">Khách hàng / hạng mục</th><th>Ngày giao</th>'+(cDt?'<th>Dự toán</th>':'')+(cHc?'<th>Hoàn công</th>':'')+'<th></th></tr></thead><tbody>';
+    h += '<div class="hoso-wrap"><table class="hoso-tbl"><thead><tr>'+(marker ? '<th><input type="checkbox" data-hoso-all title="Chọn tất cả đơn đang hiện"'+(selIds.length===rows.length?' checked':'')+'></th>' : '')+
+      '<th>Mã đơn</th><th style="width:48%;">Khách hàng và hạng mục</th><th>Ngày giao</th><th>'+title+'</th></tr></thead><tbody>';
     rows.forEach(function(o){
-      var d = pqdHeadDate(o);
+      var d = pqdHeadDate(o), st = hosoState(o, kind), x = hosoInfo(o), nf = dt ? x.dt : x.hc;
       var items = (o.items||[]).map(function(i){ return String(i.name||'').trim(); }).filter(Boolean);
-      var list = items.length ? '<ul class="hs-items">'+items.slice(0,4).map(function(n){ return '<li>'+esc(n)+'</li>'; }).join('')+(items.length>4 ? '<li>… còn '+(items.length-4)+' hạng mục</li>' : '')+'</ul>' : '';
+      var list = items.slice(0,4).map(function(n){ return '<div>'+esc(n)+'</div>'; }).join('')+(items.length>4 ? '<div>… còn '+(items.length-4)+' hạng mục</div>' : '');
+      var mk = function(mark, label, cls){ return '<button class="hs-btn '+cls+'" data-hoso-mark="'+esc(o.id)+'" data-kind="'+kind+'" data-mark="'+mark+'">'+label+'</button>'; };
+      var cell;
+      if (st==='miss') cell = canMk ? mk('have','✓ Đã có','ok') + mk('skip','✕ Bỏ','no') : '<span class="hs-miss">Chưa có</span>';
+      else if (st==='have') cell = '<span class="pill pill-good" style="margin-right:6px;">✓ Đã có'+(nf ? ' ('+nf+' file)' : '')+'</span>' + (canMk && !nf ? mk('','↺ Trả lại','no') : '');
+      else cell = '<span class="pill pill-neutral" style="margin-right:6px;">Đã bỏ</span>' + (canMk ? mk('','↺ Trả lại','no') : '');
       h += '<tr>'+(marker ? '<td><input type="checkbox" data-hoso-sel="'+esc(o.id)+'"'+(HOSO.sel[o.id]?' checked':'')+'></td>' : '')+
-        '<td><button class="code-link" data-goto-vt="'+esc(o.id)+'">'+esc(o.code)+'</button></td><td><div class="hs-cus">'+esc(o.customerInfo || orderTitle(o))+'</div>'+list+'</td>'+
-        '<td><div class="num hs-date">'+(d ? esc(fmtDate(d)) : 'Chưa ghi ngày')+'</div><div class="hs-st">'+remainingPillForOrder(o)+'</div></td>'+
-        (cDt ? '<td class="nw">'+hosoCell(o,'dutoan')+'</td>' : '')+(cHc ? '<td class="nw">'+hosoCell(o,'hoancong')+'</td>' : '')+
-        '<td class="nw"><button class="hs-btn" data-hoso-open="'+esc(o.id)+'">📎 Nạp / xem file</button></td></tr>';
+        '<td><button class="code-link" data-goto-vt="'+esc(o.id)+'">'+esc(o.code)+'</button></td>'+
+        '<td title="'+esc(o.customerInfo||'')+'"><div class="hs-cus">'+esc(hosoShortName(o))+'</div><div class="hs-items">'+list+'</div></td>'+
+        '<td><span class="num hs-date">'+(d ? esc(fmtDate(d)) : 'Chưa ghi ngày')+'</span></td>'+
+        '<td class="nw">'+cell+'<button class="hs-btn" data-hoso-open="'+esc(o.id)+'" data-kind="'+kind+'" title="Nạp hoặc xem file" aria-label="Nạp hoặc xem file">📎 File</button></td></tr>';
     });
     return h + '</tbody></table></div></div></div>';
   }
@@ -5662,16 +5653,17 @@
     var x = hosoInfo(o);
     return ' <button class="btn btn-sm" data-hoso-open="'+esc(o.id)+'" title="Hồ sơ công trình của đơn">💰📐 '+hosoTitle()+''+((x.dt+x.hc) ? ' ('+(x.dt+x.hc)+')' : '')+'</button>';
   }
+  function hosoMenu(view, visible){
+    var t = document.querySelector('.tab[data-view="'+view+'"]'); if (!t) return;
+    if (!visible) t.style.setProperty('display', 'none', 'important'); else if (t.style.getPropertyPriority('display')) t.style.removeProperty('display');
+  }
   function hosoAfterRender(){
-    document.documentElement.classList.toggle('pq-no-hoso', !showDt() && !showHc());
-    var tabHs = document.querySelector('.tab[data-view="hoso"]');
-    if (tabHs) Array.prototype.forEach.call(tabHs.childNodes, function(n){ if (n.nodeType === 3 && n.textContent.trim()) n.textContent = hosoTitle()+' '; });
-    if (tabHs){ if (!showDt() && !showHc()) tabHs.style.setProperty('display', 'none', 'important'); else if (tabHs.style.getPropertyPriority('display')) tabHs.style.removeProperty('display'); }
+    hosoMenu('dutoan', showDt()); hosoMenu('hoancong', showHc());
     hosoBadge();
-    if (STATE.view==='hoso' || STATE.view==='dashboard' || STATE.view==='order') hosoLoad(false);
+    if (isHosoView(STATE.view) || STATE.view==='dashboard' || STATE.view==='order') hosoLoad(false);
     else if (!HOSO.map) hosoLoad(false);
   }
-  function openHoso(orderId){
+  function openHoso(orderId, only){
     closeAnyOpenModal();
     var o = STATE.orders[orderId]; if (!o) return;
     var bd = document.createElement('div'); bd.className = 'modal-backdrop';
@@ -5704,7 +5696,7 @@
     function draw(j){
       if (!j || !j.ok){ body.innerHTML = '<span class="hint-txt">'+esc((j && j.error) || 'Mục này chỉ dùng trên bản web.')+'</span>'; return; }
       HOSO.map = HOSO.map || {}; HOSO.map[orderId] = {dt:j.dt, hc:j.hc, dtSkip:j.dtSkip, hcSkip:j.hcSkip, dtHave:j.dtHave, hcHave:j.hcHave}; hosoBadge();
-      body.innerHTML = (j.canDt ? section(j,'dutoan','💰 Dự toán vật tư / lãi lỗ') : '') + (j.canHc ? section(j,'hoancong','📐 Bản vẽ hoàn công') : '') || '<span class="hint-txt">Tài khoản của bạn không xem mục này.</span>';
+      body.innerHTML = (j.canDt && only!=='hoancong' ? section(j,'dutoan','💰 Dự toán vật tư / lãi lỗ') : '') + (j.canHc && only!=='dutoan' ? section(j,'hoancong','📐 Bản vẽ hoàn công') : '') || '<span class="hint-txt">Tài khoản của bạn không xem mục này.</span>';
     }
     function load(){ auApi(base).then(draw); }
     function post(payload){ return auPost(base, payload).then(function(j){ if (j && j.ok) draw(j); else toast((j && j.error) || 'Chưa lưu được.', 4200); }); }
@@ -5739,17 +5731,14 @@
     if ((v = t.getAttribute('data-hoso-mark'))){ t.disabled = true; hosoMark([v], t.getAttribute('data-kind'), t.getAttribute('data-mark')); return; }
     if ((v = t.getAttribute('data-hoso-bulk'))){
       var mk = t.getAttribute('data-mark');
-      var ids = activeOrders().filter(function(o){ var x = hosoInfo(o), dt = v==='dutoan'; return HOSO.sel[o.id] && hosoMatch(o, HOSO.filter) && (dt ? missDt(o) : missHc(o)); }).map(function(o){ return o.id; });
+      var ids = activeOrders().filter(function(o){ return HOSO.sel[o.id] && hosoUniverse(o, v) && hosoState(o, v)==='miss'; }).map(function(o){ return o.id; });
       if (!ids.length){ toast('Các đơn đã chọn không có đơn nào cần đổi mục này.', 3200); return; }
       showConfirmModal((mk==='have' ? 'Đánh dấu ĐÃ CÓ ' : 'BỎ ')+(v==='dutoan'?'dự toán':'hoàn công')+' cho '+ids.length+' đơn đã chọn? (Bấm ↺ để trả lại.)', function(){ hosoMark(ids, v, mk); });
       return;
     }
-    if ((v = t.getAttribute('data-hoso-open'))) openHoso(v);
-    else if ((v = t.getAttribute('data-hoso-link'))){
-      var o = STATE.orders[v]; if (o) copyText(linkOf('#'+(orderDept(o)==='dien'?'dien':'ck')+'/hoso/don/'+encodeURIComponent(o.id)), 'Đã chép link đơn '+(o.code||'')+'. Gửi nhân viên để nạp file.');
-    }
-    else if ((v = t.getAttribute('data-hoso-filter'))){ HOSO.filter = v; HOSO.sel = {}; renderAll(); try { history.replaceState(history.state, '', location.pathname + location.search + routeHash()); } catch(er){} }
-    else if ((v = t.getAttribute('data-hoso-go'))){ HOSO.filter = v; setView('hoso'); }
+    if ((v = t.getAttribute('data-hoso-open'))) openHoso(v, t.getAttribute('data-kind') || '');
+    else if ((v = t.getAttribute('data-hoso-filter'))){ if (isHosoView(STATE.view)){ HOSO.f[STATE.view] = v; HOSO.sel = {}; renderAll(); try { history.replaceState(history.state, '', location.pathname + location.search + routeHash()); } catch(er){} } }
+    else if ((v = t.getAttribute('data-hoso-go'))){ HOSO.f[v] = 'thieu'; HOSO.sel = {}; setView(v); }
   });
 
   var UNDO = {stack:[], redo:[], snap:{}, userTs:0, applying:false};
