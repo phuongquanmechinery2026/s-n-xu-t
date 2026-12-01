@@ -98,11 +98,12 @@ module.exports = function (ctx) {
     { k: 'dt_ck', g: 'Hồ sơ công trình', n: 'Xem / nạp DỰ TOÁN lãi lỗ — Cơ khí' },
     { k: 'dt_dien', g: 'Hồ sơ công trình', n: 'Xem / nạp DỰ TOÁN lãi lỗ — Điện' },
     { k: 'hc_ck', g: 'Hồ sơ công trình', n: 'Xem / nạp BẢN VẼ HOÀN CÔNG — Cơ khí' },
-    { k: 'hc_dien', g: 'Hồ sơ công trình', n: 'Xem / nạp BẢN VẼ HOÀN CÔNG — Điện' }
+    { k: 'hc_dien', g: 'Hồ sơ công trình', n: 'Xem / nạp BẢN VẼ HOÀN CÔNG — Điện' },
+    { k: 'hs_mark', g: 'Hồ sơ công trình', n: 'Bấm "Đã có" / "Bỏ" dự toán, hoàn công (kế toán, quản lý)' }
   ];
   const PKEYS = PERM_LIST.map(function (x) { return x.k; });
   function permsOf(list) { const o = {}; PKEYS.forEach(function (k) { o[k] = list === true || (list || []).indexOf(k) >= 0; }); return o; }
-  const HOSO_KEYS = ['dt_ck', 'dt_dien', 'hc_ck', 'hc_dien'];
+  const HOSO_KEYS = ['dt_ck', 'dt_dien', 'hc_ck', 'hc_dien', 'hs_mark'];
   // quyen thuong (khong gom ho so) + cac quyen ho so duoc cap rieng
   function std(hs, list) { const o = permsOf(list === undefined ? true : list); HOSO_KEYS.forEach(function (k) { o[k] = hs.indexOf(k) >= 0; }); return o; }
   const DEFAULT_ROLES = {
@@ -113,7 +114,7 @@ module.exports = function (ctx) {
     nv_dien: { name: 'Nhân viên Điện', view: ['cokhi', 'dien'], edit: ['dien'], perms: std(['hc_dien'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
     kysu_ck: { name: 'Kỹ sư Cơ khí', view: ['cokhi', 'dien'], edit: ['cokhi'], perms: std(['dt_ck', 'hc_ck'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
     kysu_dien: { name: 'Kỹ sư Điện', view: ['cokhi', 'dien'], edit: ['dien'], perms: std(['dt_dien', 'hc_dien'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
-    ketoan: { name: 'Kế toán', view: ['cokhi', 'dien'], edit: [], perms: std(['dt_ck', 'dt_dien'], ['purchase', 'warehouse', 'ask_ai']) },
+    ketoan: { name: 'Kế toán', view: ['cokhi', 'dien'], edit: [], perms: std(['dt_ck', 'dt_dien', 'hs_mark'], ['purchase', 'warehouse', 'ask_ai']) },
     thukho: { name: 'Thủ kho', view: ['cokhi', 'dien'], edit: [], perms: permsOf(['warehouse', 'purchase', 'ask_ai']) },
     xem: { name: 'Chỉ xem', view: ['cokhi', 'dien'], edit: [], perms: permsOf([]) },
     nv_tatca: { name: 'Nhân viên (đủ quyền như trước đây)', view: ['cokhi', 'dien'], edit: ['cokhi', 'dien'], perms: std(['hc_ck', 'hc_dien']) }
@@ -122,10 +123,10 @@ module.exports = function (ctx) {
   function saveAuthCfg(c) { const d = ctx.loadColl('auth_settings') || {}; d.cfg = c; ctx.saveColl('auth_settings', d); }
   function settings() {
     const c = authCfg(); let R = (c.roles && Object.keys(c.roles).length) ? c.roles : DEFAULT_ROLES;
-    if (R !== DEFAULT_ROLES && c.v !== 2) { // bang phan quyen luu truoc khi co ho so cong trinh: bo sung quyen mac dinh
+    if (R !== DEFAULT_ROLES) { // bang phan quyen da luu truoc do: quyen ho so moi lay theo mac dinh
       R = clone(R);
       Object.keys(R).forEach(function (id) { const pm = R[id].perms || (R[id].perms = {}); HOSO_KEYS.forEach(function (k) { if (pm[k] === undefined) pm[k] = !!(DEFAULT_ROLES[id] && DEFAULT_ROLES[id].perms[k]); }); });
-      ['kysu_ck', 'kysu_dien', 'ketoan'].forEach(function (id) { if (!R[id]) R[id] = DEFAULT_ROLES[id]; });
+      if (c.v !== 2) ['kysu_ck', 'kysu_dien', 'ketoan'].forEach(function (id) { if (!R[id]) R[id] = DEFAULT_ROLES[id]; });
     }
     return { autoApprove: c.autoApprove !== false, roles: R, defaultByDept: Object.assign({ cokhi: 'nv_cokhi', dien: 'nv_dien', kho: 'thukho', khac: 'xem' }, c.defaultByDept || {}) };
   }
@@ -175,6 +176,7 @@ module.exports = function (ctx) {
     const e = permFor(req); if (!e) return true;
     return !!e.perms[(kind === 'dutoan' ? 'dt_' : 'hc_') + (deptOf(order) === 'dien' ? 'dien' : 'ck')];
   }
+  function canMark(req) { if (!authOn()) return true; const e = permFor(req); return e ? !!e.perms.hs_mark : true; }
   function canBulk(req, c) {
     if (!authOn()) return '';
     const e = permFor(req); if (!e) return '';
@@ -490,7 +492,7 @@ module.exports = function (ctx) {
   const LOGIN_HTML = fs.readFileSync(path.join(__dirname, 'login.html'), 'utf8');
 
   return {
-    handle: handle, allow: allow, record: record, recordBulk: recordBulk, sessionOf: sessionOf, authOn: authOn, canWrite: canWrite, canBulk: canBulk, canHoso: canHoso,
+    handle: handle, allow: allow, record: record, recordBulk: recordBulk, sessionOf: sessionOf, authOn: authOn, canWrite: canWrite, canBulk: canBulk, canHoso: canHoso, canMark: canMark,
     invalidate: invalidate, clone: clone, loginHtml: function () { return Buffer.from(LOGIN_HTML, 'utf8'); }
   };
 };

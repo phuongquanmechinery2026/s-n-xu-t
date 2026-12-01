@@ -180,6 +180,7 @@ async function handleOfile(req, res, u, rawOid, fid, method, viaExt) {
 // Ho so cong trinh: DU TOAN lai lo va BAN VE HOAN CONG theo tung don (BUILD 2026-12-01a).
 // data/order_docs/index.json = { <id don>: { files:[...], dtSkip, hcSkip } } ; file nam trong data/order_docs/<id don>/
 // Ai xem / nap duoc do auth.canHoso quyet dinh; nguoi khac chi biet "da co / chua co".
+// Danh dau "Da co" (dtHave/hcHave) hoac "Bo" (dtSkip/hcSkip) khong can file: chi auth.canMark (ke toan, quan ly).
 const HOSO_TYPES = { pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls: 'application/vnd.ms-excel',
   xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword',
   dwg: 'application/octet-stream', dxf: 'application/octet-stream', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', zip: 'application/zip', rar: 'application/octet-stream', '7z': 'application/octet-stream' };
@@ -192,14 +193,15 @@ async function handleHoso(req, res, u, oid, fid, method, viaExt) {
   const view = function (id, ord) {
     const e = loadIdx()[id] || {}, files = e.files || [];
     return { files: files.filter(function (f) { return can(f.kind, ord); }), dt: files.filter(function (f) { return f.kind === 'dutoan'; }).length, hc: files.filter(function (f) { return f.kind === 'hoancong'; }).length,
-      dtSkip: !!e.dtSkip, hcSkip: !!e.hcSkip, canDt: can('dutoan', ord), canHc: can('hoancong', ord) };
+      dtSkip: !!e.dtSkip, hcSkip: !!e.hcSkip, dtHave: !!e.dtHave, hcHave: !!e.hcHave, dtMarkBy: e.dtMarkBy || '', hcMarkBy: e.hcMarkBy || '',
+      canDt: can('dutoan', ord), canHc: can('hoancong', ord), canMark: viaExt || auth.canMark(req) };
   };
   if (!oid) {
     if (method !== 'GET') return sendJson(res, 405, { error: 'method' });
     const x = loadIdx(), items = {};
     Object.keys(x).forEach(function (id) {
       const files = x[id].files || [];
-      items[id] = { dt: files.filter(function (f) { return f.kind === 'dutoan'; }).length, hc: files.filter(function (f) { return f.kind === 'hoancong'; }).length, dtSkip: !!x[id].dtSkip, hcSkip: !!x[id].hcSkip };
+      items[id] = { dt: files.filter(function (f) { return f.kind === 'dutoan'; }).length, hc: files.filter(function (f) { return f.kind === 'hoancong'; }).length, dtSkip: !!x[id].dtSkip, hcSkip: !!x[id].hcSkip, dtHave: !!x[id].dtHave, hcHave: !!x[id].hcHave };
     });
     return sendJson(res, 200, { ok: true, items: items });
   }
@@ -243,12 +245,15 @@ async function handleHoso(req, res, u, oid, fid, method, viaExt) {
   if (!fid && method === 'POST') {
     let b = {}; try { b = JSON.parse((await readBody(req)) || '{}'); } catch (e) {}
     if (!okKind(b.kind)) return sendJson(res, 400, { error: 'thiếu loại hồ sơ' });
-    if (!can(b.kind, ord)) return denied();
-    if (typeof b.skip === 'boolean') {
-      const x = loadIdx(), e = x[oid] || (x[oid] = { files: [] });
-      e[b.kind === 'dutoan' ? 'dtSkip' : 'hcSkip'] = b.skip; saveIdx(x);
+    if (typeof b.mark === 'string') {
+      if (!viaExt && !auth.canMark(req)) return sendJson(res, 403, { error: 'Chỉ kế toán và quản lý được bấm "Đã có" / "Bỏ".', perm: true });
+      if (['have', 'skip', ''].indexOf(b.mark) < 0) return sendJson(res, 400, { error: 'mark không hợp lệ' });
+      const x = loadIdx(), e = x[oid] || (x[oid] = { files: [] }), p = b.kind === 'dutoan' ? 'dt' : 'hc';
+      e[p + 'Have'] = b.mark === 'have'; e[p + 'Skip'] = b.mark === 'skip';
+      e[p + 'MarkBy'] = b.mark ? who : ''; e[p + 'MarkAt'] = b.mark ? Date.now() : 0; saveIdx(x);
       return sendJson(res, 200, Object.assign({ ok: true }, view(oid, ord)));
     }
+    if (!can(b.kind, ord)) return denied();
     const url = String(b.url || '').trim();
     if (!/^https?:\/\/[^\s]+$/i.test(url) || url.length > 1000) return sendJson(res, 400, { error: 'Link phải bắt đầu bằng http:// hoặc https://' });
     const dup = addRec({ id: Date.now().toString(36) + '-link' + Math.floor(Math.random() * 1e6), kind: b.kind, name: String(b.name || url).slice(0, 160), url: url, size: 0, at: Date.now(), by: who });
