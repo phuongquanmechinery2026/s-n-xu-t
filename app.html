@@ -1647,7 +1647,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-11-04c-may';
+  var BUILD_ID = '2026-11-20a-may';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2046,6 +2046,7 @@
   function patchOrder(id, patch){
     var o = STATE.orders[id];
     if (!o) return;
+    try { undoRecord(id, patch); } catch(e){}
     Object.assign(o, patch);
     markDirty(id);
     if (db && STATE.dbWritable){
@@ -2405,6 +2406,7 @@
     wireDynamic();
     resyncStatusColors();
     try { gxAfterRender(); } catch(e){ console.error('gx', e); }
+    try { navAfterRender(); } catch(e){}
   }
   // Tự sửa màu (phản hồi: "vẫn lỗi tone màu, cần thống nhất một màu"): dù
   // HTML được vẽ đúng theo dữ liệu tại thời điểm render, 1 select/input trạng
@@ -5386,6 +5388,85 @@
     var b = e.target && e.target.closest ? e.target.closest('[data-of-open]') : null; if (!b) return;
     openOfiles(b.getAttribute('data-of-open'));
   });
+  /* ---- BUILD 2026-11-20a: nút Back của trình duyệt + Ctrl+Z / Ctrl+Y (hoàn tác / làm lại sửa đơn) ----
+     Back: mỗi lần đổi màn hình (bộ phận / trang / đơn / tab VT-TD) ghi 1 bước lịch sử trình duyệt.
+     Hoàn tác: chụp đơn NGAY TRƯỚC thao tác của người dùng (bấm / gõ / chọn), patchOrder ghi lại phần cũ.
+     Chỉ ghi thao tác do người dùng (trong 2 giây sau khi bấm/gõ) — đồng bộ tự động không bị hoàn tác. */
+  var NAV = {last:null, restoring:false};
+  function navKey(){ return [STATE.dept, STATE.view, STATE.currentOrderId||'', STATE.view==='order' ? (STATE.orderTab||'') : ''].join('|'); }
+  function navAfterRender(){
+    var k = navKey(); if (k === NAV.last) return;
+    var st = {nmsxNav:{dept:STATE.dept, view:STATE.view, id:STATE.currentOrderId||null, tab:STATE.orderTab||null}};
+    try { if (NAV.last === null || NAV.restoring) history.replaceState(st, ''); else history.pushState(st, ''); } catch(e){}
+    NAV.last = k;
+  }
+  window.addEventListener('popstate', function(e){
+    var n = e.state && e.state.nmsxNav; if (!n) return;
+    NAV.restoring = true;
+    try {
+      try { closeAnyOpenModal(); } catch(er){}
+      if (n.dept && n.dept !== STATE.dept){ var b = document.querySelector('.dept-btn[data-dept="'+n.dept+'"]'); if (b) b.click(); }
+      STATE.view = n.view; STATE.currentOrderId = n.id; if (n.tab) STATE.orderTab = n.tab;
+      renderAll(); window.scrollTo(0, 0);
+    } finally { NAV.restoring = false; NAV.last = navKey(); }
+  });
+  var UNDO = {stack:[], redo:[], snap:{}, userTs:0, applying:false};
+  function uClone(x){ return x === undefined ? null : JSON.parse(JSON.stringify(x)); }
+  function uOrderIdOf(t){
+    var el = t && t.closest ? t.closest('[data-order]') : null;
+    var id = el ? el.getAttribute('data-order') : null;
+    return (id && STATE.orders[id]) ? id : (STATE.currentOrderId && STATE.orders[STATE.currentOrderId] ? STATE.currentOrderId : null);
+  }
+  function uBeforeUser(e){
+    if (e.type === 'keydown' && (e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key || '')) return;
+    UNDO.userTs = Date.now();
+    var id = uOrderIdOf(e.target);
+    if (id) UNDO.snap[id] = uClone(STATE.orders[id]);
+  }
+  ['pointerdown','keydown','input','change','paste','drop'].forEach(function(t){ document.addEventListener(t, uBeforeUser, true); });
+  function undoRecord(id, patch){
+    if (UNDO.applying || !patch || Date.now() - UNDO.userTs > 2000) return;
+    var before = UNDO.snap[id]; if (!before) return;
+    var keys = Object.keys(patch), prev = {};
+    keys.forEach(function(k){ prev[k] = uClone(before[k]); });
+    var last = UNDO.stack[UNDO.stack.length-1], now = Date.now();
+    if (last && last.id === id && last.keys.join() === keys.join() && now - last.ts < 2500){ last.ts = now; }   // gõ liên tục 1 ô -> gộp 1 bước
+    else { UNDO.stack.push({id:id, keys:keys, prev:prev, ts:now}); if (UNDO.stack.length > 60) UNDO.stack.shift(); }
+    UNDO.redo = [];
+    uBtn();
+  }
+  function uApply(from, to, verb){
+    var e = from.pop(); if (!e){ toast('Không còn thao tác để '+verb+'.', 2200); return; }
+    var o = STATE.orders[e.id]; if (!o){ toast('Đơn đã bị xoá, không '+verb+' được.', 3000); uBtn(); return; }
+    var cur = {}; e.keys.forEach(function(k){ cur[k] = uClone(o[k]); });
+    to.push({id:e.id, keys:e.keys, prev:cur, ts:Date.now()});
+    UNDO.applying = true;
+    try { patchOrder(e.id, uClone(e.prev)); } finally { UNDO.applying = false; }
+    UNDO.snap[e.id] = uClone(STATE.orders[e.id]);
+    renderAll(); uBtn();
+    toast('Đã '+verb+' 1 thao tác ở đơn '+(o.code || e.id)+(verb === 'hoàn tác' ? ' (Ctrl+Y để làm lại)' : '')+'.', 2600);
+  }
+  function undoNow(){ uApply(UNDO.stack, UNDO.redo, 'hoàn tác'); }
+  function redoNow(){ uApply(UNDO.redo, UNDO.stack, 'làm lại'); }
+  document.addEventListener('keydown', function(e){
+    if (!(e.ctrlKey || e.metaKey)) return;
+    var k = (e.key || '').toLowerCase(); if (k !== 'z' && k !== 'y') return;
+    var a = document.activeElement, tag = a && a.tagName;
+    if (a && (tag === 'TEXTAREA' || a.isContentEditable || (tag === 'INPUT' && /^(text|search|number|tel|email|url|)$/i.test(a.type || '')))) return;   // đang gõ trong ô: để trình duyệt hoàn tác chữ
+    if (document.querySelector('.modal-backdrop')) return;
+    e.preventDefault();
+    if (k === 'y' || (k === 'z' && e.shiftKey)) redoNow(); else undoNow();
+  });
+  function uBtn(){
+    var b = document.getElementById('pqUndoBtn');
+    if (!b){
+      b = document.createElement('button'); b.id = 'pqUndoBtn'; b.type = 'button'; b.title = 'Hoàn tác thao tác sửa đơn vừa làm (Ctrl+Z)';
+      b.style.cssText = 'position:fixed;right:20px;bottom:84px;z-index:900;padding:8px 14px;border-radius:999px;border:1px solid var(--border,#dde1dd);background:var(--surface,#fff);box-shadow:0 2px 10px rgba(0,0,0,.15);font-weight:700;cursor:pointer;display:none;';
+      b.textContent = '↶ Hoàn tác'; b.addEventListener('click', function(ev){ ev.stopPropagation(); undoNow(); });
+      document.body.appendChild(b);
+    }
+    b.style.display = UNDO.stack.length ? '' : 'none';
+  }
   /* ---- Tổ Phay tiện: ô "Tiện xong" + bộ lọc ---- */
   function isTienItem(it){ var t = stripDiacritics((it && it.team) || ''); return /phay\s*tien/.test(t) || /(^|[^a-z])tien([^a-z]|$)/.test(t); }
   function tienBox(it, o, idx){
