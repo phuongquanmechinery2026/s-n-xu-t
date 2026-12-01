@@ -186,8 +186,13 @@ const HOSO_TYPES = { pdf: 'application/pdf', xlsx: 'application/vnd.openxmlforma
   dwg: 'application/octet-stream', dxf: 'application/octet-stream', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', zip: 'application/zip', rar: 'application/octet-stream', '7z': 'application/octet-stream' };
 async function handleHoso(req, res, u, oid, fid, method, viaExt) {
   const root = path.join(DATA_DIR, 'order_docs'), idxF = path.join(root, 'index.json');
-  const loadIdx = function () { try { return JSON.parse(fs.readFileSync(idxF, 'utf8')); } catch (e) { return {}; } };
-  const saveIdx = function (x) { fs.mkdirSync(root, { recursive: true }); fs.writeFileSync(idxF + '.tmp', JSON.stringify(x)); fs.renameSync(idxF + '.tmp', idxF); };
+  // File chua co -> rong. File co ma doc loi -> bao loi (khong duoc coi la rong roi ghi de mat het).
+  const loadIdx = function () { let t; try { t = fs.readFileSync(idxF, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return {}; throw e; } return JSON.parse(t); };
+  const saveIdx = function (x) {
+    fs.mkdirSync(root, { recursive: true }); const txt = JSON.stringify(x);
+    fs.writeFileSync(idxF + '.tmp', txt); fs.renameSync(idxF + '.tmp', idxF);
+    try { fs.writeFileSync(path.join(BACKUP_DIR, 'hoso-' + new Date().toISOString().slice(0, 10) + '.json'), txt); } catch (e) {}
+  };
   const okKind = function (k) { return k === 'dutoan' || k === 'hoancong'; };
   const can = function (kind, ord) { return viaExt || auth.canHoso(req, kind, ord); };
   const view = function (id, ord) {
@@ -246,7 +251,7 @@ async function handleHoso(req, res, u, oid, fid, method, viaExt) {
     let b = {}; try { b = JSON.parse((await readBody(req)) || '{}'); } catch (e) {}
     if (!okKind(b.kind)) return sendJson(res, 400, { error: 'thiếu loại hồ sơ' });
     if (typeof b.mark === 'string') {
-      if (!viaExt && !auth.canMark(req)) return sendJson(res, 403, { error: 'Chỉ kế toán và quản lý được bấm "Đã có" / "Bỏ".', perm: true });
+      if (!viaExt && !(auth.canMark(req) && can(b.kind, ord))) return sendJson(res, 403, { error: 'Chỉ kế toán (dự toán) và quản lý được bấm "Đã có" / "Bỏ".', perm: true });
       if (['have', 'skip', ''].indexOf(b.mark) < 0) return sendJson(res, 400, { error: 'mark không hợp lệ' });
       const x = loadIdx(), e = x[oid] || (x[oid] = { files: [] }), p = b.kind === 'dutoan' ? 'dt' : 'hc';
       e[p + 'Have'] = b.mark === 'have'; e[p + 'Skip'] = b.mark === 'skip';
