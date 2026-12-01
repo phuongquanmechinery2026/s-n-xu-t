@@ -137,7 +137,8 @@ async function handleOfile(req, res, u, rawOid, fid, method, viaExt) {
   if (!fid && method === 'PUT') {
     const O = loadColl('orders'), ord = O[oid];
     if (!ord) return sendJson(res, 404, { error: 'Chưa có đơn ' + oid + ' trên máy chủ' });
-    if (!viaExt && auth.authOn()) { const dn = auth.canWrite(req, 'orders', oid, ord, ord, 'PUT'); if (dn) return sendJson(res, 403, { error: dn, perm: true }); }
+    const adj = String(u.searchParams.get('kind') || '') === 'dieuchinh' && auth.canAdjust(req);
+    if (!viaExt && !adj && auth.authOn()) { const dn = auth.canWrite(req, 'orders', oid, ord, ord, 'PUT'); if (dn) return sendJson(res, 403, { error: dn, perm: true }); }
     const chunks = []; let size = 0, tooBig = false;
     await new Promise(function (resolve, reject) {
       req.on('data', function (c) { size += c.length; if (size > 80 * 1024 * 1024) { tooBig = true; return; } chunks.push(c); });
@@ -284,6 +285,65 @@ async function handleHoso(req, res, u, oid, fid, method, viaExt) {
     }
   }
   return sendJson(res, 405, { error: 'method' });
+}
+
+// Dieu chinh don (BUILD 2026-12-01g): moi nguoi da duoc xep vai deu lam duoc, nhung chi duoc
+// THEM hang muc, HUY hang muc (chuyen sang cancelledItems, khong xoa), khoi phuc, doi ngay giao. Luon ghi lich su.
+async function handleAdjust(req, res, rawOid) {
+  const oid = String(rawOid || '');
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'method' });
+  if (!auth.canAdjust(req)) return sendJson(res, 403, { error: 'Tài khoản chờ xếp vai chưa được điều chỉnh đơn.', perm: true });
+  let b = {}; try { b = JSON.parse((await readBody(req)) || '{}'); } catch (e) { return sendJson(res, 400, { error: 'dữ liệu lỗi' }); }
+  const O = loadColl('orders'), o = O[oid];
+  if (!o) return sendJson(res, 404, { error: 'Chưa có đơn ' + oid + ' trên máy chủ' });
+  const before = JSON.parse(JSON.stringify(o));
+  const key = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); };
+  const txt = function (s, n) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n); };
+  const list = function (a) { return (Array.isArray(a) ? a : []).slice(0, 50).map(function (x) { return txt(x, 200); }).filter(Boolean); };
+  const who = (req.nmsxUser && (req.nmsxUser.name || req.nmsxUser.username)) || '';
+  const log = o.adjustLog || [], n = log.length + 1, at = Date.now();
+  const today = new Date(at + 7 * 3600000).toISOString().slice(0, 10);
+  o.items = o.items || []; o.cancelledItems = o.cancelledItems || [];
+  const added = [], cancelled = [], restored = [];
+  list(b.cancel).forEach(function (name) {
+    const i = o.items.findIndex(function (it) { return it && txt(it.name, 200) === name; });
+    if (i < 0) return;
+    const it = o.items.splice(i, 1)[0];
+    o.cancelledItems.push(Object.assign({}, it, { cancelledAt: at, cancelledBy: who, cancelledIn: n }));
+    cancelled.push(name);
+  });
+  list(b.restore).forEach(function (name) {
+    const i = o.cancelledItems.findIndex(function (it) { return it && txt(it.name, 200) === name; });
+    if (i < 0) return;
+    const it = Object.assign({}, o.cancelledItems.splice(i, 1)[0]);
+    delete it.cancelledAt; delete it.cancelledBy; delete it.cancelledIn;
+    o.items.push(it); restored.push(name);
+  });
+  list(b.add).forEach(function (name) {
+    if (o.items.some(function (it) { return it && key(it.name) === key(name); })) return;
+    o.items.push({ name: name, cluster: null, requirement: null, status: null, note: null, qc: null, team: null, assignee: null, bv: false, vt: false, adj: n });
+    added.push(name);
+  });
+  let date = null;
+  if (b.date) {
+    const v = String(b.date);
+    if (!/^20\d\d-\d\d-\d\d$/.test(v) || isNaN(Date.parse(v))) return sendJson(res, 400, { error: 'Ngày giao không hợp lệ' });
+    const sn = (o.progressSnapshots || []).filter(function (s) { return s && s.deliveryDate; })[0];
+    const s0 = o.sched || {}, cur = String(s0.ship || (sn && sn.deliveryDate) || '').slice(0, 10);
+    if (v !== cur) {
+      const rev = (s0.rev || 0) + 1, note = 'Điều chỉnh đơn lần ' + n;
+      o.sched = { ship: v, at: today, by: who, orig: s0.orig || cur, rev: rev, log: (s0.log || []).concat([{ n: rev, at: today, by: who, prev: cur || null, ship: v, note: note }]).slice(-30) };
+      date = { from: cur || null, to: v };
+    }
+  }
+  const file = txt(b.file, 160);
+  if (!added.length && !cancelled.length && !restored.length && !date && !file) return sendJson(res, 400, { error: 'Chưa có thay đổi nào để lưu' });
+  log.push({ n: n, at: at, by: who, reason: txt(b.reason, 300), added: added, cancelled: cancelled, restored: restored, date: date, file: file });
+  o.adjustLog = log;
+  try { const f = path.join(DATA_DIR, 'order_files', oid.replace(/[^A-Za-z0-9_\-.]/g, '_').slice(0, 80), 'index.json'); const k = JSON.parse(fs.readFileSync(f, 'utf8')).length; if (k) o.pdfN = k; } catch (e) {}
+  saveColl('orders', O);
+  try { auth.record(req, 'orders', oid, before, o, 'PUT'); } catch (e) {}
+  return sendJson(res, 200, { ok: true, order: o, added: added.length, cancelled: cancelled.length, restored: restored.length });
 }
 
 // Lam sach chu trong vat tu truoc khi luu: chu tieng Viet chuan NFC, bo xuong dong trong o (copy tu Sheet hay co "\n" lam dinh chu: "80\ndày" -> "80dày")
@@ -469,6 +529,7 @@ const server = http.createServer(function (req, res) {
       if (!g.ok) return sendJson(res, g.status, { error: g.error, needLogin: g.status === 401, perm: !!g.perm });
     }
 
+    { const ma = p.match(/^\/api\/adjust\/([^/]+)$/); if (ma) return handleAdjust(req, res, decodeURIComponent(ma[1])); }
     { const mh = p.match(/^\/api\/hoso(?:\/([^/]+))?(?:\/([^/]+))?$/); if (mh) return handleHoso(req, res, u, mh[1] ? decodeURIComponent(mh[1]) : '', mh[2] ? decodeURIComponent(mh[2]) : '', method, false); }
     if (p === '/api/ping') return sendJson(res, 200, { ok: true, app: 'nmsx-pq', port: PORT, env: 'render' });
     { const mo = p.match(/^\/api\/ofile\/([^/]+)(?:\/([^/]+))?$/); if (mo) return handleOfile(req, res, u, decodeURIComponent(mo[1]), mo[2] ? decodeURIComponent(mo[2]) : '', method, false); }

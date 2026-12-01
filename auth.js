@@ -185,6 +185,8 @@ module.exports = function (ctx) {
     const e = permFor(req); if (!e) return true;
     return !!e.perms[(kind === 'dutoan' ? 'dt_' : 'hc_') + (deptOf(order) === 'dien' ? 'dien' : 'ck')];
   }
+  // Dieu chinh don: chu va moi tai khoan da duoc xep vai (tru 'xem' = cho xep vai)
+  function canAdjust(req) { if (!authOn()) return true; const e = permFor(req); return e ? e.roleId !== 'xem' : true; }
   function canMark(req) { if (!authOn()) return true; const e = permFor(req); return e ? !!e.perms.hs_mark : true; }
   function canBulk(req, c) {
     if (!authOn()) return '';
@@ -501,7 +503,7 @@ module.exports = function (ctx) {
   const LOGIN_HTML = fs.readFileSync(path.join(__dirname, 'login.html'), 'utf8');
 
   return {
-    handle: handle, allow: allow, record: record, recordBulk: recordBulk, sessionOf: sessionOf, authOn: authOn, canWrite: canWrite, canBulk: canBulk, canHoso: canHoso, canMark: canMark,
+    handle: handle, allow: allow, record: record, recordBulk: recordBulk, sessionOf: sessionOf, authOn: authOn, canWrite: canWrite, canBulk: canBulk, canHoso: canHoso, canMark: canMark, canAdjust: canAdjust,
     invalidate: invalidate, clone: clone, loginHtml: function () { return Buffer.from(LOGIN_HTML, 'utf8'); }
   };
 };

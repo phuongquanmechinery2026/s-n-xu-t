@@ -1656,7 +1656,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-01f-may';
+  var BUILD_ID = '2026-12-01g-may';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2941,11 +2941,12 @@
     html += '<div class="op-title-row"><h1>'+esc(orderTitle(o))+'</h1>'+(o.code?'<span class="op-code-tag">'+esc(o.code)+'</span>':'<span class="op-code-tag">chưa có mã</span>')+remainingPillForOrder(o)+'</div>';
     html += '<div class="op-sub">'+esc(o.customerInfo||'')+'</div>';
     html += '</div>';
-    html += acLogBtn(o) + ofBtn(o) + hosoBtn(o);
+    html += acLogBtn(o) + ofBtn(o) + hosoBtn(o) + adjBtn(o) + adjBadge(o);
     if (!o.legacy && rollupStatus(o)!=='ĐÃ GIAO'){
       html += '<button class="btn-done-order" data-mark-order-done="'+esc(o.id)+'" style="margin-left:auto;">✓ Hoàn tất đơn (đánh dấu Đã giao)</button>';
     }
     html += '</div>';
+    html += adjPanel(o);
 
     html += '<div class="dtabs">';
     html += '<div class="dtab'+(tab==='vt'?' active':'')+'" data-otab="vt">'+esc(vtLabel)+' · Vật tư ('+(o.materials||[]).length+')</div>';
@@ -5327,7 +5328,7 @@
     delete AC_UNDO[oid]; renderAll(); toast('Đã hoàn tác lần nhập AutoCAD.', 3200);
   });
   /* ---- File PDF gốc của đơn (BUILD 2026-11-04c): lưu trên máy chủ khi lên đơn / Đọc PDF / Nhập từ AutoCAD; nút "📎 PDF gốc" để mở xem lại ---- */
-  var OF_KIND = {hopdong:'Đơn hàng / hợp đồng', banve:'Bản vẽ', khac:'Khác'};
+  var OF_KIND = {hopdong:'Đơn hàng / hợp đồng', banve:'Bản vẽ', dieuchinh:'Điều chỉnh đơn', khac:'Khác'};
   function ofUpload(orderId, file, kind, tries){
     tries = tries || 0;
     var url = '/api/ofile/'+encodeURIComponent(orderId)+'?name='+encodeURIComponent(file.name||'file.pdf')+'&kind='+encodeURIComponent(kind||'khac');
@@ -5493,6 +5494,7 @@
       a.title = (b.title ? b.title+' — ' : '')+'chuột phải (hoặc Ctrl+bấm) để mở tab mới';
       a.style.textDecoration = 'none'; a.style.display = 'inline-block'; a.innerHTML = b.innerHTML;
       b.parentNode.replaceChild(a, b);
+      if (o.adjustLog && o.adjustLog.length) a.insertAdjacentHTML('afterend', '<br>'+adjBadge(o));
     });
   }
   // Bấm thường: mở ngay trong tab này. Ctrl / Shift + bấm: để trình duyệt mở tab / cửa sổ mới.
@@ -5739,6 +5741,155 @@
     if ((v = t.getAttribute('data-hoso-open'))) openHoso(v, t.getAttribute('data-kind') || '');
     else if ((v = t.getAttribute('data-hoso-filter'))){ if (isHosoView(STATE.view)){ HOSO.f[STATE.view] = v; HOSO.sel = {}; renderAll(); try { history.replaceState(history.state, '', location.pathname + location.search + routeHash()); } catch(er){} } }
     else if ((v = t.getAttribute('data-hoso-go'))){ HOSO.f[v] = 'thieu'; HOSO.sel = {}; setView(v); }
+  });
+
+  /* ---- BUILD 2026-12-01g: ĐIỀU CHỈNH ĐƠN (anh Quốc duyệt mẫu: 1a, mọi người, 3a, 4a) ----
+     Chọn PDF mới -> so với đơn đang có -> tích dòng nào áp dụng dòng đó. Hạng mục huỷ vẫn lưu (cancelledItems). */
+  function canAdjust(){ var p = uPerm(); return p ? p.roleId !== 'xem' : true; }
+  function adjKey(s){ return stripDiacritics(String(s||'')).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
+  // chữ làm đổi nghĩa: lệch một trong các chữ này (hoặc con số) thì KHÔNG coi là cùng hạng mục
+  var ADJ_DIFF = ['cap','ra','vao','duoi','tren','trai','phai','truoc','sau','chinh','phu','tho','tinh','hut','day','dung','ngang'];
+  function adjSame(a, b){
+    var x = adjKey(a), y = adjKey(b); if (!x || !y) return 0;
+    if (x === y) return 1;
+    var A = x.split(' '), B = y.split(' '), n = A.filter(function(t){ return B.indexOf(t) >= 0; }).length;
+    var odd = A.filter(function(t){ return B.indexOf(t) < 0; }).concat(B.filter(function(t){ return A.indexOf(t) < 0; }));
+    if (odd.some(function(t){ return ADJ_DIFF.indexOf(t) >= 0 || /[0-9]/.test(t); })) return 0;
+    return Math.min(0.99, n / (A.length + B.length - n));
+  }
+  function adjCurDate(o){ var s = headlineSnapshot(o); return s && s.deliveryDate ? String(s.deliveryDate).slice(0,10) : ''; }
+  function adjBtn(o){
+    if (!o || o.legacy || !canAdjust()) return '';
+    return ' <button class="btn btn-sm" data-adj-open="'+esc(o.id)+'" title="Đơn bị khách điều chỉnh: so file mới rồi cập nhật" style="border-color:var(--accent);color:var(--accent);font-weight:700;">🔄 Điều chỉnh đơn</button>';
+  }
+  function adjBadge(o){
+    var L = (o && o.adjustLog) || []; if (!L.length) return '';
+    return '<span class="pill pill-warn adj-badge" style="background:#fdf0d5;color:#8a5300;font-size:11.5px;margin-left:6px;white-space:nowrap;">Đã điều chỉnh lần '+L.length+'</span>';
+  }
+  function adjPanel(o){
+    var L = (o.adjustLog || []).slice().reverse(), C = o.cancelledItems || [];
+    if (!L.length && !C.length) return '';
+    var h = '<div class="panel" style="margin:10px 0;"><div class="panel-head"><h2>Lịch sử điều chỉnh</h2></div><div class="panel-body" style="padding:10px 14px;font-size:14px;">';
+    L.forEach(function(e){
+      var bits = [];
+      if (e.added && e.added.length) bits.push('thêm: '+e.added.join('; '));
+      if (e.cancelled && e.cancelled.length) bits.push('huỷ: '+e.cancelled.join('; '));
+      if (e.restored && e.restored.length) bits.push('khôi phục: '+e.restored.join('; '));
+      if (e.date) bits.push('ngày giao '+(e.date.from ? fmtDate(e.date.from) : '—')+' → '+fmtDate(e.date.to));
+      if (e.file) bits.push('file: '+e.file);
+      h += '<div style="padding:5px 0;border-top:1px solid var(--border,#e3e7e5);"><b>Lần '+e.n+'</b> · '+esc(auDT(e.at))+(e.by ? ' · '+esc(e.by) : '')+(e.reason ? ' · <i>'+esc(e.reason)+'</i>' : '')+'<div class="hint-txt">'+esc(bits.join(' | '))+'</div></div>';
+    });
+    if (C.length){
+      h += '<div style="margin-top:8px;font-weight:700;">Hạng mục đã huỷ (vẫn lưu để đối chiếu)</div>';
+      C.forEach(function(it){
+        h += '<div style="display:flex;gap:8px;align-items:center;padding:3px 0;"><s style="flex:1;">'+esc(it.name)+'</s><span class="hint-txt">lần '+esc(it.cancelledIn||'')+'</span>'+(canAdjust() ? '<button class="btn btn-sm" data-adj-restore="'+esc(o.id)+'" data-name="'+esc(it.name)+'">↺ Khôi phục</button>' : '')+'</div>';
+      });
+    }
+    return h + '</div></div>';
+  }
+  function adjSend(orderId, payload){
+    return auPost('/api/adjust/'+encodeURIComponent(orderId), payload).then(function(j){
+      if (j && j.ok && j.order){ STATE.orders[orderId] = Object.assign(STATE.orders[orderId] || {}, j.order); renderAll(); }
+      return j;
+    });
+  }
+  function openAdjust(orderId){
+    closeAnyOpenModal();
+    var o = STATE.orders[orderId]; if (!o || !canAdjust()) return;
+    var items = (o.items||[]).filter(function(i){ return i && String(i.name||'').trim(); });
+    var cur = adjCurDate(o), file = null, rows = [];
+    var bd = document.createElement('div'); bd.className = 'modal-backdrop';
+    bd.innerHTML = '<div class="modal wide" style="max-width:min(980px,96vw);"><h3>Điều chỉnh đơn <b>'+esc(o.code||o.id)+'</b></h3>'+
+      '<p class="hint-txt" style="margin:0 0 8px;">'+esc(o.customerInfo || orderTitle(o))+'</p>'+
+      '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><label class="btn btn-primary" style="cursor:pointer;">Chọn file PDF mới<input type="file" id="adjFile" accept="application/pdf" style="display:none;"></label><span id="adjStatus" class="hint-txt">Chưa chọn file. Cũng có thể thêm / huỷ bằng tay bên dưới.</span></div>'+
+      '<div style="overflow:auto;max-height:46vh;"><style>.adj-tbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14.5px;}.adj-tbl th{text-align:left;padding:8px;background:var(--surface-2,#f1f3f4);font-size:12.5px;}.adj-tbl td{padding:8px;border-top:1px solid var(--border,#dfe4e2);vertical-align:middle;overflow-wrap:anywhere;}</style><table class="adj-tbl"><thead><tr><th style="width:36px;"></th><th style="width:104px;">Thay đổi</th><th>Đang có trên web</th><th>Theo file mới</th></tr></thead><tbody id="adjBody"></tbody></table></div>'+
+      '<button class="btn btn-sm" id="adjAddRow" style="margin-top:8px;">+ Thêm hạng mục bằng tay</button>'+
+      '<label class="pqd-cap" style="display:block;margin-top:10px;">Lý do điều chỉnh<input class="pqd-inp" id="adjReason" style="width:100%;" maxlength="300" autocomplete="off" placeholder="Ví dụ: khách thêm băng tải cấp liệu"></label>'+
+      '<div class="modal-actions"><button class="btn btn-ghost" id="adjX">Đóng</button><button class="btn btn-primary" id="adjGo">Áp dụng mục đã chọn</button></div></div>';
+    document.body.appendChild(bd);
+    var $ = function(s){ return bd.querySelector(s); };
+    $('#adjX').onclick = function(){ bd.remove(); };
+    function build(parsed){
+      var used = {}, adds = [];
+      rows = [];
+      // trùng hẳn xét trước, rồi mới tới gần giống
+      var left = [];
+      (parsed.names || []).forEach(function(n){
+        var i = items.findIndex(function(it, k){ return !used[k] && adjKey(it.name) === adjKey(n); });
+        if (i >= 0) used[i] = {name:n, exact:true}; else left.push(n);
+      });
+      left.forEach(function(n){
+        var best = -1, score = 0;
+        items.forEach(function(it, i){ if (used[i]) return; var s = adjSame(n, it.name); if (s > score){ score = s; best = i; } });
+        if (score >= 0.6) used[best] = {name:n, exact:false}; else adds.push(n);
+      });
+      adds.forEach(function(n){ rows.push({type:'add', on:true, name:n}); });
+      var dt = parsed.date || '';
+      rows.push({type:'date', on: !!(dt && dt !== cur), date: dt || cur});
+      items.forEach(function(it, i){
+        if (used[i] && used[i].exact) rows.push({type:'keep', name:it.name, theirs:used[i].name});
+        else if (used[i]) rows.push({type:'add', on:false, near:it.name, name:used[i].name});
+        else rows.push({type:'cancel', on:false, name:it.name, inFile: !!parsed.names});
+      });
+      draw();
+    }
+    function draw(){
+      $('#adjBody').innerHTML = rows.map(function(r, i){
+        var chk = r.type==='keep' ? '' : '<input type="checkbox" data-r="'+i+'" style="width:19px;height:19px;"'+(r.on?' checked':'')+'>';
+        if (r.type==='add') return '<tr><td>'+chk+'</td>'+(r.near ? '<td style="color:#8a5300;font-weight:700;">Gần giống</td><td>'+esc(r.near)+'<div class="hint-txt">Tích nếu đây là hạng mục khác, cần thêm mới.</div></td>' : '<td style="color:#17693f;font-weight:700;">Thêm mới</td><td class="hint-txt">—</td>')+'<td><input class="pqd-inp" data-n="'+i+'" value="'+esc(r.name)+'" style="width:100%;" placeholder="Tên hạng mục"></td></tr>';
+        if (r.type==='date') return '<tr><td>'+chk+'</td><td style="color:#8a5300;font-weight:700;">Ngày giao</td><td>'+(cur ? esc(fmtDate(cur)) : 'Chưa ghi')+'</td><td><input type="date" class="pqd-inp" data-d="'+i+'" value="'+esc(r.date)+'"></td></tr>';
+        if (r.type==='keep') return '<tr><td></td><td class="hint-txt">Giữ nguyên</td><td>'+esc(r.name)+'</td><td class="hint-txt">'+esc(r.theirs)+'</td></tr>';
+        return '<tr><td>'+chk+'</td><td style="color:#b3261e;font-weight:700;">'+(r.inFile ? 'Không còn' : 'Huỷ?')+'</td><td>'+esc(r.name)+'</td><td class="hint-txt">'+(r.inFile ? 'Không thấy trong file mới. Tích nếu muốn huỷ (không xoá).' : 'Tích nếu muốn huỷ (không xoá).')+'</td></tr>';
+      }).join('');
+    }
+    $('#adjBody').addEventListener('change', function(e){
+      var t = e.target, i;
+      if ((i = t.getAttribute('data-r')) !== null) rows[+i].on = t.checked;
+      else if ((i = t.getAttribute('data-d')) !== null){ rows[+i].date = t.value; rows[+i].on = !!t.value && t.value !== cur; var c = bd.querySelector('[data-r="'+i+'"]'); if (c) c.checked = rows[+i].on; }
+    });
+    $('#adjBody').addEventListener('input', function(e){ var i = e.target.getAttribute('data-n'); if (i !== null) rows[+i].name = e.target.value; });
+    $('#adjAddRow').onclick = function(){ rows.unshift({type:'add', on:true, name:''}); draw(); var x = bd.querySelector('[data-n="0"]'); if (x) x.focus(); };
+    $('#adjFile').addEventListener('change', function(e){
+      var f = e.target.files[0]; if (!f) return;
+      file = f; var st = $('#adjStatus'); st.textContent = 'Đang đọc "'+f.name+'"…';
+      readPdfAndParse(f).then(function(res){
+        var names = pdfCleanRows(res.materials||[]).map(function(m){ return String(m.name).trim().replace(/\s*:\s*$/,''); }).filter(Boolean);
+        build({names: names.length ? names : null, date: res.deliveryDate || ''});
+        st.textContent = names.length ? '✓ '+f.name+' — đọc được '+names.length+' hạng mục'+(res.deliveryDate ? ', ngày giao '+fmtDate(res.deliveryDate) : '')+'. Kiểm tra lại từng dòng.'
+          : '⚠ '+f.name+': không đọc được hạng mục (có thể là bản scan / bản vẽ). File vẫn được gắn vào đơn; thêm hạng mục bằng tay.';
+      }).catch(function(){ build({names:null, date:''}); st.textContent = '⚠ Không đọc được file này. File vẫn được gắn vào đơn; thêm hạng mục bằng tay.'; });
+    });
+    $('#adjGo').onclick = function(){
+      var go = this;
+      var p = {reason:$('#adjReason').value.trim(), add:[], cancel:[], date:'', file: file ? file.name : ''};
+      rows.forEach(function(r){
+        if (!r.on) return;
+        if (r.type==='add' && String(r.name).trim()) p.add.push(String(r.name).trim());
+        else if (r.type==='cancel') p.cancel.push(String(r.name).replace(/\s+/g,' ').trim());
+        else if (r.type==='date' && r.date && r.date !== cur) p.date = r.date;
+      });
+      if (!p.add.length && !p.cancel.length && !p.date && !file){ toast('Chưa chọn thay đổi nào.', 3000); return; }
+      go.disabled = true;
+      var up = !file ? Promise.resolve({ok:true}) :
+        fetch('/api/ofile/'+encodeURIComponent(orderId)+'?name='+encodeURIComponent(file.name)+'&kind=dieuchinh', {method:'PUT', headers:{'Content-Type':'application/pdf'}, body:file}).then(function(r){ return r.json(); });
+      up.then(function(j){
+        if (!j || !j.ok) throw new Error((j && j.error) || 'chưa lưu được file');
+        return adjSend(orderId, p);
+      }).then(function(j){
+        if (!j || !j.ok) throw new Error((j && j.error) || 'chưa lưu được');
+        bd.remove(); toast('Đã điều chỉnh đơn '+(o.code||'')+': thêm '+j.added+', huỷ '+j.cancelled+(p.date ? ', đổi ngày giao' : '')+'.', 4200);
+      }).catch(function(err){ go.disabled = false; toast('Chưa điều chỉnh được: '+(err && err.message || 'mất kết nối'), 5200); });
+    };
+    build({names:null, date:''});
+  }
+  document.addEventListener('click', function(e){
+    var t = e.target && e.target.closest ? e.target.closest('[data-adj-open],[data-adj-restore]') : null; if (!t) return;
+    var v;
+    if ((v = t.getAttribute('data-adj-open'))) openAdjust(v);
+    else if ((v = t.getAttribute('data-adj-restore'))){
+      t.disabled = true;
+      adjSend(v, {restore:[String(t.getAttribute('data-name')).replace(/\s+/g,' ').trim()], reason:'Khôi phục hạng mục đã huỷ'}).then(function(j){ if (!j || !j.ok) toast((j && j.error) || 'Chưa khôi phục được.', 4200); });
+    }
   });
 
   var UNDO = {stack:[], redo:[], snap:{}, userTs:0, applying:false};
