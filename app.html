@@ -1542,6 +1542,7 @@
       <div class="pq-navlbl">Đơn hàng</div>
       <div class="tab" data-view="current" data-group="donhang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h7M18 4v4M15 16v4"/></svg>Công việc hiện tại <span class="count" id="countCurrent">0</span></div>
       <div class="tab" data-view="yearly" data-group="donhang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l3 4v14H4V7zM8 12h8M8 16h5"/></svg>Tổng đơn hàng trong năm <span class="count" id="countYearly">0</span></div>
+      <div class="tab" data-view="hoso" data-group="donhang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4zM9 14l2 2 4-4"/></svg>Dự toán &amp; Hoàn công <span class="count" id="countHoso" style="display:none;">0</span></div>
       <div class="pq-navlbl">Vật tư &amp; Kho</div>
       <div class="tab" data-view="mrp" data-group="vattukho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/></svg>Vật tư cần mua</div>
       <div class="tab" data-view="reqdate" data-group="vattukho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-9-9"/></svg>Vật tư theo ngày yêu cầu</div>
@@ -1596,7 +1597,7 @@
   function tok(){ try{ return sessionStorage.getItem(K) || localStorage.getItem(K) || ''; }catch(e){ return ''; } }
   function clear(){ try{ sessionStorage.removeItem(K); localStorage.removeItem(K); }catch(e){} }
   var going = false;
-  function toLogin(exp){ if (going) return; going = true; clear(); try{ window.stop(); }catch(e){} location.replace('/login' + (exp ? '?e=1' : '')); }
+  function toLogin(exp){ if (going) return; going = true; try{ if (location.hash.length > 1) localStorage.setItem('nmsx_route', Date.now()+'|'+location.hash); }catch(e){} clear(); try{ window.stop(); }catch(e){} location.replace('/login' + (exp ? '?e=1' : '')); }
   A.token = tok();
   A.tokenQuery = function(){ return (A.on && A.token) ? '?_t=' + encodeURIComponent(A.token) : ''; };
   A.logout = function(){
@@ -1647,7 +1648,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-11-20a-may';
+  var BUILD_ID = '2026-12-01a-may';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2322,7 +2323,7 @@
   var NAV_GROUPS = [
     {key:'tongquan', label:'Tổng quan', views:['dashboard']},
     {key:'congviec', label:'Công việc', views:['tasks','kanban','alerts','tcal']},
-    {key:'donhang',  label:'Đơn hàng',  views:['current','yearly']},
+    {key:'donhang',  label:'Đơn hàng',  views:['current','yearly','hoso']},
     {key:'vattukho', label:'Vật tư & Kho', views:['mrp','reqdate','pr','xuat','issue','kho']},
     {key:'kehoach',  label:'Kế hoạch', views:['plan','lich','tiendo']},
     {key:'sheets',   label:'Sheets tham khảo', views:['electric']}
@@ -2377,7 +2378,7 @@
     try { var ca = document.getElementById('countAlert'); if (ca){ var nA = cvAlertCount(); ca.textContent = nA; ca.style.display = nA ? '' : 'none'; } } catch(e){}
     var main = document.getElementById('main');
     // Màn hình bảng/chi tiết -> rộng gần hết màn hình; Tổng quan/Kế hoạch -> vừa phải.
-    main.classList.toggle('main-wide', ['current','yearly','order','mrp','reqdate','kho','electric','lich','tiendo','pr','issue','tasks','kanban','xuat','alerts','tcal'].indexOf(STATE.view)>=0);
+    main.classList.toggle('main-wide', ['hoso','current','yearly','order','mrp','reqdate','kho','electric','lich','tiendo','pr','issue','tasks','kanban','xuat','alerts','tcal'].indexOf(STATE.view)>=0);
     if (STATE.view==='dashboard') main.innerHTML = renderDashboardPQ();
     else if (STATE.view==='current'){
       // Khi lọc "Đã giao": phải hiện được các đơn ĐÃ giao (không thì bấm chip
@@ -2403,10 +2404,12 @@
     else if (STATE.view==='issue') main.innerHTML = renderIssue();
     else if (STATE.view==='xuat') main.innerHTML = renderXuat();
     else if (STATE.view==='electric') main.innerHTML = renderElectric();
+    else if (STATE.view==='hoso') main.innerHTML = renderHoso();
     wireDynamic();
     resyncStatusColors();
     try { gxAfterRender(); } catch(e){ console.error('gx', e); }
     try { navAfterRender(); } catch(e){}
+    try { hosoAfterRender(); } catch(e){ console.error('hoso', e); }
   }
   // Tự sửa màu (phản hồi: "vẫn lỗi tone màu, cần thống nhất một màu"): dù
   // HTML được vẽ đúng theo dữ liệu tại thời điểm render, 1 select/input trạng
@@ -2929,7 +2932,7 @@
     html += '<div class="op-title-row"><h1>'+esc(orderTitle(o))+'</h1>'+(o.code?'<span class="op-code-tag">'+esc(o.code)+'</span>':'<span class="op-code-tag">chưa có mã</span>')+remainingPillForOrder(o)+'</div>';
     html += '<div class="op-sub">'+esc(o.customerInfo||'')+'</div>';
     html += '</div>';
-    html += acLogBtn(o) + ofBtn(o);
+    html += acLogBtn(o) + ofBtn(o) + hosoBtn(o);
     if (!o.legacy && rollupStatus(o)!=='ĐÃ GIAO'){
       html += '<button class="btn-done-order" data-mark-order-done="'+esc(o.id)+'" style="margin-left:auto;">✓ Hoàn tất đơn (đánh dấu Đã giao)</button>';
     }
@@ -5397,7 +5400,8 @@
   function navAfterRender(){
     var k = navKey(); if (k === NAV.last) return;
     var st = {nmsxNav:{dept:STATE.dept, view:STATE.view, id:STATE.currentOrderId||null, tab:STATE.orderTab||null}};
-    try { if (NAV.last === null || NAV.restoring) history.replaceState(st, ''); else history.pushState(st, ''); } catch(e){}
+    var url = ROUTE.pending ? '' : location.pathname + location.search + routeHash();
+    try { if (NAV.last === null || NAV.restoring) history.replaceState(st, '', url || location.href); else history.pushState(st, '', url || location.href); } catch(e){}
     NAV.last = k;
   }
   window.addEventListener('popstate', function(e){
@@ -5410,6 +5414,235 @@
       renderAll(); window.scrollTo(0, 0);
     } finally { NAV.restoring = false; NAV.last = navKey(); }
   });
+  /* ---- BUILD 2026-12-01a: (1) mỗi trang, mỗi đơn có 1 link; (2) Dự toán & Bản vẽ hoàn công theo đơn ----
+     Link: #ck/yearly , #dien/order/<đơn>/vt , #ck/hoso/<bộ lọc> , #ck/hoso/don/<đơn>
+     Đếm: dự toán = mọi đơn mã 2026-…; hoàn công = đơn 2026 có ngày giao từ 01/03/2026 (hoặc chưa ghi ngày).
+     Trừ đơn Nhà xưởng, đơn cũ không mã và đơn đã bấm "Không cần". */
+  var ROUTE = {pending:null, tries:0};
+  var HC_FROM = '2026-03-01';
+  var HOSO = {map:null, ts:0, busy:false, off:false, filter:'dt_giao'};
+  function routeHash(){
+    var h = '#' + (STATE.dept==='dien' ? 'dien' : 'ck') + '/' + STATE.view;
+    if (STATE.view==='order' && STATE.currentOrderId) h += '/' + encodeURIComponent(STATE.currentOrderId) + '/' + (STATE.orderTab||'vt');
+    if (STATE.view==='hoso') h += '/' + HOSO.filter;
+    return h;
+  }
+  function routeParse(h){
+    var m = /^#(ck|dien)\/([a-z]+)(?:\/([^\/]+))?(?:\/([^\/]+))?$/.exec(h || ''); if (!m) return null;
+    var r = {dept: m[1]==='dien' ? 'dien' : 'cokhi', view:m[2]}, a = m[3] ? decodeURIComponent(m[3]) : '', b = m[4] ? decodeURIComponent(m[4]) : '';
+    if (r.view==='order'){ r.id = a; r.tab = b || 'vt'; if (!a) return null; }
+    else if (r.view==='hoso'){ if (a==='don') r.modal = b; else r.filter = a; }
+    else if (!groupOfView(r.view)) return null;
+    return r;
+  }
+  function routeApply(){
+    var r = ROUTE.pending; if (!r) return;
+    var need = r.id || r.modal;
+    // đợi kết nối kho dữ liệu xong rồi mới mở (mở sớm quá thì trang đơn lỗi)
+    if (!STATE.dbReady || (!db && !STATE.dbFailReason)){ if (++ROUTE.tries < 60) return void setTimeout(routeApply, 300); }
+    if (need && !STATE.orders[need]){
+      if (++ROUTE.tries < 40) return void setTimeout(routeApply, 500);
+      ROUTE.pending = null; toast('Không tìm thấy đơn trong link ('+need+').', 4200); return;
+    }
+    ROUTE.pending = null;
+    if (r.dept !== STATE.dept) setDept(r.dept);
+    if (r.view==='order') openOrder(r.id, r.tab);
+    else { if (r.filter) HOSO.filter = r.filter; setView(r.view); }
+    if (r.modal) openHoso(r.modal);
+    NAV.last = navKey(); try { history.replaceState(history.state, '', location.pathname + location.search + routeHash()); } catch(e){}
+  }
+  (function routeStart(){
+    var h = location.hash;
+    try {
+      var saved = (localStorage.getItem('nmsx_route') || '').split('|');
+      localStorage.removeItem('nmsx_route');
+      if (h.length < 2 && saved.length === 2 && Date.now() - Number(saved[0]) < 3600000) h = saved[1];
+    } catch(e){}
+    setTimeout(function(){
+      var r = routeParse(h); if (!r) return;
+      ROUTE.pending = r; ROUTE.tries = 0; routeApply();
+    }, 0);
+  })();
+  window.addEventListener('hashchange', function(){
+    if (location.hash === routeHash()) return;
+    var r = routeParse(location.hash); if (!r) return;
+    ROUTE.pending = r; ROUTE.tries = 0; routeApply();
+  });
+  function copyText(t, msg){
+    var done = function(){ toast(msg, 3200); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function(){ window.prompt('Chép link này:', t); });
+    else window.prompt('Chép link này:', t);
+  }
+  function linkOf(hash){ return location.origin + location.pathname + hash; }
+  (function linkButton(){
+    var ref = document.getElementById('btnSelfTest'); if (!ref || document.getElementById('btnCopyLink')) return;
+    var b = document.createElement('button'); b.className = 'btn'; b.id = 'btnCopyLink'; b.type = 'button'; b.textContent = '🔗 Chép link'; b.title = 'Chép link của trang đang xem để gửi nhân viên';
+    b.addEventListener('click', function(){ copyText(linkOf(routeHash()), 'Đã chép link trang này. Dán vào Zalo gửi nhân viên (họ vẫn phải đăng nhập).'); });
+    ref.parentNode.insertBefore(b, ref);
+  })();
+
+  function hosoLoad(force){
+    if (HOSO.busy || HOSO.off || (!force && Date.now() - HOSO.ts < 60000)) return;
+    HOSO.busy = true;
+    fetch('/api/hoso').then(function(r){ if (r.status === 404){ HOSO.off = true; return null; } return r.json(); }).then(function(j){
+      HOSO.busy = false; HOSO.ts = Date.now();
+      if (!j || !j.ok) return;
+      var changed = JSON.stringify(HOSO.map) !== JSON.stringify(j.items);
+      HOSO.map = j.items;
+      if (changed && (STATE.view==='dashboard' || STATE.view==='hoso') && !document.querySelector('.modal-backdrop')) renderAll(); else hosoBadge();
+    }).catch(function(){ HOSO.busy = false; HOSO.ts = Date.now(); });
+  }
+  function hosoInfo(o){ return (HOSO.map && HOSO.map[o.id]) || {dt:0, hc:0, dtSkip:false, hcSkip:false}; }
+  function needDt(o){ return !o.shop && !o.legacy && /^2026-/.test(o.code || ''); }
+  function needHc(o){ if (!needDt(o)) return false; var d = pqdHeadDate(o); return !d || d >= HC_FROM; }
+  function missDt(o){ var x = hosoInfo(o); return needDt(o) && !x.dtSkip && !x.dt; }
+  function missHc(o){ var x = hosoInfo(o); return needHc(o) && !x.hcSkip && !x.hc; }
+  function delivered(o){ return rollupStatus(o)==='ĐÃ GIAO'; }
+  function hosoCounts(){
+    var L = activeOrders(), c = {dt:0, dtG:0, hc:0, hcG:0};
+    L.forEach(function(o){
+      if (missDt(o)){ c.dt++; if (delivered(o)) c.dtG++; }
+      if (missHc(o)){ c.hc++; if (delivered(o)) c.hcG++; }
+    });
+    return c;
+  }
+  function hosoBadge(){
+    var el = document.getElementById('countHoso'); if (!el) return;
+    if (!HOSO.map){ el.style.display = 'none'; return; }
+    var n = activeOrders().filter(function(o){ return delivered(o) && (missDt(o) || missHc(o)); }).length;
+    el.textContent = n; el.style.display = n ? '' : 'none';
+  }
+  function hosoDash(){
+    if (!HOSO.map) return '';
+    var c = hosoCounts();
+    var card = function(filter, title, g, all, color){
+      return '<div role="button" tabindex="0" data-hoso-go="'+filter+'" style="flex:1;min-width:260px;cursor:pointer;background:var(--surface,#fff);border:1px solid var(--border,#dde1dd);border-left:6px solid '+color+';border-radius:14px;padding:14px 18px;">'+
+        '<div style="font-weight:700;">'+title+'</div><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;"><b class="num" style="font-size:30px;color:'+color+';">'+g+'</b><span>đơn <b>đã giao máy</b> còn thiếu</span></div>'+
+        '<div class="hint-txt">Tính cả đơn chưa giao: '+all+' đơn · bấm để xem danh sách</div></div>';
+    };
+    return '<div style="display:flex;gap:14px;flex-wrap:wrap;margin:0 0 16px;">'+card('dt_giao','💰 Cần dự toán (đơn 2026)', c.dtG, c.dt, '#d97706')+card('hc_giao','📐 Cần bản vẽ hoàn công (từ 03/2026)', c.hcG, c.hc, '#2563eb')+'</div>';
+  }
+  var HOSO_FILTERS = [['dt_giao','Đã giao · thiếu dự toán'], ['hc_giao','Đã giao · thiếu hoàn công'], ['dt','Tất cả thiếu dự toán'], ['hc','Tất cả thiếu hoàn công'], ['du','Đã đủ hồ sơ'], ['all','Tất cả đơn 2026']];
+  function hosoMatch(o, f){
+    if (!needDt(o)) return false;
+    if (f==='dt_giao') return delivered(o) && missDt(o);
+    if (f==='hc_giao') return delivered(o) && missHc(o);
+    if (f==='dt') return missDt(o);
+    if (f==='hc') return missHc(o);
+    if (f==='du') return !missDt(o) && !missHc(o);
+    return true;
+  }
+  function hosoCell(o, kind){
+    var x = hosoInfo(o), dt = kind==='dutoan', n = dt ? x.dt : x.hc, skip = dt ? x.dtSkip : x.hcSkip, need = dt ? needDt(o) : needHc(o);
+    if (n) return '<span class="pill pill-good">✓ Đã có ('+n+')</span>';
+    if (skip) return '<span class="pill pill-neutral">Không cần</span>';
+    if (!need) return '<span class="hint-txt">Trước 03/2026</span>';
+    return '<span class="pill pill-neutral" style="color:#b45309;">Chưa có</span>';
+  }
+  function renderHoso(){
+    if (HOSO.off) return '<div class="empty-note">Mục này chỉ dùng trên bản web (chetao.onrender.com).</div>';
+    if (!HOSO.map) return '<div class="empty-note">Đang tải danh sách hồ sơ…</div>';
+    if (!HOSO_FILTERS.some(function(f){ return f[0]===HOSO.filter; })) HOSO.filter = 'dt_giao';
+    var all = activeOrders(), q = stripDiacritics(STATE.search || '').toLowerCase().trim();
+    var rows = all.filter(function(o){ return hosoMatch(o, HOSO.filter) && (!q || stripDiacritics((o.code||'')+' '+(o.customerInfo||'')+' '+orderTitle(o)).toLowerCase().indexOf(q) >= 0); })
+      .sort(function(a,b){ return a.code < b.code ? 1 : -1; });
+    var h = '<div class="panel"><div class="panel-head"><h2>Dự toán &amp; Bản vẽ hoàn công — '+(STATE.dept==='dien'?'Điện':'Cơ khí')+'</h2><span class="pqd-meta">'+rows.length+' đơn</span></div><div class="panel-body">';
+    h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">' + HOSO_FILTERS.map(function(f){
+      var n = all.filter(function(o){ return hosoMatch(o, f[0]); }).length;
+      return '<button class="btn btn-sm'+(HOSO.filter===f[0]?' btn-primary':'')+'" data-hoso-filter="'+f[0]+'">'+f[1]+' ('+n+')</button>';
+    }).join('') + '</div>';
+    h += '<p class="hint-txt" style="margin:0 0 8px;">Dự toán tính mọi đơn 2026. Hoàn công tính đơn 2026 giao từ 01/03/2026 (đơn chưa ghi ngày giao vẫn tính). Đơn không cần làm thì mở ra bấm "Không cần".</p>';
+    if (!rows.length) return h + '<div class="empty-note">Không có đơn nào trong mục này.</div></div></div>';
+    h += '<style>.hoso-tbl th{position:static !important;}</style><div style="overflow:auto;"><table class="mat-table hoso-tbl" style="font-size:13px;"><thead><tr><th>Mã đơn</th><th>Khách hàng / thiết bị</th><th>Tình trạng</th><th>Ngày giao</th><th>Dự toán</th><th>Hoàn công</th><th></th></tr></thead><tbody>';
+    rows.forEach(function(o){
+      var d = pqdHeadDate(o);
+      h += '<tr><td><button class="code-link" data-goto-vt="'+esc(o.id)+'">'+esc(o.code)+'</button></td><td>'+esc(o.customerInfo || orderTitle(o))+'</td><td>'+remainingPillForOrder(o)+'</td><td class="num">'+(d ? esc(fmtDate(d)) : '—')+'</td>'+
+        '<td>'+hosoCell(o,'dutoan')+'</td><td>'+hosoCell(o,'hoancong')+'</td><td style="white-space:nowrap;"><button class="btn btn-sm btn-primary" data-hoso-open="'+esc(o.id)+'">Nạp / xem file</button> '+
+        '<button class="btn btn-sm" data-hoso-link="'+esc(o.id)+'" title="Chép link vào thẳng đơn này để gửi nhân viên">🔗 Link</button></td></tr>';
+    });
+    return h + '</tbody></table></div></div></div>';
+  }
+  function hosoBtn(o){
+    if (HOSO.off || !needDt(o)) return '';
+    var x = hosoInfo(o);
+    return ' <button class="btn btn-sm" data-hoso-open="'+esc(o.id)+'" title="Dự toán lãi lỗ và bản vẽ hoàn công của đơn">💰📐 Dự toán / Hoàn công'+((x.dt+x.hc) ? ' ('+(x.dt+x.hc)+')' : '')+'</button>';
+  }
+  function hosoAfterRender(){
+    hosoBadge();
+    if (STATE.view==='hoso' || STATE.view==='dashboard' || STATE.view==='order') hosoLoad(false);
+    else if (!HOSO.map) hosoLoad(false);
+  }
+  function openHoso(orderId){
+    closeAnyOpenModal();
+    var o = STATE.orders[orderId]; if (!o) return;
+    var bd = document.createElement('div'); bd.className = 'modal-backdrop';
+    bd.innerHTML = '<div class="modal wide"><h3>Hồ sơ công trình — đơn <b>'+esc(o.code||o.id)+'</b></h3><p class="hint-txt" style="margin:0 0 10px;">'+esc(o.customerInfo || orderTitle(o))+'</p>'+
+      '<div id="hsBody"><span class="hint-txt">Đang tải…</span></div><div class="modal-actions"><button class="btn" id="hsLink">🔗 Chép link đơn này</button><button class="btn btn-ghost" id="hsX">Đóng</button></div></div>';
+    document.body.appendChild(bd);
+    var close = function(){ bd.remove(); renderAll(); };
+    bd.addEventListener('mousedown', function(ev){ if (ev.target === bd) close(); });
+    bd.querySelector('#hsX').onclick = close;
+    bd.querySelector('#hsLink').onclick = function(){ copyText(linkOf('#'+(orderDept(o)==='dien'?'dien':'ck')+'/hoso/don/'+encodeURIComponent(o.id)), 'Đã chép link đơn '+(o.code||'')+'. Gửi nhân viên để nạp file.'); };
+    var body = bd.querySelector('#hsBody'), base = '/api/hoso/'+encodeURIComponent(orderId);
+    function section(j, kind, title){
+      var dt = kind==='dutoan', allowed = dt ? j.canDt : j.canHc, count = dt ? j.dt : j.hc, skip = dt ? j.dtSkip : j.hcSkip;
+      var h = '<div style="border:1px solid var(--border,#dde1dd);border-radius:10px;padding:10px 12px;margin-bottom:10px;"><div style="font-weight:700;margin-bottom:6px;">'+title+' — '+(count ? '✓ đã có '+count : (skip ? 'không cần' : 'chưa có'))+'</div>';
+      if (!allowed) return h + '<span class="hint-txt">🔒 Tài khoản của bạn không được mở mục này.</span></div>';
+      var files = j.files.filter(function(f){ return f.kind===kind; });
+      files.forEach(function(f){
+        var href = f.url ? f.url : base+'/'+encodeURIComponent(f.id)+auTq();
+        h += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-top:1px solid var(--border,#eee);"><a class="btn btn-sm btn-primary" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+(f.url?'Mở link':'Mở file')+'</a>'+
+          '<span style="flex:1;min-width:180px;word-break:break-all;">'+esc(f.name)+'</span><span class="hint-txt">'+(f.url ? 'link' : ofFmtSize(f.size||0))+' · '+esc(auDT(f.at))+(f.by ? ' · '+esc(f.by) : '')+'</span>'+
+          (auOwner() || !auOn() ? '<button class="btn btn-sm btn-danger" data-hs-del="'+esc(f.id)+'">Xoá</button>' : '')+'</div>';
+      });
+      h += '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;"><label class="btn btn-sm" style="cursor:pointer;">+ Nạp file<input type="file" multiple data-hs-file="'+kind+'" accept=".pdf,.xlsx,.xls,.xlsm,.docx,.doc,.dwg,.dxf,.jpg,.jpeg,.png,.zip,.rar,.7z" style="display:none;"></label>'+
+        '<input class="pqd-inp" data-hs-url="'+kind+'" placeholder="hoặc dán link Google Sheet / Drive…" style="flex:1;min-width:200px;"><button class="btn btn-sm" data-hs-addurl="'+kind+'">Thêm link</button>'+
+        (count ? '' : '<button class="btn btn-sm" data-hs-skip="'+kind+'" data-on="'+(skip?'0':'1')+'">'+(skip ? 'Cần làm lại' : 'Không cần')+'</button>')+'</div></div>';
+      return h;
+    }
+    function draw(j){
+      if (!j || !j.ok){ body.innerHTML = '<span class="hint-txt">'+esc((j && j.error) || 'Mục này chỉ dùng trên bản web.')+'</span>'; return; }
+      HOSO.map = HOSO.map || {}; HOSO.map[orderId] = {dt:j.dt, hc:j.hc, dtSkip:j.dtSkip, hcSkip:j.hcSkip}; hosoBadge();
+      body.innerHTML = section(j,'dutoan','💰 Dự toán vật tư / lãi lỗ') + section(j,'hoancong','📐 Bản vẽ hoàn công');
+    }
+    function load(){ auApi(base).then(draw); }
+    function post(payload){ return auPost(base, payload).then(function(j){ if (j && j.ok) draw(j); else toast((j && j.error) || 'Chưa lưu được.', 4200); }); }
+    body.addEventListener('click', function(ev){
+      var t = ev.target.closest ? ev.target.closest('button') : null; if (!t) return;
+      var k;
+      if ((k = t.getAttribute('data-hs-addurl'))){
+        var inp = body.querySelector('[data-hs-url="'+k+'"]'); if (!inp.value.trim()) return;
+        post({kind:k, url:inp.value.trim()});
+      } else if ((k = t.getAttribute('data-hs-skip'))) post({kind:k, skip:t.getAttribute('data-on')==='1'});
+      else if ((k = t.getAttribute('data-hs-del'))){
+        if (!window.confirm('Xoá file / link này khỏi đơn?')) return;
+        auApi(base+'/'+encodeURIComponent(k), {method:'DELETE'}).then(function(j){ if (j && j.ok) draw(j); else toast((j && j.error) || 'Chưa xoá được.', 4200); });
+      }
+    });
+    body.addEventListener('change', function(ev){
+      var inp = ev.target, kind = inp.getAttribute && inp.getAttribute('data-hs-file'); if (!kind || !inp.files.length) return;
+      var files = Array.prototype.slice.call(inp.files);
+      body.innerHTML = '<span class="hint-txt">Đang tải lên '+files.length+' file…</span>';
+      files.reduce(function(ch, f){
+        return ch.then(function(){
+          return auApi(base+'?kind='+kind+'&name='+encodeURIComponent(f.name), {method:'PUT', headers:{'Content-Type':'application/octet-stream'}, body:f})
+            .then(function(j){ if (!j || !j.ok) toast('Chưa lưu được "'+f.name+'": '+((j && j.error) || 'lỗi'), 5200); else if (j.dup) toast('"'+f.name+'" đã có sẵn trong đơn.', 3200); });
+        });
+      }, Promise.resolve()).then(load);
+    });
+    load();
+  }
+  document.addEventListener('click', function(e){
+    var t = e.target && e.target.closest ? e.target.closest('[data-hoso-open],[data-hoso-link],[data-hoso-filter],[data-hoso-go]') : null; if (!t) return;
+    var v;
+    if ((v = t.getAttribute('data-hoso-open'))) openHoso(v);
+    else if ((v = t.getAttribute('data-hoso-link'))){
+      var o = STATE.orders[v]; if (o) copyText(linkOf('#'+(orderDept(o)==='dien'?'dien':'ck')+'/hoso/don/'+encodeURIComponent(o.id)), 'Đã chép link đơn '+(o.code||'')+'. Gửi nhân viên để nạp file.');
+    }
+    else if ((v = t.getAttribute('data-hoso-filter'))){ HOSO.filter = v; renderAll(); try { history.replaceState(history.state, '', location.pathname + location.search + routeHash()); } catch(er){} }
+    else if ((v = t.getAttribute('data-hoso-go'))){ HOSO.filter = v; setView('hoso'); }
+  });
+
   var UNDO = {stack:[], redo:[], snap:{}, userTs:0, applying:false};
   function uClone(x){ return x === undefined ? null : JSON.parse(JSON.stringify(x)); }
   function uOrderIdOf(t){
@@ -8008,6 +8241,7 @@
     var _who = ''; try{ _who = (typeof pqWhoGet==='function' && pqWhoGet()) || ''; }catch(e){}
     var h = '<div class="pqd-head"><div><h1>'+(_who ? 'Chào '+esc(_who) : 'Tổng quan sản xuất')+'</h1><div class="pqd-sub">'+dn+', '+esc(fmtDate(pqxToday()))+' · Bộ phận '+(STATE.dept==='dien'?'Điện':'Cơ khí')+' · '+act.length+' đơn trong năm</div><div class="pqd-say">'+(overdue.length ? 'Xưởng có <b class="bad">'+overdue.length+' đơn quá hạn</b> cần xử lý' : 'Không có đơn nào quá hạn')+' và <b>'+ic('ĐANG SẢN XUẤT')+' hạng mục</b> đang sản xuất.'+(holdList().length ? ' <span class="pqd-cap">('+holdList().length+' đơn tạm hoãn — xem cuối trang Kế hoạch)</span>' : '')+'</div></div>'+pqdRing(pctDone, doneWait, items.length, ic('ĐANG SẢN XUẤT'), overdue.length)+'<div class="pqd-bar" style="padding:0;"><button class="btn" data-pq="go-tasks">Phân công công việc</button><button class="btn" data-pq="go-pr">Đề nghị mua'+(prOpen?' ('+prOpen+' phiếu đang mở)':'')+'</button></div></div>';
     h += pqdTiles(cur, producing, overdue, thisWeek, matRows.length, mc, pctDone, doneWait, items.length);
+    try { h += hosoDash(); } catch(e){}
     var _oldKpis = '<div class="pqd-kpis">'+
       pqdKpi('Đơn đang làm', cur.length, 'run', 'none', 'M7 3h10l3 4v14H4V7zM8 12h8M8 16h5', '', ' data-pq="go-current"')+
       pqdKpi('Đang sản xuất', producing, 'prod', 'none', 'M4 20V10l6 4V10l6 4V6h4v14z', '')+

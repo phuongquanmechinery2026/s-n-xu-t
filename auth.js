@@ -94,24 +94,39 @@ module.exports = function (ctx) {
     { k: 'warehouse', g: 'Vật tư & kho', n: 'Kho & cấp phát; xử lý yêu cầu mua/xuất (Zalo)' },
     { k: 'use_ai', g: 'Công cụ', n: 'Đọc PDF / bản vẽ bằng AI, bóc tách (tốn tiền AI)' },
     { k: 'ask_ai', g: 'Công cụ', n: 'Hỏi nhanh bằng AI (tốn tiền AI)' },
-    { k: 'sync_sheet', g: 'Công cụ', n: 'Đồng bộ Sheet / nạp file Excel "Sheets tham khảo"' }
+    { k: 'sync_sheet', g: 'Công cụ', n: 'Đồng bộ Sheet / nạp file Excel "Sheets tham khảo"' },
+    { k: 'dt_ck', g: 'Hồ sơ công trình', n: 'Xem / nạp DỰ TOÁN lãi lỗ — Cơ khí' },
+    { k: 'dt_dien', g: 'Hồ sơ công trình', n: 'Xem / nạp DỰ TOÁN lãi lỗ — Điện' },
+    { k: 'hc_ck', g: 'Hồ sơ công trình', n: 'Xem / nạp BẢN VẼ HOÀN CÔNG — Cơ khí' },
+    { k: 'hc_dien', g: 'Hồ sơ công trình', n: 'Xem / nạp BẢN VẼ HOÀN CÔNG — Điện' }
   ];
   const PKEYS = PERM_LIST.map(function (x) { return x.k; });
   function permsOf(list) { const o = {}; PKEYS.forEach(function (k) { o[k] = list === true || (list || []).indexOf(k) >= 0; }); return o; }
+  const HOSO_KEYS = ['dt_ck', 'dt_dien', 'hc_ck', 'hc_dien'];
+  // quyen thuong (khong gom ho so) + cac quyen ho so duoc cap rieng
+  function std(hs, list) { const o = permsOf(list === undefined ? true : list); HOSO_KEYS.forEach(function (k) { o[k] = hs.indexOf(k) >= 0; }); return o; }
   const DEFAULT_ROLES = {
     quanly: { name: 'Quản lý', view: ['cokhi', 'dien'], edit: ['cokhi', 'dien'], perms: permsOf(true) },
-    pt_cokhi: { name: 'Phụ trách Cơ khí', view: ['cokhi', 'dien'], edit: ['cokhi'], perms: permsOf(true) },
-    pt_dien: { name: 'Phụ trách Điện', view: ['cokhi', 'dien'], edit: ['dien'], perms: permsOf(true) },
-    nv_cokhi: { name: 'Nhân viên Cơ khí', view: ['cokhi', 'dien'], edit: ['cokhi'], perms: permsOf(['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
-    nv_dien: { name: 'Nhân viên Điện', view: ['cokhi', 'dien'], edit: ['dien'], perms: permsOf(['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
+    pt_cokhi: { name: 'Phụ trách Cơ khí', view: ['cokhi', 'dien'], edit: ['cokhi'], perms: std(['hc_ck']) },
+    pt_dien: { name: 'Phụ trách Điện', view: ['cokhi', 'dien'], edit: ['dien'], perms: std(['hc_dien']) },
+    nv_cokhi: { name: 'Nhân viên Cơ khí', view: ['cokhi', 'dien'], edit: ['cokhi'], perms: std(['hc_ck'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
+    nv_dien: { name: 'Nhân viên Điện', view: ['cokhi', 'dien'], edit: ['dien'], perms: std(['hc_dien'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
+    kysu_ck: { name: 'Kỹ sư Cơ khí', view: ['cokhi', 'dien'], edit: ['cokhi'], perms: std(['dt_ck', 'hc_ck'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
+    kysu_dien: { name: 'Kỹ sư Điện', view: ['cokhi', 'dien'], edit: ['dien'], perms: std(['dt_dien', 'hc_dien'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
+    ketoan: { name: 'Kế toán', view: ['cokhi', 'dien'], edit: [], perms: std(['dt_ck', 'dt_dien'], ['purchase', 'warehouse', 'ask_ai']) },
     thukho: { name: 'Thủ kho', view: ['cokhi', 'dien'], edit: [], perms: permsOf(['warehouse', 'purchase', 'ask_ai']) },
     xem: { name: 'Chỉ xem', view: ['cokhi', 'dien'], edit: [], perms: permsOf([]) },
-    nv_tatca: { name: 'Nhân viên (đủ quyền như trước đây)', view: ['cokhi', 'dien'], edit: ['cokhi', 'dien'], perms: permsOf(true) }
+    nv_tatca: { name: 'Nhân viên (đủ quyền như trước đây)', view: ['cokhi', 'dien'], edit: ['cokhi', 'dien'], perms: std(['hc_ck', 'hc_dien']) }
   };
   function authCfg() { const d = ctx.loadColl('auth_settings'); return (d && d.cfg) || {}; }
   function saveAuthCfg(c) { const d = ctx.loadColl('auth_settings') || {}; d.cfg = c; ctx.saveColl('auth_settings', d); }
   function settings() {
-    const c = authCfg(), R = (c.roles && Object.keys(c.roles).length) ? c.roles : DEFAULT_ROLES;
+    const c = authCfg(); let R = (c.roles && Object.keys(c.roles).length) ? c.roles : DEFAULT_ROLES;
+    if (R !== DEFAULT_ROLES && c.v !== 2) { // bang phan quyen luu truoc khi co ho so cong trinh: bo sung quyen mac dinh
+      R = clone(R);
+      Object.keys(R).forEach(function (id) { const pm = R[id].perms || (R[id].perms = {}); HOSO_KEYS.forEach(function (k) { if (pm[k] === undefined) pm[k] = !!(DEFAULT_ROLES[id] && DEFAULT_ROLES[id].perms[k]); }); });
+      ['kysu_ck', 'kysu_dien', 'ketoan'].forEach(function (id) { if (!R[id]) R[id] = DEFAULT_ROLES[id]; });
+    }
     return { autoApprove: c.autoApprove !== false, roles: R, defaultByDept: Object.assign({ cokhi: 'nv_cokhi', dien: 'nv_dien', kho: 'thukho', khac: 'xem' }, c.defaultByDept || {}) };
   }
   function effective(u) {
@@ -153,6 +168,12 @@ module.exports = function (ctx) {
     if (c === 'issues' || c === 'xuathang' || c === 'kho') return e.perms.warehouse ? '' : denyMsg(e, 'thao tác kho / yêu cầu mua-xuất');
     if (/^(cokhi|electric)_/.test(c)) return e.perms.sync_sheet ? '' : denyMsg(e, 'đồng bộ / nạp Sheet');
     return '';
+  }
+  // Duoc xem / nap ho so (du toan, hoan cong) cua 1 don hay khong
+  function canHoso(req, kind, order) {
+    if (!authOn()) return true;
+    const e = permFor(req); if (!e) return true;
+    return !!e.perms[(kind === 'dutoan' ? 'dt_' : 'hc_') + (deptOf(order) === 'dien' ? 'dien' : 'ck')];
   }
   function canBulk(req, c) {
     if (!authOn()) return '';
@@ -403,7 +424,7 @@ module.exports = function (ctx) {
       const U = users(); const lost = Object.keys(U).filter(function (k) { return U[k].role !== 'owner' && U[k].roleId && !roles[U[k].roleId]; });
       if (lost.length) return err(res, 400, 'Không xóa được vai trò đang có người dùng (' + lost.map(function (k) { return U[k].name; }).slice(0, 4).join(', ') + '). Hãy đổi vai trò của họ trước.');
       const dbd = {}; ['cokhi', 'dien', 'kho', 'khac'].forEach(function (k) { const v = b.defaultByDept && b.defaultByDept[k]; dbd[k] = roles[v] ? v : (roles.xem ? 'xem' : Object.keys(roles)[0]); });
-      saveAuthCfg({ autoApprove: b.autoApprove !== false, roles: roles, defaultByDept: dbd });
+      saveAuthCfg({ v: 2, autoApprove: b.autoApprove !== false, roles: roles, defaultByDept: dbd });
       adminLog(req, 'phân quyền', '-', 'Chủ cập nhật bảng phân quyền (' + Object.keys(roles).length + ' vai trò; ' + (b.autoApprove !== false ? 'đăng ký dùng ngay' : 'đăng ký chờ duyệt') + ')');
       return send({ ok: true });
     }
@@ -469,7 +490,7 @@ module.exports = function (ctx) {
   const LOGIN_HTML = fs.readFileSync(path.join(__dirname, 'login.html'), 'utf8');
 
   return {
-    handle: handle, allow: allow, record: record, recordBulk: recordBulk, sessionOf: sessionOf, authOn: authOn, canWrite: canWrite, canBulk: canBulk,
+    handle: handle, allow: allow, record: record, recordBulk: recordBulk, sessionOf: sessionOf, authOn: authOn, canWrite: canWrite, canBulk: canBulk, canHoso: canHoso,
     invalidate: invalidate, clone: clone, loginHtml: function () { return Buffer.from(LOGIN_HTML, 'utf8'); }
   };
 };

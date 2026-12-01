@@ -177,6 +177,105 @@ async function handleOfile(req, res, u, rawOid, fid, method, viaExt) {
   return sendJson(res, 405, { error: 'method' });
 }
 
+// Ho so cong trinh: DU TOAN lai lo va BAN VE HOAN CONG theo tung don (BUILD 2026-12-01a).
+// data/order_docs/index.json = { <id don>: { files:[...], dtSkip, hcSkip } } ; file nam trong data/order_docs/<id don>/
+// Ai xem / nap duoc do auth.canHoso quyet dinh; nguoi khac chi biet "da co / chua co".
+const HOSO_TYPES = { pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls: 'application/vnd.ms-excel',
+  xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword',
+  dwg: 'application/octet-stream', dxf: 'application/octet-stream', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', zip: 'application/zip', rar: 'application/octet-stream', '7z': 'application/octet-stream' };
+async function handleHoso(req, res, u, oid, fid, method, viaExt) {
+  const root = path.join(DATA_DIR, 'order_docs'), idxF = path.join(root, 'index.json');
+  const loadIdx = function () { try { return JSON.parse(fs.readFileSync(idxF, 'utf8')); } catch (e) { return {}; } };
+  const saveIdx = function (x) { fs.mkdirSync(root, { recursive: true }); fs.writeFileSync(idxF + '.tmp', JSON.stringify(x)); fs.renameSync(idxF + '.tmp', idxF); };
+  const okKind = function (k) { return k === 'dutoan' || k === 'hoancong'; };
+  const can = function (kind, ord) { return viaExt || auth.canHoso(req, kind, ord); };
+  const view = function (id, ord) {
+    const e = loadIdx()[id] || {}, files = e.files || [];
+    return { files: files.filter(function (f) { return can(f.kind, ord); }), dt: files.filter(function (f) { return f.kind === 'dutoan'; }).length, hc: files.filter(function (f) { return f.kind === 'hoancong'; }).length,
+      dtSkip: !!e.dtSkip, hcSkip: !!e.hcSkip, canDt: can('dutoan', ord), canHc: can('hoancong', ord) };
+  };
+  if (!oid) {
+    if (method !== 'GET') return sendJson(res, 405, { error: 'method' });
+    const x = loadIdx(), items = {};
+    Object.keys(x).forEach(function (id) {
+      const files = x[id].files || [];
+      items[id] = { dt: files.filter(function (f) { return f.kind === 'dutoan'; }).length, hc: files.filter(function (f) { return f.kind === 'hoancong'; }).length, dtSkip: !!x[id].dtSkip, hcSkip: !!x[id].hcSkip };
+    });
+    return sendJson(res, 200, { ok: true, items: items });
+  }
+  const ord = loadColl('orders')[oid];
+  if (!ord) return sendJson(res, 404, { error: 'Chưa có đơn ' + oid + ' trên máy chủ' });
+  const safe = String(oid).replace(/[^A-Za-z0-9_\-.]/g, '_').replace(/^\.+/, '_').slice(0, 80);
+  const dir = path.join(root, safe);
+  const who = (req.nmsxUser && (req.nmsxUser.name || req.nmsxUser.username)) || '';
+  const addRec = function (rec) {
+    const x = loadIdx(), e = x[oid] || (x[oid] = { files: [] });
+    e.files = e.files || [];
+    const dup = e.files.filter(function (f) { return f.kind === rec.kind && (rec.hash ? f.hash === rec.hash : f.url === rec.url); })[0];
+    if (!dup) { e.files.push(rec); saveIdx(x); }
+    return !!dup;
+  };
+  const denied = function () { return sendJson(res, 403, { error: 'Bạn không có quyền mục này của đơn. Nhờ anh Quốc cấp quyền.', perm: true }); };
+  if (!fid && method === 'GET') return sendJson(res, 200, Object.assign({ ok: true }, view(oid, ord)));
+  if (!fid && method === 'PUT') {
+    const kind = String(u.searchParams.get('kind') || '');
+    if (!okKind(kind)) return sendJson(res, 400, { error: 'thiếu loại hồ sơ' });
+    if (!can(kind, ord)) return denied();
+    const name = String(u.searchParams.get('name') || 'file').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(-160);
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    if (!HOSO_TYPES.hasOwnProperty(ext)) return sendJson(res, 400, { error: 'Loại file không hỗ trợ (dùng PDF, Excel, Word, DWG/DXF, ảnh, ZIP/RAR).' });
+    const chunks = []; let size = 0, tooBig = false;
+    await new Promise(function (resolve, reject) {
+      req.on('data', function (c) { size += c.length; if (size > 80 * 1024 * 1024) { tooBig = true; return; } chunks.push(c); });
+      req.on('end', resolve); req.on('error', reject);
+    });
+    if (tooBig) return sendJson(res, 413, { error: 'File quá 80 MB' });
+    const buf = Buffer.concat(chunks);
+    if (!buf.length) return sendJson(res, 400, { error: 'File rỗng' });
+    const hash = require('crypto').createHash('sha1').update(buf).digest('hex').slice(0, 16);
+    const id = Date.now().toString(36) + '-' + hash + '.' + ext;
+    fs.mkdirSync(dir, { recursive: true });
+    const had = (((loadIdx()[oid] || {}).files) || []).some(function (f) { return f.kind === kind && f.hash === hash; });
+    if (!had) fs.writeFileSync(path.join(dir, id), buf);
+    const dup = addRec({ id: id, kind: kind, name: name, size: buf.length, at: Date.now(), by: who, hash: hash });
+    return sendJson(res, 200, Object.assign({ ok: true, dup: dup }, view(oid, ord)));
+  }
+  if (!fid && method === 'POST') {
+    let b = {}; try { b = JSON.parse((await readBody(req)) || '{}'); } catch (e) {}
+    if (!okKind(b.kind)) return sendJson(res, 400, { error: 'thiếu loại hồ sơ' });
+    if (!can(b.kind, ord)) return denied();
+    if (typeof b.skip === 'boolean') {
+      const x = loadIdx(), e = x[oid] || (x[oid] = { files: [] });
+      e[b.kind === 'dutoan' ? 'dtSkip' : 'hcSkip'] = b.skip; saveIdx(x);
+      return sendJson(res, 200, Object.assign({ ok: true }, view(oid, ord)));
+    }
+    const url = String(b.url || '').trim();
+    if (!/^https?:\/\/[^\s]+$/i.test(url) || url.length > 1000) return sendJson(res, 400, { error: 'Link phải bắt đầu bằng http:// hoặc https://' });
+    const dup = addRec({ id: Date.now().toString(36) + '-link' + Math.floor(Math.random() * 1e6), kind: b.kind, name: String(b.name || url).slice(0, 160), url: url, size: 0, at: Date.now(), by: who });
+    return sendJson(res, 200, Object.assign({ ok: true, dup: dup }, view(oid, ord)));
+  }
+  if (fid) {
+    const rec = (((loadIdx()[oid] || {}).files) || []).filter(function (f) { return f.id === fid; })[0];
+    if (!rec) return sendJson(res, 404, { error: 'Không có file' });
+    if (method === 'GET') {
+      if (!can(rec.kind, ord)) return denied();
+      if (rec.url) return sendJson(res, 200, { url: rec.url });
+      const ext = rec.id.split('.').pop(), b = fs.readFileSync(path.join(dir, rec.id));
+      const inline = ext === 'pdf' || ext === 'png' || ext === 'jpg' || ext === 'jpeg';
+      res.writeHead(200, { 'Content-Type': HOSO_TYPES[ext] || 'application/octet-stream', 'Content-Length': b.length, 'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': (inline ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(rec.name), 'Cache-Control': 'private, no-store' });
+      return res.end(b);
+    }
+    if (method === 'DELETE') {
+      if (!viaExt && auth.authOn() && !(req.nmsxUser && req.nmsxUser.role === 'owner')) return sendJson(res, 403, { error: 'Chỉ chủ nhà máy được xoá file' });
+      const x = loadIdx(); x[oid].files = x[oid].files.filter(function (f) { return f.id !== fid; }); saveIdx(x);
+      if (!rec.url && !x[oid].files.some(function (f) { return f.id === rec.id; })) { try { fs.unlinkSync(path.join(dir, rec.id)); } catch (e) {} }
+      return sendJson(res, 200, Object.assign({ ok: true }, view(oid, ord)));
+    }
+  }
+  return sendJson(res, 405, { error: 'method' });
+}
+
 // Lam sach chu trong vat tu truoc khi luu: chu tieng Viet chuan NFC, bo xuong dong trong o (copy tu Sheet hay co "\n" lam dinh chu: "80\ndày" -> "80dày")
 function cleanOrderDoc(o) {
   if (!o || typeof o !== 'object' || !Array.isArray(o.materials)) return o;
@@ -336,6 +435,7 @@ const server = http.createServer(function (req, res) {
           return sendBytes(res, 204, 'text/plain', Buffer.alloc(0));
         }
       }
+      if ((mx = p.match(/^\/api\/ext\/hoso(?:\/([^/]+))?(?:\/([^/]+))?$/))) return handleHoso(req, res, u, mx[1] ? decodeURIComponent(mx[1]) : '', mx[2] ? decodeURIComponent(mx[2]) : '', method, true);
       if ((mx = p.match(/^\/api\/ext\/ofile\/([^/]+)(?:\/([^/]+))?$/))) return handleOfile(req, res, u, decodeURIComponent(mx[1]), mx[2] ? decodeURIComponent(mx[2]) : '', method, true);
       if (p === '/api/ext/chats' && method === 'GET') return sendJson(res, 200, { chats: zalo.ext.chats() });
       if (p === '/api/ext/chatname' && method === 'POST') {
@@ -359,6 +459,7 @@ const server = http.createServer(function (req, res) {
       if (!g.ok) return sendJson(res, g.status, { error: g.error, needLogin: g.status === 401, perm: !!g.perm });
     }
 
+    { const mh = p.match(/^\/api\/hoso(?:\/([^/]+))?(?:\/([^/]+))?$/); if (mh) return handleHoso(req, res, u, mh[1] ? decodeURIComponent(mh[1]) : '', mh[2] ? decodeURIComponent(mh[2]) : '', method, false); }
     if (p === '/api/ping') return sendJson(res, 200, { ok: true, app: 'nmsx-pq', port: PORT, env: 'render' });
     { const mo = p.match(/^\/api\/ofile\/([^/]+)(?:\/([^/]+))?$/); if (mo) return handleOfile(req, res, u, decodeURIComponent(mo[1]), mo[2] ? decodeURIComponent(mo[2]) : '', method, false); }
 
