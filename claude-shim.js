@@ -17,6 +17,13 @@
       opt.headers["Content-Type"] = "application/json";
       opt.body = JSON.stringify(body);
     }
+    // Lệnh đọc bị treo (mạng chập chờn) thì huỷ sau 45 giây để vòng đồng bộ chạy tiếp, không đứng im.
+    var timer = null;
+    if (method === "GET" && typeof AbortController !== "undefined") {
+      var ac = new AbortController(); opt.signal = ac.signal;
+      timer = setTimeout(function () { ac.abort(); }, 45000);
+    }
+    var done = function () { if (timer) clearTimeout(timer); };
     return fetch(BASE + path, opt).then(function (r) {
       if (!r.ok) {
         return r.text().then(function (t) {
@@ -28,7 +35,7 @@
       if (r.status === 204) return null;
       var ct = r.headers.get("content-type") || "";
       return ct.indexOf("json") >= 0 ? r.json() : r.text();
-    });
+    }).then(function (v) { done(); return v; }, function (e) { done(); throw e; });
   }
 
   function enc(s) { return encodeURIComponent(String(s)); }
@@ -102,7 +109,8 @@
           }).catch(function (e) {
             if (!stopped && onError) { try { onError(e); } catch (_) {} }
           }).then(function () {
-            if (!stopped) timer = setTimeout(loop, 2000);
+            // tab đang ẩn thì hỏi thưa hơn cho nhẹ máy và mạng
+            if (!stopped) timer = setTimeout(loop, (typeof document !== "undefined" && document.hidden) ? 15000 : 2500);
           });
         }
         loop();
@@ -114,9 +122,21 @@
   var adapter = { collection: function (name) { return collRef(name); } };
 
   // Kiểm tra server có sống không TRƯỚC khi trả adapter cho app.
-  var ready = req("GET", "/api/ping")
-    .then(function () { return adapter; })
-    .catch(function () { return null; });
+  // Máy chủ đang khởi động lại (vừa cập nhật) hoặc mạng yếu: thử lại nhiều lần rồi mới bỏ.
+  var WAITS = [1000, 2000, 4000, 8000, 12000];
+  function pingTry(i) {
+    return req("GET", "/api/ping").then(function () { return adapter; }).catch(function () {
+      if (i >= WAITS.length) { reconnect(); return null; }
+      return new Promise(function (res) { setTimeout(res, WAITS[i]); }).then(function () { return pingTry(i + 1); });
+    });
+  }
+  // Vẫn chưa được: cứ 5 giây hỏi lại, máy chủ trả lời thì tự tải lại trang.
+  function reconnect() {
+    var t = setInterval(function () {
+      req("GET", "/api/ping").then(function () { clearInterval(t); location.reload(); }).catch(function () {});
+    }, 5000);
+  }
+  var ready = pingTry(0);
 
   window.claude = {
     use: function (name) {

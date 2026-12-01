@@ -106,29 +106,38 @@ module.exports = function (ctx) {
   const HOSO_KEYS = ['dt_ck', 'dt_dien', 'hc_ck', 'hc_dien', 'hs_mark'];
   // quyen thuong (khong gom ho so) + cac quyen ho so duoc cap rieng
   function std(hs, list) { const o = permsOf(list === undefined ? true : list); HOSO_KEYS.forEach(function (k) { o[k] = hs.indexOf(k) >= 0; }); return o; }
+  // 5 vai anh Quoc chot 01/12/2026 + 'xem' (nguoi moi dang ky, cho xep vai)
+  const ENG = ['edit_orders', 'create_order', 'finish_order', 'hold_order', 'edit_tasks', 'purchase', 'use_ai', 'ask_ai', 'sync_sheet'];
+  const BOTH = ['cokhi', 'dien'];
   const DEFAULT_ROLES = {
-    quanly: { name: 'Quản lý', view: ['cokhi', 'dien'], edit: ['cokhi', 'dien'], perms: permsOf(true) },
-    pt_cokhi: { name: 'Phụ trách Cơ khí', view: ['cokhi', 'dien'], edit: ['cokhi'], perms: std(['hc_ck']) },
-    pt_dien: { name: 'Phụ trách Điện', view: ['cokhi', 'dien'], edit: ['dien'], perms: std(['hc_dien']) },
-    nv_cokhi: { name: 'Nhân viên Cơ khí', view: ['cokhi', 'dien'], edit: ['cokhi'], perms: std(['hc_ck'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
-    nv_dien: { name: 'Nhân viên Điện', view: ['cokhi', 'dien'], edit: ['dien'], perms: std(['hc_dien'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
-    kysu_ck: { name: 'Kỹ sư Cơ khí', view: ['cokhi', 'dien'], edit: ['cokhi'], perms: std(['dt_ck', 'hc_ck'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
-    kysu_dien: { name: 'Kỹ sư Điện', view: ['cokhi', 'dien'], edit: ['dien'], perms: std(['dt_dien', 'hc_dien'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
-    ketoan: { name: 'Kế toán', view: ['cokhi', 'dien'], edit: [], perms: std(['dt_ck', 'dt_dien', 'hs_mark'], ['purchase', 'warehouse', 'ask_ai']) },
-    thukho: { name: 'Thủ kho', view: ['cokhi', 'dien'], edit: [], perms: permsOf(['warehouse', 'purchase', 'ask_ai']) },
-    xem: { name: 'Chỉ xem', view: ['cokhi', 'dien'], edit: [], perms: permsOf([]) },
-    nv_tatca: { name: 'Nhân viên (đủ quyền như trước đây)', view: ['cokhi', 'dien'], edit: ['cokhi', 'dien'], perms: std(['hc_ck', 'hc_dien']) }
+    quanly: { name: 'Quản lý', view: BOTH, edit: BOTH, perms: permsOf(true) },
+    cokhi: { name: 'Cơ khí (kỹ sư)', view: BOTH, edit: ['cokhi'], perms: std(['dt_ck', 'hc_ck'], ENG) },
+    giacong: { name: 'Nhân viên gia công', view: BOTH, edit: ['cokhi'], perms: std([], ENG) },
+    dien: { name: 'Điện (kỹ sư)', view: BOTH, edit: ['dien'], perms: std(['dt_dien', 'hc_dien'], ENG) },
+    ketoan: { name: 'Kế toán', view: BOTH, edit: BOTH, perms: std(['dt_ck', 'dt_dien', 'hs_mark'], ['edit_orders', 'purchase', 'warehouse', 'ask_ai']) },
+    xem: { name: 'Chờ xếp vai (chỉ xem)', view: BOTH, edit: [], perms: std([], []) }
+  };
+  // vai cu: chi con hien khi van co tai khoan dang giu, doi het thi tu bien mat
+  const OLD_ROLES = {
+    nv_tatca: { name: 'Vai cũ: đủ quyền (chờ xếp lại)', view: BOTH, edit: BOTH, perms: std(['hc_ck', 'hc_dien']) },
+    nv_cokhi: { name: 'Vai cũ: Nhân viên Cơ khí', view: BOTH, edit: ['cokhi'], perms: std(['hc_ck'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
+    nv_dien: { name: 'Vai cũ: Nhân viên Điện', view: BOTH, edit: ['dien'], perms: std(['hc_dien'], ['edit_orders', 'edit_tasks', 'purchase', 'ask_ai']) },
+    pt_cokhi: { name: 'Vai cũ: Phụ trách Cơ khí', view: BOTH, edit: ['cokhi'], perms: std(['hc_ck']) },
+    pt_dien: { name: 'Vai cũ: Phụ trách Điện', view: BOTH, edit: ['dien'], perms: std(['hc_dien']) },
+    thukho: { name: 'Vai cũ: Thủ kho', view: BOTH, edit: [], perms: std([], ['warehouse', 'purchase', 'ask_ai']) }
   };
   function authCfg() { const d = ctx.loadColl('auth_settings'); return (d && d.cfg) || {}; }
   function saveAuthCfg(c) { const d = ctx.loadColl('auth_settings') || {}; d.cfg = c; ctx.saveColl('auth_settings', d); }
   function settings() {
-    const c = authCfg(); let R = (c.roles && Object.keys(c.roles).length) ? c.roles : DEFAULT_ROLES;
-    if (R !== DEFAULT_ROLES) { // bang phan quyen da luu truoc do: quyen ho so moi lay theo mac dinh
-      R = clone(R);
-      Object.keys(R).forEach(function (id) { const pm = R[id].perms || (R[id].perms = {}); HOSO_KEYS.forEach(function (k) { if (pm[k] === undefined) pm[k] = !!(DEFAULT_ROLES[id] && DEFAULT_ROLES[id].perms[k]); }); });
-      if (c.v !== 2) ['kysu_ck', 'kysu_dien', 'ketoan'].forEach(function (id) { if (!R[id]) R[id] = DEFAULT_ROLES[id]; });
+    const c = authCfg(), saved = (c.v === 3 && c.roles && Object.keys(c.roles).length) ? c.roles : null;
+    let R = saved;
+    if (!R) {
+      R = Object.assign({}, DEFAULT_ROLES);
+      const U = users();
+      Object.keys(U).forEach(function (k) { const id = U[k] && U[k].role !== 'owner' ? (U[k].roleId || 'nv_tatca') : ''; if (id && !R[id] && OLD_ROLES[id]) R[id] = OLD_ROLES[id]; });
     }
-    return { autoApprove: c.autoApprove !== false, roles: R, defaultByDept: Object.assign({ cokhi: 'nv_cokhi', dien: 'nv_dien', kho: 'thukho', khac: 'xem' }, c.defaultByDept || {}) };
+    const dbd = Object.assign({ cokhi: 'xem', dien: 'xem', kho: 'xem', khac: 'xem' }, saved ? c.defaultByDept || {} : {});
+    return { autoApprove: c.autoApprove !== false, roles: R, defaultByDept: dbd };
   }
   function effective(u) {
     const ALL = { roleId: 'owner', roleName: 'Chủ nhà máy', view: DEPTS.slice(), edit: DEPTS.slice(), perms: permsOf(true) };
@@ -426,7 +435,7 @@ module.exports = function (ctx) {
       const U = users(); const lost = Object.keys(U).filter(function (k) { return U[k].role !== 'owner' && U[k].roleId && !roles[U[k].roleId]; });
       if (lost.length) return err(res, 400, 'Không xóa được vai trò đang có người dùng (' + lost.map(function (k) { return U[k].name; }).slice(0, 4).join(', ') + '). Hãy đổi vai trò của họ trước.');
       const dbd = {}; ['cokhi', 'dien', 'kho', 'khac'].forEach(function (k) { const v = b.defaultByDept && b.defaultByDept[k]; dbd[k] = roles[v] ? v : (roles.xem ? 'xem' : Object.keys(roles)[0]); });
-      saveAuthCfg({ v: 2, autoApprove: b.autoApprove !== false, roles: roles, defaultByDept: dbd });
+      saveAuthCfg({ v: 3, autoApprove: b.autoApprove !== false, roles: roles, defaultByDept: dbd });
       adminLog(req, 'phân quyền', '-', 'Chủ cập nhật bảng phân quyền (' + Object.keys(roles).length + ' vai trò; ' + (b.autoApprove !== false ? 'đăng ký dùng ngay' : 'đăng ký chờ duyệt') + ')');
       return send({ ok: true });
     }
