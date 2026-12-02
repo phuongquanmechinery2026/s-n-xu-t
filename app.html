@@ -1656,7 +1656,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-01h-may';
+  var BUILD_ID = '2026-12-02b-may';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3390,11 +3390,12 @@
     var groups = [], total = 0;
     matOrders().forEach(function(o){
       var rows = [];
-      (o.materials||[]).forEach(function(m){
+      var keys = pqxKeys(o);
+      (o.materials||[]).forEach(function(m, idx){
         if (!isRealMaterial(m)) return;
         var st = m.status || 'Chưa xem';
         if (matStatusClass(st)==='mst-good') return; // đã có/đã mua rồi
-        rows.push({m:m, st:st});
+        rows.push({m:m, st:st, key:keys[idx], o:o});
       });
       if (rows.length){ groups.push({o:o, rows:rows}); total += rows.length; }
     });
@@ -3402,18 +3403,19 @@
     var html = '<div class="panel sheet-panel" style="padding:16px;">';
     html += '<div class="mrp-note">'+ICO.clipboard+' <span>Vật tư còn thiếu của các <b>công trình đang làm</b> (chưa "đã có/đã mua"), gom theo công trình. Bấm ▾ ở tên công trình để thu gọn. Ngày yêu cầu của từng dòng nhập ở tab <b>VT</b> của công trình (bấm mã đơn để mở).</span></div>';
     html += '<div class="pqd-bar" style="padding:8px 0 10px;"><b>'+groups.length+' công trình · '+total+' dòng vật tư</b><span style="flex:1"></span><button class="btn btn-sm" data-kho-check-all="1" title="Dòng nào kho đã có đủ thì tự ghi Có tại kho và biến khỏi danh sách cần mua">🔍 Kiểm kho tất cả</button>'+pqcBar('mrp')+'</div>';
+    html += cpBar('mrp');
     if (!groups.length){
       html += '<div class="empty-note">Không có vật tư nào đang thiếu.</div>';
     } else {
       /* 05h: cùng kiểu bảng với "Phân công công việc" — dòng nền xanh là công trình, đánh số 1 / 1.1 / 1.2, chữ cùng cỡ */
-      html += '<div class="table-wrap pcw"><table class="pc-table mrp-pc"><thead><tr><th style="width:52px;">Cấu trúc</th><th style="min-width:280px;">Tên vật tư</th><th style="min-width:160px;">Quy cách</th><th class="r" style="width:70px;">SL</th><th style="width:70px;">ĐVT</th><th style="width:150px;">Ngày yêu cầu</th><th style="width:130px;">Tình trạng</th><th style="min-width:140px;">Nhà cung cấp</th></tr></thead><tbody>';
+      html += '<div class="table-wrap pcw"><table class="pc-table mrp-pc"><thead><tr><th style="width:92px;">Cấu trúc</th><th style="min-width:280px;">Tên vật tư</th><th style="min-width:160px;">Quy cách</th><th class="r" style="width:70px;">SL</th><th style="width:70px;">ĐVT</th><th style="width:150px;">Ngày yêu cầu</th><th style="width:130px;">Tình trạng</th><th style="min-width:140px;">Nhà cung cấp</th></tr></thead><tbody>';
       groups.forEach(function(G, gi){
         var o = G.o, due = pqdHeadDate(o), dr = due ? daysRemaining(due) : null;
-        html += '<tr class="pc-grp"><td class="num">'+(gi+1)+'</td><td colspan="4">'+pqcBtn('mrp', o.id)+'<button class="lnk2" data-goto-vt="'+esc(o.id)+'" title="Mở tab Vật tư của công trình">'+(o.code?'<span class="num">'+esc(o.code)+'</span> · ':'')+esc(orderTitle(o))+'</button>'+(o.customerInfo ? '<span class="pqd-cap"> · '+esc(String(o.customerInfo).split('\n')[0])+'</span>' : '')+'</td><td>'+(due?'<span class="pqd-cap">giao '+esc(fmtDate(due))+'</span>':'')+'</td><td>'+(dr===null?'':(dr<0?'<span class="num" style="color:var(--bad);font-weight:600;">trễ '+(-dr)+'</span>':'<span class="num">còn '+dr+'</span>'))+'</td><td class="r num">'+G.rows.length+' dòng</td></tr>';
+        html += '<tr class="pc-grp"><td class="num"><input type="checkbox" data-cp-view="mrp" data-cp-order="'+esc(o.id)+'" aria-label="Chọn cả công trình" style="margin-right:6px;vertical-align:middle;"'+(G.rows.every(function(r){ return PQX.selMrp && PQX.selMrp[r.key]; })?' checked':'')+'>'+(gi+1)+'</td><td colspan="4">'+pqcBtn('mrp', o.id)+'<button class="lnk2" data-goto-vt="'+esc(o.id)+'" title="Mở tab Vật tư của công trình">'+(o.code?'<span class="num">'+esc(o.code)+'</span> · ':'')+esc(orderTitle(o))+'</button>'+(o.customerInfo ? '<span class="pqd-cap"> · '+esc(String(o.customerInfo).split('\n')[0])+'</span>' : '')+'</td><td>'+(due?'<span class="pqd-cap">giao '+esc(fmtDate(due))+'</span>':'')+'</td><td>'+(dr===null?'':(dr<0?'<span class="num" style="color:var(--bad);font-weight:600;">trễ '+(-dr)+'</span>':'<span class="num">còn '+dr+'</span>'))+'</td><td class="r num">'+G.rows.length+' dòng</td></tr>';
         if (pqcIs('mrp', o.id)) return;
         G.rows.forEach(function(r, ri){
           var m = r.m, rq = m.reqDate ? daysRemaining(m.reqDate) : null, c = function(v){ return v ? '' : ' class="e"'; };
-          html += '<tr class="pc-row"><td class="num pqd-cap">'+(gi+1)+'.'+(ri+1)+'</td><td class="mrp-name">'+esc(m.name||'—')+'</td><td data-l="Quy cách"'+c(m.spec)+'>'+esc(m.spec||'')+'</td><td class="r num" data-l="SL">'+esc(fmtNum(m.qty)||'—')+'</td><td'+c(m.unit)+'>'+esc(m.unit||'')+'</td><td class="num'+(m.reqDate?'':' e')+'" data-l="Cần ngày"'+(rq!==null&&rq<0?' style="color:var(--bad);font-weight:600;"':'')+'>'+(m.reqDate?esc(fmtDate(m.reqDate))+(rq<0?' (trễ '+(-rq)+')':''):'')+'</td><td><span class="mat-status-input '+matStatusClass(r.st)+'" style="display:inline-block;pointer-events:none;'+matChipStyle(MAT_ST_SHEET, r.st)+'">'+esc(r.st)+'</span></td><td data-l="NCC"'+c(m.supplier)+'>'+esc(m.supplier||'')+'</td></tr>';
+          html += '<tr data-cp-row="'+esc(r.key)+'" data-cp-v="mrp" class="pc-row'+(PQX.selMrp && PQX.selMrp[r.key] ? ' pqd-on cp-on' : '')+'"><td class="num pqd-cap"><input type="checkbox" data-cp-view="mrp" data-cp-key="'+esc(r.key)+'" aria-label="Chọn dòng" style="margin-right:6px;vertical-align:middle;"'+(PQX.selMrp && PQX.selMrp[r.key] ? ' checked' : '')+'>'+(gi+1)+'.'+(ri+1)+'</td><td class="mrp-name">'+esc(m.name||'—')+'</td><td data-l="Quy cách"'+c(m.spec)+'>'+esc(m.spec||'')+'</td><td class="r num" data-l="SL">'+esc(fmtNum(m.qty)||'—')+'</td><td'+c(m.unit)+'>'+esc(m.unit||'')+'</td><td class="num'+(m.reqDate?'':' e')+'" data-l="Cần ngày"'+(rq!==null&&rq<0?' style="color:var(--bad);font-weight:600;"':'')+'>'+(m.reqDate?esc(fmtDate(m.reqDate))+(rq<0?' (trễ '+(-rq)+')':''):'')+'</td><td><span class="mat-status-input '+matStatusClass(r.st)+'" style="display:inline-block;pointer-events:none;'+matChipStyle(MAT_ST_SHEET, r.st)+'">'+esc(r.st)+'</span></td><td data-l="NCC"'+c(m.supplier)+'>'+esc(m.supplier||'')+'</td></tr>';
         });
       });
       html += '</tbody></table></div>';
@@ -3470,6 +3472,7 @@
       html += '<span style="width:8px"></span><button class="btn btn-sm" data-pq="rd-nav" data-d="-1" aria-label="Kỳ trước">‹</button><input type="date" class="pqd-inp" id="pqRdDate" value="'+esc(PQX.rdDate||today)+'" style="width:150px;"><button class="btn btn-sm" data-pq="rd-nav" data-d="1" aria-label="Kỳ sau">›</button><button class="btn btn-sm" data-pq="rd-today">Hôm nay</button>';
     }
     html += '<b style="margin-left:8px;">'+esc(rdLabel(rg))+'</b><span class="pqd-cap"> · '+ids.length+' công trình · '+rows.length+' dòng</span><span style="flex:1"></span>'+pqcBar('rd')+'<button class="btn btn-primary" data-pq="rd-new"'+(selN?'':' disabled')+'>Lập phiếu đề nghị mua ('+selN+' dòng)</button></div>';
+    html += cpBar('rd');
     if (!rows.length){
       html += '<div class="empty-note">Không có vật tư nào cần về trong kỳ này. Ngày yêu cầu nhập ở tab <b>VT</b> của từng công trình.</div>';
     } else {
@@ -3480,7 +3483,7 @@
         if (pqcIs('rd', oid)) return;
         G.rows.forEach(function(r){
           var dr = daysRemaining(r.m.reqDate), late = dr!==null && dr<0;
-          html += '<tr'+(r.pr ? '' : ' data-pq="rd-toggle" data-key="'+esc(r.key)+'" class="pqd-click'+(PQX.selRd[r.key]?' pqd-on':'')+'"')+'><td>'+(r.pr ? '' : '<input type="checkbox" tabindex="-1" aria-label="Chọn dòng"'+(PQX.selRd[r.key]?' checked':'')+'>')+'</td><td><b>'+esc(r.m.name||'—')+'</b></td><td>'+esc(r.m.spec||'')+'</td><td>'+esc(r.m.unit||'')+'</td><td class="r num">'+esc(fmtNum(r.m.qty)||'—')+'</td><td class="num"'+(late?' style="color:var(--bad);font-weight:600;"':'')+'>'+esc(fmtDate(r.m.reqDate))+(late?' (trễ '+(-dr)+')':'')+'</td><td><span class="mat-status-input '+matStatusClass(r.st)+'" style="display:inline-block;pointer-events:none;'+matChipStyle(MAT_ST_SHEET, r.st)+'">'+esc(r.st)+'</span></td><td>'+(r.pr ? '<span class="pill pill-info">'+esc(r.pr)+'</span>' : '<span class="pqd-cap">—</span>')+'</td></tr>';
+          html += '<tr data-cp-row="'+esc(r.key)+'" data-cp-v="rd"'+(r.pr ? ' class="'+(PQX.selRd[r.key]?'cp-on':'')+'"' : ' data-pq="rd-toggle" data-key="'+esc(r.key)+'" class="pqd-click'+(PQX.selRd[r.key]?' pqd-on cp-on':'')+'"')+'><td>'+(r.pr ? '' : '<input type="checkbox" tabindex="-1" aria-label="Chọn dòng"'+(PQX.selRd[r.key]?' checked':'')+'>')+'</td><td><b>'+esc(r.m.name||'—')+'</b></td><td>'+esc(r.m.spec||'')+'</td><td>'+esc(r.m.unit||'')+'</td><td class="r num">'+esc(fmtNum(r.m.qty)||'—')+'</td><td class="num"'+(late?' style="color:var(--bad);font-weight:600;"':'')+'>'+esc(fmtDate(r.m.reqDate))+(late?' (trễ '+(-dr)+')':'')+'</td><td><span class="mat-status-input '+matStatusClass(r.st)+'" style="display:inline-block;pointer-events:none;'+matChipStyle(MAT_ST_SHEET, r.st)+'">'+esc(r.st)+'</span></td><td>'+(r.pr ? '<span class="pill pill-info">'+esc(r.pr)+'</span>' : '<span class="pqd-cap">—</span>')+'</td></tr>';
         });
       });
       html += '</tbody></table></div>';
@@ -5892,6 +5895,156 @@
     }
   });
 
+  /* ---- BUILD 2026-12-02a: CHÉP VẬT TƯ SANG EXCEL / ZALO ở 3 trang (anh Quốc duyệt mẫu: 1a 2a 3b 4a) ----
+     Giống nút "Chép gửi Zalo" trong tab VT của đơn: mỗi đơn 1 dòng tiêu đề "KHÁCH - THIẾT BỊ - MS : mã - TĐ : ngày",
+     rồi các dòng "Tên vật tư <Tab> Quy cách <Tab> ĐVT <Tab> SL". Tích ô đầu dòng rồi bấm nút hoặc Ctrl+C. */
+  var CP_VIEWS = {rd:'reqdate', pr:'pr', mrp:'mrp'};
+  function cpSelMap(view){ if (view==='rd'){ PQX.selRd = PQX.selRd || {}; return PQX.selRd; } if (view==='pr'){ PQX.sel = PQX.sel || {}; return PQX.sel; } PQX.selMrp = PQX.selMrp || {}; return PQX.selMrp; }
+  function cpAllRows(view){   // các dòng ĐANG HIỆN trên trang, theo đúng thứ tự công trình đang xếp
+    var rows = [];
+    if (view==='rd') rows = rdRows();
+    else if (view==='pr') rows = prShown(prCandidates());
+    else matOrders().forEach(function(o){
+      var keys = pqxKeys(o);
+      (o.materials||[]).forEach(function(m, idx){ if (!isRealMaterial(m)) return; if (matStatusClass(m.status || 'Chưa xem')==='mst-good') return; rows.push({o:o, m:m, key:keys[idx]}); });
+    });
+    var by = {}, ids = [];
+    rows.forEach(function(r){ if (!by[r.o.id]){ by[r.o.id] = {o:r.o, rows:[]}; ids.push(r.o.id); } by[r.o.id].rows.push(r); });
+    if (view==='pr') ids.sort(function(a,b){ var da = daysRemaining(pqdHeadDate(by[a].o)), db2 = daysRemaining(pqdHeadDate(by[b].o)); da = da===null ? 9e9 : da; db2 = db2===null ? 9e9 : db2; return da-db2; });
+    else ids.sort(function(a,b){ return pqOrderSort(by[a].o, by[b].o); });
+    return ids.map(function(id){ return by[id]; });
+  }
+  function cpPick(view, onlySel){
+    var sel = cpSelMap(view);
+    return cpAllRows(view).map(function(G){ return {o:G.o, rows:G.rows.filter(function(r){ return !onlySel || sel[r.key]; })}; }).filter(function(G){ return G.rows.length; });
+  }
+  function cpCount(view, onlySel){ return cpPick(view, onlySel).reduce(function(n, G){ return n + G.rows.length; }, 0); }
+  function cpText(groups){
+    return groups.map(function(G){
+      var lines = G.rows.map(function(r){
+        var m = r.m;
+        return [String(m.name==null?'':m.name).trim(), String(m.spec==null?'':m.spec).trim(), String(m.unit==null?'':m.unit).trim(), m.qty==null||m.qty===''?'':String(m.qty).replace('.', ',')].join('\t');
+      });
+      return [xlHeaderLine(G.o)].concat(lines).join('\n');
+    }).join('\n\n');
+  }
+  function cpBar(view){
+    var nSel = cpCount(view, true), nAll = cpCount(view, false);
+    return '<div class="cp-bar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0 10px;padding:9px 12px;border-radius:10px;background:'+(nSel ? 'var(--accent-soft,#e6f1fb)' : 'var(--surface-2,#f1f3f4)')+';">'+
+      '<b>'+(nSel ? 'Đã chọn '+nSel+' dòng' : 'Chưa chọn dòng nào')+'</b>'+
+      '<button class="btn btn-sm'+(nSel ? ' btn-primary' : '')+'" data-cp-copy="sel" data-cp-view="'+view+'" title="Chép các dòng đã tích, dán vào Excel hoặc Zalo">📋 Chép dòng đã chọn</button>'+
+      '<button class="btn btn-sm" data-cp-copy="all" data-cp-view="'+view+'" title="Chép mọi dòng đang hiện trên trang">📋 Chép tất cả đang hiện ('+nAll+')</button>'+
+      '<span class="hint-txt">Chọn như Excel: <b>kéo chuột</b>, <b>Shift</b> + bấm (chọn liền), <b>Ctrl</b> + bấm (chọn rời) → <b>Ctrl+C</b> · bấm Esc để bỏ chọn</span></div>';
+  }
+  function cpDo(view, onlySel){
+    var g = cpPick(view, onlySel), n = g.reduce(function(a, G){ return a + G.rows.length; }, 0);
+    if (!n){ toast(onlySel ? 'Chưa tích dòng nào. Tích ô đầu dòng rồi bấm lại, hoặc bấm "Chép tất cả đang hiện".' : 'Trang này chưa có dòng vật tư nào để chép.', 3600); return; }
+    xlCopyText(cpText(g), 'Đã chép '+n+' dòng của '+g.length+' công trình (mỗi công trình có dòng tiêu đề MS–TĐ) — dán vào Excel hoặc Zalo được ngay.');
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-cp-copy]') : null; if (!b) return;
+    e.stopPropagation(); cpDo(b.getAttribute('data-cp-view'), b.getAttribute('data-cp-copy')==='sel');
+  }, true);
+  document.addEventListener('change', function(e){
+    var t = e.target; if (!t || !t.getAttribute || t.getAttribute('data-cp-view')!=='mrp') return;
+    var m = cpSelMap('mrp'), k = t.getAttribute('data-cp-key'), oid = t.getAttribute('data-cp-order');
+    if (k){ if (t.checked) m[k] = 1; else delete m[k]; }
+    else if (oid){ cpAllRows('mrp').filter(function(G){ return G.o.id===oid; }).forEach(function(G){ G.rows.forEach(function(r){ if (t.checked) m[r.key] = 1; else delete m[r.key]; }); }); }
+    renderAll();
+  });
+  // Ctrl+C khi đang có dòng tích và không bôi đen chữ nào -> chép dòng đã tích
+  document.addEventListener('copy', function(e){
+    var view = STATE.view==='reqdate' ? 'rd' : STATE.view==='pr' ? 'pr' : STATE.view==='mrp' ? 'mrp' : '';
+    if (!view || document.querySelector('.modal-backdrop')) return;
+    var a = document.activeElement, tag = a && a.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && /^(text|search|number|tel|email|url|date|)$/i.test(a.type || ''))) return;
+    try { if (String(window.getSelection && window.getSelection()).trim()) return; } catch(er){}
+    var g = cpPick(view, true), n = g.reduce(function(x, G){ return x + G.rows.length; }, 0); if (!n) return;
+    e.clipboardData.setData('text/plain', cpText(g)); e.preventDefault();
+    toast('Đã chép '+n+' dòng — dán vào Excel được ngay.', 2800);
+  });
+
+  /* ---- BUILD 2026-12-02b: chọn dòng như Excel ở 3 trang vật tư (kéo chuột / Shift / Ctrl) ---- */
+  var CPD = {on:false, view:'', anchor:{}, base:null, from:'', add:true, moved:false, y:0, timer:null};
+  (function(){
+    var st = document.createElement('style');
+    st.textContent = 'tr[data-cp-row]{-webkit-user-select:none;user-select:none;cursor:cell;}'+
+      '#app main tr[data-cp-row].cp-on>td{background:#d8e7fb !important;}#app main tr[data-cp-row].cp-on>td:first-child{box-shadow:inset 4px 0 0 #185fa5;}';
+    document.head.appendChild(st);
+  })();
+  function cpRowsDom(view){ return Array.prototype.slice.call(document.querySelectorAll('#main tr[data-cp-v="'+view+'"]')); }
+  function cpPaint(view){
+    var m = cpSelMap(view);
+    cpRowsDom(view).forEach(function(tr){
+      var on = !!m[tr.getAttribute('data-cp-row')];
+      tr.classList.toggle('cp-on', on); tr.classList.toggle('pqd-on', on);
+      var c = tr.querySelector('input[type=checkbox]'); if (c) c.checked = on;
+    });
+  }
+  // chọn đoạn từ dòng "from" đến dòng "to" (theo thứ tự đang hiện), cộng với phần đã chọn giữ lại (base)
+  function cpRange(view, from, to){
+    var keys = cpRowsDom(view).map(function(tr){ return tr.getAttribute('data-cp-row'); });
+    var a = keys.indexOf(from), z = keys.indexOf(to); if (z < 0) return; if (a < 0) a = z;
+    var m = cpSelMap(view);
+    Object.keys(m).forEach(function(k){ if (keys.indexOf(k) >= 0) delete m[k]; });
+    Object.keys(CPD.base || {}).forEach(function(k){ if (keys.indexOf(k) >= 0) m[k] = 1; });
+    for (var i = Math.min(a,z); i <= Math.max(a,z); i++){ if (CPD.add) m[keys[i]] = 1; else delete m[keys[i]]; }
+    cpPaint(view);
+  }
+  function cpRowOf(e){
+    var t = e.target; if (!t || !t.closest) return null;
+    if (t.closest('a, button, select, textarea, input:not([type=checkbox])')) return null;
+    return t.closest('tr[data-cp-row]');
+  }
+  document.addEventListener('mousedown', function(e){
+    if (e.button !== 0) return;
+    var tr = cpRowOf(e); if (!tr) return;
+    var view = tr.getAttribute('data-cp-v'), key = tr.getAttribute('data-cp-row'), m = cpSelMap(view);
+    var onBox = e.target.tagName === 'INPUT' || (tr.cells[0] && tr.cells[0].contains(e.target) && !!tr.cells[0].querySelector('input[type=checkbox]'));   // bấm vùng ô tích
+    var touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    var ctrl = e.ctrlKey || e.metaKey || onBox || touch;       // ô tích / điện thoại: bấm là thêm-bớt, giữ các dòng khác
+    var keys = Object.keys(m).filter(function(k){ return m[k]; });
+    CPD.on = true; CPD.view = view; CPD.moved = false; CPD.base = {}; CPD.add = true;
+    if (e.shiftKey && CPD.anchor[view]){
+      if (ctrl) keys.forEach(function(k){ CPD.base[k] = 1; });
+      CPD.from = CPD.anchor[view];
+    } else {
+      if (ctrl){ keys.forEach(function(k){ CPD.base[k] = 1; }); CPD.add = !m[key]; }
+      else if (keys.length === 1 && keys[0] === key) CPD.add = false;     // bấm lại dòng đang chọn một mình -> bỏ chọn
+      CPD.from = key; CPD.anchor[view] = key;
+    }
+    e.preventDefault();                                           // không bôi đen chữ
+    try { window.getSelection().removeAllRanges(); } catch(er){}
+    if (document.activeElement && document.activeElement !== document.body) try { document.activeElement.blur(); } catch(er){}
+    cpRange(view, CPD.from, key);
+  }, true);
+  document.addEventListener('mouseover', function(e){
+    if (!CPD.on) return;
+    if (!(e.buttons & 1)){ CPD.on = false; return; }
+    var tr = e.target && e.target.closest ? e.target.closest('tr[data-cp-v="'+CPD.view+'"]') : null; if (!tr) return;
+    CPD.moved = true; cpRange(CPD.view, CPD.from, tr.getAttribute('data-cp-row'));
+  });
+  document.addEventListener('mousemove', function(e){       // kéo sát mép trên / dưới thì trang tự cuộn
+    if (!CPD.on || !(e.buttons & 1)) return;
+    if (e.clientY > window.innerHeight - 50) window.scrollBy(0, 24); else if (e.clientY < 110) window.scrollBy(0, -24);
+  });
+  document.addEventListener('mouseup', function(){
+    if (!CPD.on) return; CPD.on = false;
+    setTimeout(function(){ var x = window.scrollX, y = window.scrollY; renderAll(); window.scrollTo(x, y); }, 0);
+  });
+  // bấm vào dòng đã xử lý ở mousedown -> chặn kiểu "bấm là đảo dấu tích" cũ
+  document.addEventListener('click', function(e){
+    if (!cpRowOf(e)) return;
+    e.stopPropagation(); e.preventDefault();
+  }, true);
+  document.addEventListener('keydown', function(e){
+    if (e.key !== 'Escape') return;
+    var view = STATE.view==='reqdate' ? 'rd' : STATE.view==='pr' ? 'pr' : STATE.view==='mrp' ? 'mrp' : '';
+    if (!view || document.querySelector('.modal-backdrop')) return;
+    var m = cpSelMap(view), k = Object.keys(m); if (!k.length) return;
+    k.forEach(function(x){ delete m[x]; }); renderAll();
+  });
+
   var UNDO = {stack:[], redo:[], snap:{}, userTs:0, applying:false};
   function uClone(x){ return x === undefined ? null : JSON.parse(JSON.stringify(x)); }
   function uOrderIdOf(t){
@@ -8157,6 +8310,7 @@
     h += '<div class="pc-modes pr-tabs" role="tablist"><button role="tab" aria-selected="'+(tab==='cand')+'" data-pq="pr-tab" data-v="cand">1. Chọn vật tư, lập phiếu ('+cand.length+' dòng)</button><button role="tab" aria-selected="'+(tab==='slips')+'" data-pq="pr-tab" data-v="slips">2. Phiếu đã lập: xem, in, đổi trạng thái ('+list.length+')</button></div>';
     h += '<div class="panel"'+(tab==='cand'?'':' hidden')+' style="margin-bottom:16px;"><div class="panel-head"><h2>Vật tư cần đề nghị mua</h2><span class="pqd-meta">'+shown.length+' / '+cand.length+' dòng</span></div>';
     h += '<div class="pqd-bar"><input class="pqd-inp" id="pqPrQ" style="max-width:320px;" placeholder="Lọc theo mã đơn, tên vật tư…" value="'+esc(PQX.prQ||'')+'"><button class="btn btn-sm" data-pq="pr-all">Chọn tất cả đang hiện</button><button class="btn btn-sm" data-pq="pr-none">Bỏ chọn</button>'+pqcBar('pr')+'<span style="flex:1"></span><button class="btn btn-primary" data-pq="pr-new"'+(nSel?'':' disabled')+'>Lập phiếu đề nghị ('+nSel+' dòng)</button></div>';
+    h += cpBar('pr');
     if (!cand.length){
       h += '<div class="empty-note">Không còn dòng vật tư nào cần đề nghị mua trong Công việc hiện tại.</div>';
     } else if (!shown.length){
@@ -8171,7 +8325,7 @@
         h += '<tr class="pqd-og pqd-click" data-pq="pr-order" data-oid="'+esc(oid)+'"><td><input type="checkbox" tabindex="-1" aria-label="Chọn cả công trình"'+(allSel?' checked':'')+'></td><td colspan="6">'+pqcBtn('pr', oid)+'<span class="num">'+esc(G.o.code||'—')+'</span> · '+esc(orderTitle(G.o))+(G.o.customerInfo ? '<span class="pqd-cap"> · '+esc(String(G.o.customerInfo).split('\n')[0])+'</span>' : '')+'<span class="pqd-cap"> · '+G.rows.length+' dòng'+(due ? ' · giao '+esc(fmtDate(due))+(dr!==null&&dr<0 ? ' (trễ '+(-dr)+' ngày)' : '') : '')+'</span></td></tr>';
         (pqcIs('pr', oid) ? [] : G.rows).forEach(function(r){
           var m = r.m;
-          h += '<tr data-pq="pr-toggle" data-key="'+esc(r.key)+'" class="pqd-click'+(PQX.sel[r.key]?' pqd-on':'')+'"><td><input type="checkbox" tabindex="-1" aria-label="Chọn dòng"'+(PQX.sel[r.key]?' checked':'')+'></td><td><b>'+esc(m.name)+'</b></td><td>'+esc(m.spec||'')+'</td><td class="r num">'+esc(fmtNum(m.qty))+'</td><td>'+esc(m.unit||'')+'</td><td class="num">'+(m.reqDate?esc(fmtDate(m.reqDate)):'<span class="pqd-cap">—</span>')+'</td><td><span class="pill pill-bad">'+esc(m.status||'Chưa xem')+'</span></td></tr>';
+          h += '<tr data-cp-row="'+esc(r.key)+'" data-cp-v="pr" data-pq="pr-toggle" data-key="'+esc(r.key)+'" class="pqd-click'+(PQX.sel[r.key]?' pqd-on cp-on':'')+'"><td><input type="checkbox" tabindex="-1" aria-label="Chọn dòng"'+(PQX.sel[r.key]?' checked':'')+'></td><td><b>'+esc(m.name)+'</b></td><td>'+esc(m.spec||'')+'</td><td class="r num">'+esc(fmtNum(m.qty))+'</td><td>'+esc(m.unit||'')+'</td><td class="num">'+(m.reqDate?esc(fmtDate(m.reqDate)):'<span class="pqd-cap">—</span>')+'</td><td><span class="pill pill-bad">'+esc(m.status||'Chưa xem')+'</span></td></tr>';
         });
       });
       h += '</tbody></table></div>';
