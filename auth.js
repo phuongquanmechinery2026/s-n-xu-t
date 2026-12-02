@@ -199,9 +199,9 @@ module.exports = function (ctx) {
   /* ---------- lich su chinh sua (nhat ky) ---------- */
   const SKIP = /^(sessions|users|ai_usage|ai_settings|zalo_log|zalo_meta|draw_cache|meta|electric|cokhi|vtimg)/;
   const GROUP = { orders: 'Đơn hàng', tasks: 'Công việc', purchase: 'Đề nghị mua', issues: 'Chi phí', xuathang: 'Xuất hàng', users: 'Tài khoản', auth: 'Đăng nhập' };
-  const FIELD = { qty: 'SL', status: 'Trạng thái', supplier: 'NCC', note: 'Ghi chú', unit: 'ĐVT', spec: 'Quy cách', name: 'Tên', reqDate: 'Ngày cần', issuedTo: 'Cấp cho', requirement: 'Yêu cầu', qc: 'QC', cluster: 'Cụm', who: 'Người làm', team: 'Tổ', date: 'Ngày', start: 'Bắt đầu', prio: 'Ưu tiên', title: 'Tiêu đề', dept: 'Bộ phận', code: 'Mã', customerInfo: 'Khách hàng', no: 'STT', by: 'Người đề nghị', needDate: 'Cần trước ngày', orderId: 'Đơn', section: 'Cụm' };
+  const FIELD = { bv: 'Tích bản vẽ', vt: 'Tích vật tư', qty: 'SL', status: 'Trạng thái', supplier: 'NCC', note: 'Ghi chú', unit: 'ĐVT', spec: 'Quy cách', name: 'Tên', reqDate: 'Ngày cần', issuedTo: 'Cấp cho', requirement: 'Yêu cầu', qc: 'QC', cluster: 'Cụm', who: 'Người làm', team: 'Tổ', date: 'Ngày', start: 'Bắt đầu', prio: 'Ưu tiên', title: 'Tiêu đề', dept: 'Bộ phận', code: 'Mã', customerInfo: 'Khách hàng', no: 'STT', by: 'Người đề nghị', needDate: 'Cần trước ngày', orderId: 'Đơn', section: 'Cụm' };
   const ROWS = { materials: 'VT', items: 'Hạng mục', lines: 'Dòng', progress: 'Tiến độ' };
-  const IGNORE = { updatedAt: 1, selfTestMark: 1, savedAt: 1, _rev: 1, at: 1, ts: 1, pdfRaw: 1, progressSnapshots: 1 };
+  const IGNORE = { updatedAt: 1, selfTestMark: 1, savedAt: 1, _rev: 1, at: 1, ts: 1, pdfRaw: 1, progressSnapshots: 1, reqSrc: 1, noAutoSec: 1, pdfN: 1 };
   const MAXLINES = 40;
   function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
@@ -327,6 +327,11 @@ module.exports = function (ctx) {
   function auditFiles() { return fs.readdirSync(ctx.DATA_DIR).filter(function (f) { return /^audit-\d{4}-\d{2}\.jsonl$/.test(f); }).sort().reverse(); }
   function auditLines(f) { try { return fs.readFileSync(path.join(ctx.DATA_DIR, f), 'utf8').split('\n'); } catch (e) { return []; } }
   const AUTO_NAME = 'Tự động (đồng bộ / bot)';
+  // dong nhat ky cu: bo truong ky thuat, doi ten truong tich cho de hieu
+  function readable(ch) {
+    return (ch || []).filter(function (l) { return !/(^|": )(reqSrc|noAutoSec|pdfN)(:| đã thay đổi)/.test(l); })
+      .map(function (l) { return l.replace(/(^|": )(bv|vt): /, function (m, a, f) { return a + FIELD[f] + ': '; }); });
+  }
   // cac thay doi GAN NHAT cua 1 dong vat tu / hang muc trong 1 don; lan theo ca lan doi ten
   function rowHistory(id, kind, name, max) {
     const out = []; let cur = String(name || '').slice(0, 40), more = false;
@@ -339,7 +344,7 @@ module.exports = function (ctx) {
         let e; try { e = JSON.parse(lines[i]); } catch (er) { continue; }
         if (e.c !== 'orders' || e.id !== String(id)) continue;
         const tag = kind + ' "' + cur + '"', hit = []; let older = '';
-        (e.ch || []).forEach(function (l) {
+        readable(e.ch).forEach(function (l) {
           if (l.indexOf(tag + ': ') === 0) {
             const t = l.slice(tag.length + 2); hit.push(t);
             const m = /^Tên: (.+) → /.exec(t); if (m && m[1] !== '(trống)') older = m[1].replace(/…$/, '');
@@ -373,7 +378,8 @@ module.exports = function (ctx) {
         continue;
       }
       const isOrder = e.c === 'orders' && e.id !== '*', mc = isOrder ? /^Đơn (\S+)/.exec(e.lb || '') : null;
-      let ch = (e.ch && e.ch.length) ? e.ch.slice() : [e.op === 'tạo' ? 'Tạo mới' : e.op === 'xóa' ? 'Xóa' : e.op];
+      let ch = (e.ch && e.ch.length) ? readable(e.ch) : [e.op === 'tạo' ? 'Tạo mới' : e.op === 'xóa' ? 'Xóa' : e.op];
+      if (!ch.length) continue;                       // chi co truong ky thuat
       let hidden = 0;
       const last = /^… và (\d+) thay đổi khác$/.exec(ch[ch.length - 1]); if (last) { hidden = Number(last[1]); }
       const n = ch.length + (hidden ? hidden - 1 : 0);
