@@ -202,7 +202,7 @@ module.exports = function (ctx) {
   const FIELD = { qty: 'SL', status: 'Trạng thái', supplier: 'NCC', note: 'Ghi chú', unit: 'ĐVT', spec: 'Quy cách', name: 'Tên', reqDate: 'Ngày cần', issuedTo: 'Cấp cho', requirement: 'Yêu cầu', qc: 'QC', cluster: 'Cụm', who: 'Người làm', team: 'Tổ', date: 'Ngày', start: 'Bắt đầu', prio: 'Ưu tiên', title: 'Tiêu đề', dept: 'Bộ phận', code: 'Mã', customerInfo: 'Khách hàng', no: 'STT', by: 'Người đề nghị', needDate: 'Cần trước ngày', orderId: 'Đơn', section: 'Cụm' };
   const ROWS = { materials: 'VT', items: 'Hạng mục', lines: 'Dòng', progress: 'Tiến độ' };
   const IGNORE = { updatedAt: 1, selfTestMark: 1, savedAt: 1, _rev: 1, at: 1, ts: 1, pdfRaw: 1, progressSnapshots: 1 };
-  const MAXLINES = 14;
+  const MAXLINES = 40;
   function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   function fv(v) { if (v == null || v === '') return '(trống)'; const s = (typeof v === 'object') ? JSON.stringify(v) : String(v); return s.length > 40 ? s.slice(0, 40) + '…' : s; }
@@ -236,6 +236,8 @@ module.exports = function (ctx) {
     addedB.forEach(function (j) {
       const r = B[j], id = String(r.id || r.no || ''); let hit = -1;
       if (id) for (let t = 0; t < remA.length; t++) { const o = A[remA[t]]; if (String(o.id || o.no || '') === id) { hit = t; break; } }
+      // doi ten tai cho: bang khong doi so dong thi dong o cung vi tri la mot dong
+      if (hit < 0 && A.length === B.length) hit = remA.indexOf(j);
       if (hit >= 0) { pairs.push([remA[hit], j]); remA.splice(hit, 1); } else remB.push(j);
     });
     pairs.forEach(function (pr) { scalarDiff(A[pr[0]], B[pr[1]], label + ' "' + rowName(B[pr[1]]) + '": ', out); });
@@ -318,6 +320,72 @@ module.exports = function (ctx) {
       }
     }
     return { items: items, more: more };
+  }
+
+  /* ---------- lich su 1 dong + nhat ky ngay (chi chu va vai Quan ly; chi doc khi co nguoi mo xem) ---------- */
+  function canHist(me) { return me.role === 'owner' || effective(users()[me.username]).roleId === 'quanly'; }
+  function auditFiles() { return fs.readdirSync(ctx.DATA_DIR).filter(function (f) { return /^audit-\d{4}-\d{2}\.jsonl$/.test(f); }).sort().reverse(); }
+  function auditLines(f) { try { return fs.readFileSync(path.join(ctx.DATA_DIR, f), 'utf8').split('\n'); } catch (e) { return []; } }
+  const AUTO_NAME = 'Tự động (đồng bộ / bot)';
+  // cac thay doi GAN NHAT cua 1 dong vat tu / hang muc trong 1 don; lan theo ca lan doi ten
+  function rowHistory(id, kind, name, max) {
+    const out = []; let cur = String(name || '').slice(0, 40), more = false;
+    const files = auditFiles(), mark = '"id":' + JSON.stringify(String(id));
+    if (!id || !cur) return { items: out, more: more };
+    outer: for (let fi = 0; fi < files.length; fi++) {
+      const lines = auditLines(files[fi]);
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (!lines[i] || lines[i].indexOf(mark) < 0) continue;
+        let e; try { e = JSON.parse(lines[i]); } catch (er) { continue; }
+        if (e.c !== 'orders' || e.id !== String(id)) continue;
+        const tag = kind + ' "' + cur + '"', hit = []; let older = '';
+        (e.ch || []).forEach(function (l) {
+          if (l.indexOf(tag + ': ') === 0) {
+            const t = l.slice(tag.length + 2); hit.push(t);
+            const m = /^Tên: (.+) → /.exec(t); if (m && m[1] !== '(trống)') older = m[1].replace(/…$/, '');
+          } else if (l.indexOf('Thêm ' + tag) === 0) hit.push('Thêm dòng' + l.slice(('Thêm ' + tag).length));
+          else if (l.indexOf('Xóa ' + tag) === 0) hit.push('Xóa dòng');
+        });
+        for (let k = 0; k < hit.length; k++) {
+          if (out.length >= max) { more = true; break outer; }
+          out.push({ t: e.t, n: e.n || AUTO_NAME, text: hit[k] });
+        }
+        if (older) cur = older.slice(0, 40);
+      }
+    }
+    return { items: out, more: more };
+  }
+  // viec da lam trong 1 ngay (gio Viet Nam), gom theo nguoi; moi nguoi chi tra ve cac thay doi gan nhat
+  function dayReport(date, max) {
+    const from = Date.parse(date + 'T00:00:00+07:00'), to = from + DAY, who = {}, U = users();
+    const lines = auditLines('audit-' + date.slice(0, 7) + '.jsonl'); let total = 0;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i]) continue;
+      let e; try { e = JSON.parse(lines[i]); } catch (er) { continue; }
+      if (e.t >= to) continue;
+      if (e.t < from) break;
+      const key = e.u || '';
+      let p = who[key];
+      if (!p) p = who[key] = { u: key, n: e.n || AUTO_NAME, role: U[key] ? (U[key].role === 'owner' ? 'Chủ nhà máy' : effective(U[key]).roleName) : '', count: 0, orders: {}, first: e.t, last: e.t, items: [] };
+      p.first = Math.min(p.first, e.t); p.last = Math.max(p.last, e.t);
+      if (e.c === 'auth' && e.op === 'đăng nhập') {        // dang nhap khong tinh la thay doi, chi hien 1 dong
+        if (!p.login) { p.login = true; p.items.push({ t: e.t, id: '', code: '', what: '', text: 'Đăng nhập', login: true }); }
+        continue;
+      }
+      const isOrder = e.c === 'orders' && e.id !== '*', mc = isOrder ? /^Đơn (\S+)/.exec(e.lb || '') : null;
+      let ch = (e.ch && e.ch.length) ? e.ch.slice() : [e.op === 'tạo' ? 'Tạo mới' : e.op === 'xóa' ? 'Xóa' : e.op];
+      let hidden = 0;
+      const last = /^… và (\d+) thay đổi khác$/.exec(ch[ch.length - 1]); if (last) { hidden = Number(last[1]); }
+      const n = ch.length + (hidden ? hidden - 1 : 0);
+      p.count += n; total += n;
+      if (isOrder) p.orders[e.id] = 1;
+      for (let k = 0; k < ch.length && p.items.length < max; k++) {
+        p.items.push({ t: e.t, id: isOrder ? e.id : '', code: mc ? mc[1] : '', what: isOrder ? '' : (e.lb || e.id || ''), text: ch[k] });
+      }
+    }
+    const people = Object.keys(who).map(function (k) { const p = who[k]; p.orders = Object.keys(p.orders).length; return p; });
+    people.sort(function (a, b) { return (a.u ? 0 : 1) - (b.u ? 0 : 1) || b.count - a.count; });
+    return { date: date, total: total, people: people };
   }
 
   /* ---------- API /api/auth/* ---------- */
@@ -405,6 +473,14 @@ module.exports = function (ctx) {
       const salt = newSalt(); usr.salt = salt; usr.hash = hashPw(b.password, salt); saveUsers();
       dropSessions(me.username, me._h);
       return send({ ok: true });
+    }
+
+    if ((p === '/api/auth/rowhist' || p === '/api/auth/day') && method === 'GET') {
+      if (!canHist(me)) return err(res, 403, 'Chỉ vai Quản lý mới xem được lịch sử.');
+      const g = function (k) { return String(u.searchParams.get(k) || ''); };
+      if (p === '/api/auth/rowhist') { const r = rowHistory(g('id'), g('kind') === 'item' ? 'Hạng mục' : 'VT', g('name'), 8); r.ok = true; return send(r); }
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(g('date')) ? g('date') : vnDate();
+      const r = dayReport(date, 30); r.ok = true; return send(r);
     }
 
     // ---- chi CHU ----

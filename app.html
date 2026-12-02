@@ -1556,6 +1556,7 @@
       <div class="tab" data-view="plan" data-group="kehoach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>Kế hoạch</div>
       <div class="tab" data-view="lich" data-group="kehoach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Lịch tháng</div>
       <div class="tab" data-view="tiendo" data-group="kehoach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Báo cáo tiến độ</div>
+      <div class="tab" data-view="nhatky" data-group="kehoach" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 9h1M12 9h4M8 13h1M12 13h4M8 17h1M12 17h4"/></svg>Nhật ký ngày</div>
       <div class="pq-navlbl">Tham khảo</div>
       <div class="tab" data-view="electric" data-group="sheets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg>Sheets tham khảo</div>
     </div>
@@ -1656,7 +1657,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-02b-may';
+  var BUILD_ID = '2026-12-02c-may';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2333,7 +2334,7 @@
     {key:'congviec', label:'Công việc', views:['tasks','kanban','alerts','tcal']},
     {key:'donhang',  label:'Đơn hàng',  views:['current','yearly','dutoan','hoancong']},
     {key:'vattukho', label:'Vật tư & Kho', views:['mrp','reqdate','pr','xuat','issue','kho']},
-    {key:'kehoach',  label:'Kế hoạch', views:['plan','lich','tiendo']},
+    {key:'kehoach',  label:'Kế hoạch', views:['plan','lich','tiendo','nhatky']},
     {key:'sheets',   label:'Sheets tham khảo', views:['electric']}
   ];
   function groupOfView(v){
@@ -2386,7 +2387,7 @@
     try { var ca = document.getElementById('countAlert'); if (ca){ var nA = cvAlertCount(); ca.textContent = nA; ca.style.display = nA ? '' : 'none'; } } catch(e){}
     var main = document.getElementById('main');
     // Màn hình bảng/chi tiết -> rộng gần hết màn hình; Tổng quan/Kế hoạch -> vừa phải.
-    main.classList.toggle('main-wide', ['dutoan','hoancong','current','yearly','order','mrp','reqdate','kho','electric','lich','tiendo','pr','issue','tasks','kanban','xuat','alerts','tcal'].indexOf(STATE.view)>=0);
+    main.classList.toggle('main-wide', ['nhatky','dutoan','hoancong','current','yearly','order','mrp','reqdate','kho','electric','lich','tiendo','pr','issue','tasks','kanban','xuat','alerts','tcal'].indexOf(STATE.view)>=0);
     if (STATE.view==='dashboard') main.innerHTML = renderDashboardPQ();
     else if (STATE.view==='current'){
       // Khi lọc "Đã giao": phải hiện được các đơn ĐÃ giao (không thì bấm chip
@@ -2413,6 +2414,9 @@
     else if (STATE.view==='xuat') main.innerHTML = renderXuat();
     else if (STATE.view==='electric') main.innerHTML = renderElectric();
     else if (STATE.view==='dutoan' || STATE.view==='hoancong') main.innerHTML = renderHoso(STATE.view);
+    else if (STATE.view==='nhatky') main.innerHTML = renderNhatKy();
+    if (STATE.view!=='nhatky') NK.key = '';          // lần sau mở lại thì tải mới
+    try { var nkt = document.querySelector('.tab[data-view="nhatky"]'); if (nkt){ if (!canHist()) nkt.style.setProperty('display','none','important'); else if (STATE.navGroup==='kehoach') nkt.style.display = ''; } } catch(e){}
     try { codeLinks(); } catch(e){ console.error('links', e); }
     wireDynamic();
     resyncStatusColors();
@@ -5439,6 +5443,7 @@
     var h = '#' + (STATE.dept==='dien' ? 'dien' : 'ck') + '/' + STATE.view;
     if (STATE.view==='order' && STATE.currentOrderId) h += '/' + encodeURIComponent(STATE.currentOrderId) + '/' + (STATE.orderTab||'vt');
     if (isHosoView(STATE.view)) h += '/' + HOSO.f[STATE.view];
+    if (STATE.view==='nhatky' && NK.date && NK.date !== nkToday()) h += '/' + NK.date;
     return h;
   }
   function routeParse(h){
@@ -5447,6 +5452,7 @@
     if (r.view==='order'){ r.id = a; r.tab = b || 'vt'; if (!a) return null; }
     else if (r.view==='hoso'){ if (a==='don') r.modal = b; r.view = (a||'').indexOf('hc')===0 ? 'hoancong' : 'dutoan'; }   // link kiểu cũ
     else if (isHosoView(r.view)) r.filter = a;
+    else if (r.view==='nhatky') r.date = a;
     else if (!groupOfView(r.view)) return null;
     return r;
   }
@@ -5465,6 +5471,7 @@
     else {
       if (r.modal && r.view==='dutoan' && !showDt()) r.view = 'hoancong';
       if (r.filter && isHosoView(r.view)) HOSO.f[r.view] = r.filter;
+      if (r.view==='nhatky') NK.date = /^\d{4}-\d{2}-\d{2}$/.test(r.date||'') ? r.date : nkToday();
       setView(r.view);
     }
     if (r.modal) openHoso(r.modal);
@@ -6044,6 +6051,91 @@
     var m = cpSelMap(view), k = Object.keys(m); if (!k.length) return;
     k.forEach(function(x){ delete m[x]; }); renderAll();
   });
+
+  /* ---- BUILD 2026-12-02c: LỊCH SỬ 1 DÒNG (chuột phải) và NHẬT KÝ NGÀY — chủ + vai Quản lý; chỉ tải khi mở xem ---- */
+  function canHist(){ if (!auOn()) return false; var u = window.NMSX_AUTH.user; return u.role==='owner' || !!(u.perm && u.perm.roleId==='quanly'); }
+  function nkText(t){ return String(t||'').replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3/$2/$1'); }
+  function nkHM(t){ var d = new Date(t + 7*3600000); return d.toISOString().slice(11,16); }
+  function nkDM(t){ var s = new Date(t + 7*3600000).toISOString(); return s.slice(8,10)+'/'+s.slice(5,7)+' '+s.slice(11,16); }
+  function nkToday(){ return new Date(Date.now() + 7*3600000).toISOString().slice(0,10); }
+  function openRowHist(orderId, isMat, idx){
+    var o = STATE.orders[orderId]; if (!o) return;
+    var arr = (isMat ? o.materials : o.items) || [], row = arr[idx]; if (!row) return;
+    var name = String(row.name||'').slice(0,40);
+    var same = name ? arr.filter(function(r){ return String(r.name||'').slice(0,40)===name; }).length : 0;
+    var bd = auModal('<h3 style="margin:0 0 2px;">🕘 Lịch sử dòng: '+esc(row.name || '(chưa có tên)')+'</h3><div class="pqd-cap">Đơn '+esc(o.code||o.id)+(row.spec ? ' · '+esc(row.spec) : '')+'</div>'+
+      (same>1 ? '<div class="pqd-cap" style="color:var(--warn,#b45309);margin-top:4px;">Đơn này có '+same+' dòng cùng tên, lịch sử bên dưới gồm cả các dòng đó.</div>' : '')+
+      '<div id="rhBody" style="margin:12px 0;max-height:60vh;overflow:auto;">Đang tải…</div><div class="modal-actions"><button class="btn btn-ghost" id="rhX">Đóng</button></div>', false);
+    bd.querySelector('.modal').style.maxWidth = '640px';
+    bd.querySelector('#rhX').onclick = function(){ bd.remove(); };
+    var body = bd.querySelector('#rhBody');
+    if (!name){ body.textContent = 'Dòng chưa có tên nên chưa có lịch sử.'; return; }
+    auApi('/api/auth/rowhist?id='+encodeURIComponent(orderId)+'&kind='+(isMat?'vt':'item')+'&name='+encodeURIComponent(name)).then(function(j){
+      if (!j.ok){ body.textContent = j.error || 'Không tải được.'; return; }
+      if (!j.items.length){ body.innerHTML = '<div class="empty-note">Chưa ghi nhận thay đổi nào của dòng này.</div>'; return; }
+      body.innerHTML = '<table class="mrp-table pqd-table" style="width:100%;"><tbody>'+j.items.map(function(x){
+        return '<tr><td class="pqd-cap" style="white-space:nowrap;vertical-align:top;">'+nkDM(x.t)+'</td><td style="white-space:nowrap;vertical-align:top;"><b>'+esc(x.n)+'</b></td><td style="white-space:normal;">'+esc(nkText(x.text))+'</td></tr>';
+      }).join('')+'</tbody></table>'+(j.more ? '<div class="pqd-cap" style="margin-top:6px;">Chỉ hiện '+j.items.length+' thay đổi gần nhất.</div>' : '');
+    });
+  }
+  var NK = {date:'', key:'', data:null, err:'', open:{}};
+  function nkLoad(){
+    var d = NK.date; NK.key = d; NK.data = null; NK.err = ''; NK.open = {};
+    auApi('/api/auth/day?date='+d).then(function(j){
+      if (NK.key !== d) return;
+      if (j.ok){ NK.data = j; if (j.people.length) NK.open[j.people[0].u] = true; } else NK.err = j.error || 'Không tải được.';
+      if (STATE.view==='nhatky') renderAll();
+    });
+  }
+  function nkTitle(d){ var x = new Date(d+'T00:00:00Z'); return ['Chủ nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'][x.getUTCDay()]+', '+d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4); }
+  function nkLine(it){
+    var o = it.id && STATE.orders[it.id], head = '';
+    if (it.id) head = o ? '<a href="#'+(orderDept(o)==='dien'?'dien':'ck')+'/order/'+encodeURIComponent(it.id)+'/vt" style="font-weight:700;">'+esc(it.code||it.id)+'</a> · ' : '<b>'+esc(it.code||it.id)+'</b> · ';
+    else if (it.what) head = esc(it.what)+' · ';
+    return '<div style="display:flex;gap:12px;padding:5px 0;border-top:1px solid var(--border,#eceeec);"><span class="num pqd-cap" style="min-width:44px;">'+nkHM(it.t)+'</span><span style="flex:1;min-width:0;overflow-wrap:anywhere;">'+head+esc(nkText(it.text))+'</span></div>';
+  }
+  function renderNhatKy(){
+    if (!canHist()) return '<div class="empty-note">Chỉ vai Quản lý mới xem được nhật ký.</div>';
+    if (!NK.date) NK.date = nkToday();
+    if (NK.key !== NK.date) nkLoad();
+    var j = NK.data, today = nkToday();
+    var h = '<h2 style="margin:0 0 4px;">Nhật ký ngày</h2><div class="hint-txt" style="margin-bottom:12px;">Ai đã làm gì trong ngày (cả Cơ khí và Điện). Chỉ vai Quản lý xem được.</div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">'+
+      '<button class="btn" data-nk-step="-1" aria-label="Ngày trước">‹</button><b style="font-size:16px;">'+nkTitle(NK.date)+'</b><button class="btn" data-nk-step="1" aria-label="Ngày sau"'+(NK.date>=today?' disabled':'')+'>›</button>'+
+      '<input type="date" class="pqd-inp" data-nk-date value="'+NK.date+'" max="'+today+'" style="width:auto;">'+
+      '<button class="btn" data-nk-today>Hôm nay</button><button class="btn" data-nk-reload>↻ Tải lại</button>'+
+      '<span class="hint-txt" style="margin-left:auto;">'+(j ? j.people.length+' người · '+j.total+' thay đổi' : '')+'</span></div>';
+    if (NK.err) return h+'<div class="empty-note">'+esc(NK.err)+'</div>';
+    if (!j) return h+'<div class="empty-note">Đang tải…</div>';
+    if (!j.people.length) return h+'<div class="empty-note">Ngày này chưa ghi nhận thay đổi nào.</div>';
+    j.people.forEach(function(p){
+      var on = !!NK.open[p.u];
+      h += '<div style="background:var(--surface,#fff);border:1px solid var(--border,#dde1dd);border-radius:12px;padding:0 16px;margin-bottom:10px;">'+
+        '<div role="button" tabindex="0" data-nk-person="'+esc(p.u)+'" aria-expanded="'+on+'" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;cursor:pointer;padding:13px 0;">'+
+        '<span><span style="display:inline-block;width:18px;">'+(on?'▾':'▸')+'</span><b style="font-size:15px;">'+esc(p.n)+'</b>'+(p.role ? ' <span class="pqd-cap">('+esc(p.role)+')</span>' : '')+'</span>'+
+        '<span class="hint-txt">'+p.count+' thay đổi'+(p.orders ? ' · '+p.orders+' đơn' : '')+' · '+nkHM(p.first)+(p.last-p.first >= 60000 ? ' – '+nkHM(p.last) : '')+'</span></div>';
+      if (on) h += '<div style="padding:0 0 10px 18px;">'+p.items.map(nkLine).join('')+(p.count > p.items.filter(function(i){ return !i.login; }).length ? '<div class="pqd-cap" style="padding-top:6px;">Chỉ hiện các thay đổi gần nhất.</div>' : '')+'</div>';
+      h += '</div>';
+    });
+    return h;
+  }
+  function nkSetDate(d){
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > nkToday()) d = nkToday();
+    NK.date = d; renderAll();
+    try { history.replaceState(history.state, '', location.pathname + location.search + routeHash()); } catch(e){}
+  }
+  document.addEventListener('click', function(e){
+    if (STATE.view!=='nhatky' || !e.target.closest) return;
+    var b = e.target.closest('[data-nk-step],[data-nk-today],[data-nk-reload],[data-nk-person]'); if (!b) return;
+    if (b.hasAttribute('data-nk-person')){ var k = b.getAttribute('data-nk-person'); NK.open[k] = !NK.open[k]; var y = window.scrollY; renderAll(); window.scrollTo(0, y); }
+    else if (b.hasAttribute('data-nk-today')) nkSetDate(nkToday());
+    else if (b.hasAttribute('data-nk-reload')){ NK.key = ''; renderAll(); }
+    else { var t = new Date(NK.date+'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + Number(b.getAttribute('data-nk-step'))); nkSetDate(t.toISOString().slice(0,10)); }
+  });
+  document.addEventListener('keydown', function(e){
+    if ((e.key==='Enter' || e.key===' ') && e.target && e.target.hasAttribute && e.target.hasAttribute('data-nk-person')){ e.preventDefault(); e.target.click(); }
+  });
+  document.addEventListener('change', function(e){ if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-nk-date')) nkSetDate(e.target.value); });
 
   var UNDO = {stack:[], redo:[], snap:{}, userTs:0, applying:false};
   function uClone(x){ return x === undefined ? null : JSON.parse(JSON.stringify(x)); }
@@ -7581,6 +7673,10 @@
       : {name:'', requirement:o.requirement||null, status:null, note:null, cluster:(target.cluster||null), qc:null, bv:false, vt:false};
     var m = document.createElement('div'); m.className='ctx-menu'; m.id='rowMenu';
     var mk = function(label, fn, dim){ var b=document.createElement('button'); b.textContent=label; if(dim) b.style.opacity=.4; b.onmousedown=function(e){ e.preventDefault(); e.stopPropagation(); if(!dim){ fn(); closeRowMenu(); } }; return b; };
+    if (canHist()){
+      m.appendChild(mk('🕘  Lịch sử dòng này', function(){ setTimeout(function(){ openRowHist(orderId, isMat, idx); }, 0); }));
+      var sepH=document.createElement('div'); sepH.className='ctx-sep'; m.appendChild(sepH);
+    }
     m.appendChild(mk('⬆  Chèn dòng phía trên', function(){ arr.splice(idx,0, JSON.parse(JSON.stringify(blank))); commit(); }));
     m.appendChild(mk('⬇  Chèn dòng phía dưới', function(){ arr.splice(idx+1,0, JSON.parse(JSON.stringify(blank))); commit(); }));
     if (isMat){
