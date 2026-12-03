@@ -316,6 +316,16 @@ module.exports = function (ctx) {
     const ks = Object.keys(L.U).sort(); while (ks.length > 62) delete L.U[ks.shift()];
     ctx.saveColl('ai_usage', L.U);
   }
+  // luu cau hoi va cau tra loi 'Hoi nhanh' de chu xem lai; giu 300 cau gan nhat
+  function askLog(ident, q, answer, usd, ok) {
+    try {
+      const A = ctx.loadColl('ai_asks');
+      const id = Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+      A[id] = { t: Date.now(), name: ident.name, q: String(q).slice(0, 600), a: String(answer || '').slice(0, 1500), usd: roundU(usd || 0), ok: ok };
+      const ks = Object.keys(A).sort(); while (ks.length > 300) delete A[ks.shift()];
+      ctx.saveColl('ai_asks', A);
+    } catch (e) {}
+  }
   function gate(kind, ident, owner) {
     if (owner) return { ok: true };
     const c = aiCfg(), p = c.people[ident.key] || {}, lim = c.limits, L = usageLoad(), b = L.day.by[ident.key] || { msgs: 0, draws: 0 };
@@ -1151,6 +1161,13 @@ module.exports = function (ctx) {
       ctx.sendJson(res, 200, { ok: true, month: monthSpend(), monthKey: new Date().toISOString().slice(0, 7), cap: capOf(), calls: U0.calls || 0, fails: U0.fails || 0, total: U0.usd || 0, model: cfg().model, days: days, today: L.day, monthTable: U0.month || {} });
       return true;
     }
+    // ---- Lich su cau hoi AI (chi chu) ----
+    if (p === '/api/zalo/ai/asks' && method === 'GET') {
+      if (!((aiCfg().ownerHash || (ctx.authOn && ctx.authOn())) && ownerMode(req))) { ctx.sendJson(res, 403, { ok: false, error: 'Chỉ chủ mới xem được lịch sử hỏi' }); return true; }
+      const A = ctx.loadColl('ai_asks');
+      ctx.sendJson(res, 200, { ok: true, items: Object.keys(A).sort().reverse().slice(0, 100).map(function (k) { return A[k]; }) });
+      return true;
+    }
     // ---- Hoi nhanh bang AI: /api/zalo/ask {q, history} ----
     if (p === '/api/zalo/ask' && method === 'POST') {
       let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {}
@@ -1164,8 +1181,9 @@ module.exports = function (ctx) {
       try {
         const r = await aiAsk(q, b.history);
         addUsage(r.usage.usd, true); usageAdd(ident, 'ask', r.usage.usd, owner);
+        askLog(ident, q, r.answer, r.usage.usd, true);
         ctx.sendJson(res, 200, { ok: true, answer: r.answer, usd: owner ? r.usage.usd : undefined });
-      } catch (e) { addUsage(0, false); ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); }
+      } catch (e) { addUsage(0, false); askLog(ident, q, 'Lỗi: ' + String((e && e.message) || e), 0, false); ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); }
       return true;
     }
 

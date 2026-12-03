@@ -1657,7 +1657,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-02c-may';
+  var BUILD_ID = '2026-12-03b-may';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -8760,7 +8760,6 @@
         {v:ic('ĐANG SẢN XUẤT'), color:'var(--st-dangsx-bg)', label:'Đang sản xuất'},
         {v:ic('CHƯA SẢN XUẤT'), color:'var(--st-chuasx-bg)', label:'Chưa sản xuất'},
         {v:ic('TẠM HOÃN')+heldItemCount(), color:'var(--st-tamhoan-bg)', label:'Tạm hoãn'}], pctDone+'%', 'đã xong')+'</div>';
-    h += pqdTaskStrip();
     // Top đơn trễ
     var totalMat = Object.keys(mc).reduce(function(a,k){ return a+mc[k]; }, 0);
     // Bảng "Đơn trễ nhiều nhất" đã bỏ (01/12): sau này làm thành báo cáo theo tháng / năm
@@ -10964,10 +10963,22 @@ function stockMatch(name, spec, rows) {
     h += '<div class="drw-h">Hôm nay</div><div class="pqd-cap">Người thường $'+(Number(d.today&&d.today.usd)||0).toFixed(3)+' · chủ $'+(Number(d.today&&d.today.ownerUsd)||0).toFixed(3)+' · đọc tin Zalo $'+(Number(kinds.msg)||0).toFixed(3)+' · hỏi nhanh $'+(Number(kinds.ask)||0).toFixed(3)+' · đọc bản vẽ $'+(Number(kinds.draw)||0).toFixed(3)+'</div>';
     var keys = Object.keys(by);
     h += keys.length ? '<div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th>Người</th><th class="r">Tin</th><th class="r">Hỏi</th><th class="r">Bản vẽ</th><th class="r">Tiền</th></tr></thead><tbody>'+keys.map(function(k){ var x = by[k]; return '<tr><td>'+esc(x.name||k)+(x.owner ? ' <span class="pqd-cap">(chủ)</span>' : '')+'</td><td class="r">'+esc(String(x.msgs||0))+'</td><td class="r">'+esc(String(x.asks||0))+'</td><td class="r">'+esc(String(x.draws||0))+'</td><td class="r">'+aiUsd(x.usd)+'</td></tr>'; }).join('')+'</tbody></table></div>' : '<div class="pqd-cap">Hôm nay chưa ai dùng AI.</div>';
+    h += '<div class="drw-h">Câu hỏi gần đây <span class="pqd-cap">(bấm vào câu hỏi để xem trả lời)</span></div><div id="aicAsks" style="max-height:260px;overflow:auto;" class="pqd-cap">Đang tải…</div>';
     h += '<div class="drw-h">14 ngày gần nhất</div><div class="table-wrap" style="border:none;max-height:240px;overflow:auto;"><table class="mrp-table pqd-table"><thead><tr><th>Ngày</th><th class="r">Người thường</th><th class="r">Chủ</th><th class="r">Tổng</th><th class="r">≈ đồng</th></tr></thead><tbody>'+
       (days.length ? days.map(function(x){ var tot = (Number(x.usd)||0)+(Number(x.ownerUsd)||0); return '<tr><td>'+esc(fmtDate(x.date))+'</td><td class="r">'+aiUsd(x.usd)+'</td><td class="r">'+aiUsd(x.ownerUsd)+'</td><td class="r"><b>'+aiUsd(tot)+'</b></td><td class="r">'+aiVnd(tot)+'</td></tr>'; }).join('') : '<tr><td colspan="5" class="empty-note">Chưa có dữ liệu.</td></tr>')+'</tbody></table></div>';
     var bd = auModal(h+'<div class="modal-actions"><button class="btn btn-ghost" id="aicClose">Đóng</button></div>', true);
     document.getElementById('aicClose').onclick = function(){ bd.remove(); };
+    var mdl = bd.querySelector('.modal'); if (mdl){ mdl.style.maxHeight = '92vh'; mdl.style.overflow = 'auto'; }
+    auApi('/api/zalo/ai/asks').then(function(j){
+      var el = bd.querySelector('#aicAsks'); if (!el) return;
+      if (!j || !j.ok){ el.textContent = (j && j.error) || 'Không tải được.'; return; }
+      if (!j.items.length){ el.textContent = 'Chưa có câu hỏi nào được lưu (chỉ lưu từ ngày 03/12/2026).'; return; }
+      el.className = '';
+      el.innerHTML = j.items.map(function(x){
+        return '<details style="border-top:1px solid var(--border,#eceeec);padding:7px 2px;"><summary style="cursor:pointer;"><span class="pqd-cap num">'+auDT(x.t)+'</span> · <b>'+esc(x.name||'')+'</b><div style="padding-left:16px;overflow-wrap:anywhere;'+(x.ok?'':'color:var(--bad,#c0362c);')+'">'+esc(x.q)+'</div></summary>'+
+          '<div style="margin:6px 0 2px 16px;padding:8px 10px;border-radius:8px;background:var(--surface-2,#f1f3f4);white-space:pre-wrap;overflow-wrap:anywhere;">'+esc(x.a||'(không có trả lời)')+'</div></details>';
+      }).join('');
+    });
   }
   (function aiCostInit(){
     if (!auOwner()) return;

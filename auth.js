@@ -197,7 +197,7 @@ module.exports = function (ctx) {
   }
 
   /* ---------- lich su chinh sua (nhat ky) ---------- */
-  const SKIP = /^(sessions|users|ai_usage|ai_settings|zalo_log|zalo_meta|draw_cache|meta|electric|cokhi|vtimg)/;
+  const SKIP = /^(sessions|users|ai_usage|ai_settings|ai_asks|zalo_log|zalo_meta|draw_cache|meta|electric|cokhi|vtimg)/;
   const GROUP = { orders: 'Đơn hàng', tasks: 'Công việc', purchase: 'Đề nghị mua', issues: 'Chi phí', xuathang: 'Xuất hàng', users: 'Tài khoản', auth: 'Đăng nhập' };
   const FIELD = { bv: 'Tích bản vẽ', vt: 'Tích vật tư', qty: 'SL', status: 'Trạng thái', supplier: 'NCC', note: 'Ghi chú', unit: 'ĐVT', spec: 'Quy cách', name: 'Tên', reqDate: 'Ngày cần', issuedTo: 'Cấp cho', requirement: 'Yêu cầu', qc: 'QC', cluster: 'Cụm', who: 'Người làm', team: 'Tổ', date: 'Ngày', start: 'Bắt đầu', prio: 'Ưu tiên', title: 'Tiêu đề', dept: 'Bộ phận', code: 'Mã', customerInfo: 'Khách hàng', no: 'STT', by: 'Người đề nghị', needDate: 'Cần trước ngày', orderId: 'Đơn', section: 'Cụm' };
   const ROWS = { materials: 'VT', items: 'Hạng mục', lines: 'Dòng', progress: 'Tiến độ' };
@@ -569,7 +569,7 @@ module.exports = function (ctx) {
     if (p === '/api/export' || p === '/api/import') { if (s.role !== 'owner') return { ok: false, status: 403, error: 'Chỉ chủ nhà máy' }; }
     const m = p.match(/^\/api\/(?:coll|doc|rev)\/([^/]+)/);
     if (m) {
-      if (/^(users|sessions)$/.test(m[1])) return { ok: false, status: 403, error: 'Không được phép' };
+      if (/^(users|sessions|ai_asks)$/.test(m[1])) return { ok: false, status: 403, error: 'Không được phép' };
       if (/^(ai_settings|auth_settings)$/.test(m[1]) && s.role !== 'owner') return { ok: false, status: 403, error: 'Chỉ chủ nhà máy' };
     }
     if (s.role !== 'owner') {
