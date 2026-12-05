@@ -837,7 +837,7 @@ module.exports = function (ctx) {
 
   /* ---------------- NHAC VIEC TU DONG (qua nhom Zalo) ---------------- */
   function vnNow() { return new Date(Date.now() + 7 * 3600 * 1000); }
-  function remindCfg() { const M = ctx.loadColl('zalo_meta'); const r = M.remind || {}; return { on: !!r.on, hour: r.hour == null ? 7 : r.hour, minute: r.minute == null ? 30 : r.minute, chatId: String(r.chatId || ''), lastDate: String(r.lastDate || ''), hold: (r.hold && typeof r.hold === 'object') ? r.hold : {}, week: (r.week && typeof r.week === 'object') ? r.week : {} }; }
+  function remindCfg() { const M = ctx.loadColl('zalo_meta'); const r = M.remind || {}; return { on: !!r.on, hour: r.hour == null ? 7 : r.hour, minute: r.minute == null ? 30 : r.minute, chatId: String(r.chatId || ''), lastDate: String(r.lastDate || ''), hold: (r.hold && typeof r.hold === 'object') ? r.hold : {}, week: (r.week && typeof r.week === 'object') ? r.week : {}, buy: (r.buy && typeof r.buy === 'object') ? r.buy : {} }; }
   function remindSave(r) { const M = ctx.loadColl('zalo_meta'); M.remind = r; ctx.saveColl('zalo_meta', M); }
   function seenChats() {
     const out = {}, L = ctx.loadColl('zalo_log'), X = ctx.loadColl('xuathang');
@@ -927,6 +927,107 @@ module.exports = function (ctx) {
   }
   setInterval(function () { holdTick().catch(function () {}); }, 60000);
 
+  /* ---------------- NHAC MUA VAT TU (dong "Yeu cau dat" co ngay yeu cau), 7:30 sang thu Hai ---------------- */
+  function noDau(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u0111/gi, 'd').toLowerCase(); }
+  // Loc dong GIONG trang "Vat tu theo ngay yeu cau" tren web (isMatSection / isRealMaterial / matOrders)
+  function buyIsSection(l) {
+    if (l.section === true) return true;
+    const nm = String(l.name == null ? '' : l.name).trim(); if (!nm) return false;
+    const hasQty = l.qty !== undefined && l.qty !== null && l.qty !== '' && !isNaN(parseFloat(l.qty));
+    if (String(l.unit || '').trim() || hasQty || String(l.spec || '').trim() || String(l.supplier || '').trim()) return false;
+    if (/^[0-9IVXLCDM]+([.\- ][0-9IVXLCDM]+)*[.:]?$/i.test(nm)) return true;
+    if (/^\d{1,3}$/.test(String(l.no == null ? '' : l.no).trim()) && /[A-Za-z\u00c0-\u1ef9]/.test(nm)) return true;
+    const plain = nm.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u0111/g, 'd').replace(/\u0110/g, 'D');
+    return plain.replace(/[^A-Za-z]/g, '').length >= 3 && plain === plain.toUpperCase() && plain !== plain.toLowerCase();
+  }
+  function buyIsReal(m) {
+    if (!m || !String(m.name || '').trim()) return false;
+    if (/(^|[^a-z])x{3,}([^a-z]|$)/i.test(String(m.note || ''))) return false;
+    if (buyIsSection(m)) return false;
+    const raw = String(m.name).trim(), n = noDau(raw);
+    if (/van\s*chuyen|lap\s*dat|chuyen\s*giao\s*cong\s*nghe/.test(n)) return false;
+    if (/^tien\s*do/.test(n) || /^cum\s*\d*$/.test(n) || /\d\s*%\s*\)?\s*$/.test(raw) || (/[\)\]]\s*$/.test(raw) && !/[\(\[]/.test(raw) && raw.length < 30) || /^[\d\s%().,\-\u2013\u2014:+]+$/.test(raw) || n.replace(/[^a-z]/g, '').length < 3) return false;
+    return true;
+  }
+  function buyOrderOpen(o) {
+    if (!o || o.legacy) return false;
+    if (o.shop === true) return true;
+    if (o.hold && o.hold.since) return false;
+    const its = o.items || [], st = its.map(function (i) { return i && i.status; }).filter(Boolean);
+    if (st.length && st.every(function (s) { return s === '\u0110\u00c3 GIAO'; })) return false;
+    const named = its.filter(function (i) { return i && String(i.name || '').trim(); });
+    return !(named.length && named.every(function (i) { return i.status === 'S\u1ea2N XU\u1ea4T XONG' || i.status === '\u0110\u00c3 GIAO'; }));
+  }
+  function buyData(today) {
+    const O = ctx.loadColl('orders'), G = []; let rows = 0, noDate = 0;
+    Object.keys(O).forEach(function (id) {
+      const o = O[id]; if (!buyOrderOpen(o)) return;
+      const L = [];
+      (o.materials || []).forEach(function (m) {
+        if (!buyIsReal(m) || !/^\s*yeu cau dat/.test(noDau(m.status))) return;
+        const d = String(m.reqDate || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { noDate++; return; }
+        L.push({ m: m, d: d });
+      });
+      if (!L.length) return;
+      L.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+      let due = ''; (o.progressSnapshots || []).forEach(function (sn) { const x = sn && sn.deliveryDate ? String(sn.deliveryDate).slice(0, 10) : ''; if (x && (!due || x < due)) due = x; });
+      if (o.sched && o.sched.ship) due = String(o.sched.ship).slice(0, 10);
+      const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
+      const title = String((its[0] && its[0].name) || (o.shop ? 'Nh\u00e0 x\u01b0\u1edfng' : o.customerInfo) || '').replace(/\s+/g, ' ').trim().slice(0, 55) + (its.length > 1 ? ' +' + (its.length - 1) + ' h\u1ea1ng m\u1ee5c' : '');
+      G.push({ code: o.code || id, title: title, due: due, dien: o.dept === 'dien', rows: L, first: L[0].d });
+      rows += L.length;
+    });
+    G.sort(function (a, b) { return a.first < b.first ? -1 : a.first > b.first ? 1 : String(a.code) < String(b.code) ? -1 : 1; });
+    return { today: today, G: G, rows: rows, noDate: noDate, late: G.reduce(function (n, g) { return n + g.rows.filter(function (r) { return r.d < today; }).length; }, 0) };
+  }
+  function buyParts(base) {
+    const B = buyData(base || vnToday()); if (!B.rows) return { parts: [], rows: 0, projects: 0, noDate: B.noDate };
+    const fd = function (iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; };
+    const dow = ['Ch\u1ee7 nh\u1eadt', 'Th\u1ee9 Hai', 'Th\u1ee9 Ba', 'Th\u1ee9 T\u01b0', 'Th\u1ee9 N\u0103m', 'Th\u1ee9 S\u00e1u', 'Th\u1ee9 B\u1ea3y'][new Date(B.today + 'T00:00:00Z').getUTCDay()];
+    const head = '\ud83d\uded2 NH\u1eaeC MUA V\u1eacT T\u01af \u2014 ' + dow + ' ' + fd(B.today) + '\nC\u00f2n ' + B.rows + ' d\u00f2ng "Y\u00eau c\u1ea7u \u0111\u1eb7t", ' + B.G.length + ' c\u00f4ng tr\u00ecnh' + (B.late ? ' (' + B.late + ' d\u00f2ng qu\u00e1 ng\u00e0y y\u00eau c\u1ea7u)' : '') + '. K\u1ebf to\u00e1n ki\u1ec3m tra gi\u00fap.';
+    const parts = []; let cur = head, n = 0;
+    B.G.forEach(function (g) {
+      const gh = '[' + g.code + '] ' + g.title + (g.dien ? ' (\u0110i\u1ec7n)' : '') + (g.due ? ' \u2014 giao ' + fd(g.due) : '');
+      g.rows.forEach(function (r, i) {
+        const m = r.m, name = String(m.name).replace(/\s+/g, ' ').trim().slice(0, 110), spec = String(m.spec || '').replace(/\s+/g, ' ').trim();
+        const sp = spec && noDau(name).indexOf(noDau(spec)) < 0 ? ' (' + (spec.length > 60 ? spec.slice(0, 57) + '\u2026' : spec) + ')' : '';
+        const q = (m.qty === undefined || m.qty === null || String(m.qty).trim() === '') ? 'ch\u01b0a ghi SL' + (m.unit ? ' (' + m.unit + ')' : '') : (String(m.qty) + (m.unit ? ' ' + m.unit : ''));
+        const d = dayDiff(r.d, B.today);
+        const line = (++n) + '. ' + name + sp + ' \u2014 ' + q + ' \u2014 c\u1ea7n ' + fd(r.d) + (d < 0 ? ' (tr\u1ec5 ' + (-d) + ' ng\u00e0y)' : d === 0 ? ' (h\u00f4m nay)' : ' (c\u00f2n ' + d + ' ng\u00e0y)');
+        let add = (i === 0 ? '\n\n' + gh : '') + '\n' + line;
+        if ((cur + add).length > 1650) { parts.push(cur); cur = gh + (i ? ' (ti\u1ebfp)' : '') + '\n' + line; } else cur += add;
+      });
+    });
+    const foot = '\n\n\u0110\u00e3 mua / \u0111\u00e3 v\u1ec1 th\u00ec \u0111\u1ed5i t\u00ecnh tr\u1ea1ng tr\u00ean web \u0111\u1ec3 bot ng\u1eebng nh\u1eafc.';
+    if ((cur + foot).length > 1700) { parts.push(cur); cur = foot.trim(); } else cur += foot;
+    parts.push(cur);
+    return { parts: parts, rows: B.rows, projects: B.G.length, noDate: B.noDate };
+  }
+  function buyPatch(p) { const r = remindCfg(), b = r.buy || {}; Object.keys(p).forEach(function (k) { b[k] = p[k]; }); r.buy = b; remindSave(r); }
+  // resume = gui tu dong: loi giua chung thi lan sau gui tiep tin con thieu, khong gui lai tin da toi nhom
+  async function buySend(chatId, resume) {
+    const day = vnToday(); let dv = (remindCfg().buy || {}).delivery;
+    if (!resume || !dv || dv.day !== day || dv.chatId !== chatId) { const B = buyParts(); dv = { day: day, chatId: chatId, done: 0, texts: B.parts, rows: B.rows, projects: B.projects }; }
+    for (let i = dv.done; i < dv.texts.length; i++) {
+      const res = await sendText(chatId, dv.texts[i]);
+      if (!sentOk(res)) throw new Error('L\u1ed7i g\u1eedi tin ' + (i + 1) + '/' + dv.texts.length + '. ' + String((res && (res.error || res.raw)) || 'Zalo kh\u00f4ng x\u00e1c nh\u1eadn (ki\u1ec3m tra bot c\u00f2n trong nh\u00f3m)').slice(0, 200));
+      dv.done = i + 1; if (resume) buyPatch({ delivery: dv });
+    }
+    return { parts: dv.done, rows: dv.rows, projects: dv.projects };
+  }
+  let buyBusy = false;
+  async function buyTick() {
+    if (buyBusy) return; const b = remindCfg().buy || {}; if (!b.on || !b.chatId || (b.retryAfter && b.retryAfter > Date.now())) return;
+    const n = vnNow(), today = vnToday(); if (n.getUTCDay() !== 1 || b.lastDate === today) return;
+    if (n.getUTCHours() * 60 + n.getUTCMinutes() < 7 * 60 + 30) return;
+    buyBusy = true;
+    try { await buySend(b.chatId, true); buyPatch({ lastDate: today, lastError: '', retryAfter: 0 }); }
+    catch (e) { buyPatch({ lastError: String((e && e.message) || e), retryAfter: Date.now() + 15 * 60000 }); console.error('Buy reminder failed:', String((e && e.message) || e)); }
+    finally { buyBusy = false; }
+  }
+  setInterval(function () { buyTick().catch(function () {}); }, 60000);
+
   /* ---------------- BAO CAO TUAN (7h sang thu Hai): anh dashboard + 2 tin chu rieng ---------------- */
   const REPORT = (function () { try { return require('./report.js'); } catch (e) { return null; } })();
   function nextMon() { const tt = vnToday(), dw = new Date(tt + 'T00:00:00Z').getUTCDay(); return REPORT.addDays(tt, (8 - dw) % 7); }
@@ -948,12 +1049,12 @@ module.exports = function (ctx) {
     const day = vnToday();
     let delivery = w.delivery;
     if (!resume || !delivery || delivery.day !== day || delivery.chatId !== chatId) delivery = { day: day, chatId: chatId, photo: false, parts: 0, texts: reportChunks(B.M.tin1).concat(reportChunks(B.M.tin2)) };
-    const checkpoint = function () { if (resume) { w.delivery = delivery; r.week = w; remindSave(r); } };
+    const checkpoint = function () { if (resume) { w.delivery = delivery; const cur = remindCfg(); cur.week = w; remindSave(cur); } };
     checkpoint();
     if ((B.D.pending || B.D.P).length && !delivery.photo) {
       try {
         fs.writeFileSync(weekImgPath(), REPORT.dashboardPng(B.D));
-        w.token = w.token || crypto.randomBytes(12).toString('hex'); r.week = w; remindSave(r);
+        w.token = w.token || crypto.randomBytes(12).toString('hex'); const cur = remindCfg(); cur.week = w; remindSave(cur);
         const url = cfg().publicUrl + '/api/zalo/week/img/' + w.token + '.png?d=' + B.D.base;
         const pr = await zaloCall('sendPhoto', { chat_id: String(chatId), photo: url, caption: 'DASHBOARD TIẾN ĐỘ — tuần ' + B.D.base.slice(8, 10) + '/' + B.D.base.slice(5, 7) });
         res.photo = sentOk(pr); if (!res.photo) throw new Error('Không gửi được ảnh báo cáo: ' + String((pr && pr.raw) || '').slice(0, 200));
@@ -1104,7 +1205,7 @@ module.exports = function (ctx) {
     if (p.indexOf('/api/zalo/remind') === 0) {
       const c = aiCfg();
       if (!((c.ownerHash || (ctx.authOn && ctx.authOn())) && ownerMode(req))) { ctx.sendJson(res, 403, { ok: false, error: 'Chỉ chủ mới dùng được nhắc việc' }); return true; }
-      if (p === '/api/zalo/remind' && method === 'GET') { const r = remindCfg(); ctx.sendJson(res, 200, { ok: true, on: r.on, hour: r.hour, minute: r.minute, chatId: r.chatId, lastDate: r.lastDate, hold: { on: !!(r.hold && r.hold.on), chatId: String((r.hold && r.hold.chatId) || ''), lastDate: String((r.hold && r.hold.lastDate) || '') }, week: { on: !!(r.week && r.week.on), chatId: String((r.week && r.week.chatId) || ''), lastDate: String((r.week && r.week.lastDate) || '') }, chats: seenChats() }); return true; }
+      if (p === '/api/zalo/remind' && method === 'GET') { const r = remindCfg(); ctx.sendJson(res, 200, { ok: true, on: r.on, hour: r.hour, minute: r.minute, chatId: r.chatId, lastDate: r.lastDate, hold: { on: !!(r.hold && r.hold.on), chatId: String((r.hold && r.hold.chatId) || ''), lastDate: String((r.hold && r.hold.lastDate) || '') }, week: { on: !!(r.week && r.week.on), chatId: String((r.week && r.week.chatId) || ''), lastDate: String((r.week && r.week.lastDate) || '') }, buy: { on: !!r.buy.on, chatId: String(r.buy.chatId || ''), lastDate: String(r.buy.lastDate || ''), lastError: String(r.buy.lastError || '') }, chats: seenChats() }); return true; }
       if (p === '/api/zalo/remind/week/preview' && method === 'GET') { try { const B = weekBuild(nextMon()); ctx.sendJson(res, 200, { ok: true, parts: [B.M.tin1, B.M.tin2].filter(Boolean), count: B.D.P.length, base: B.D.base }); } catch (e) { ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); } return true; }
       if (p === '/api/zalo/remind/week/preview.png' && method === 'GET') { try { const B = weekBuild(nextMon()); ctx.sendBytes(res, 200, 'image/png', REPORT.dashboardPng(B.D)); } catch (e) { ctx.sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }); } return true; }
       if (p === '/api/zalo/remind/week' && method === 'POST') {
@@ -1134,6 +1235,25 @@ module.exports = function (ctx) {
         const chatId = String(b.chatId || '').replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 80);
         if (!chatId) { ctx.sendJson(res, 400, { ok: false, error: 'Chưa chọn nhóm' }); return true; }
         try { const k = await holdSend(chatId); ctx.sendJson(res, 200, { ok: true, parts: k }); } catch (e) { ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); }
+        return true;
+      }
+      if (p === '/api/zalo/remind/buy/preview' && method === 'GET') { try { const t = vnToday(), dw = new Date(t + 'T00:00:00Z').getUTCDay(); const mon = new Date(Date.parse(t + 'T00:00:00Z') + ((8 - dw) % 7) * 86400000).toISOString().slice(0, 10); const B = buyParts(u.searchParams && u.searchParams.get('now') ? t : mon); ctx.sendJson(res, 200, { ok: true, parts: B.parts, rows: B.rows, projects: B.projects, noDate: B.noDate }); } catch (e) { ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); } return true; }
+      if (p === '/api/zalo/remind/buy' && method === 'POST') {
+        let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {}
+        const r = remindCfg(), y = r.buy || {}, chat = String(b.chatId || '').replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 80);
+        if (b.on && !chat) { ctx.sendJson(res, 400, { ok: false, error: 'Ch\u01b0a ch\u1ecdn nh\u00f3m nh\u1eadn nh\u1eafc' }); return true; }
+        if (chat !== y.chatId) { y.delivery = null; y.lastError = ''; y.retryAfter = 0; }
+        y.on = !!b.on; y.chatId = chat;
+        const n0 = vnNow(); if (y.on && n0.getUTCDay() === 1 && n0.getUTCHours() * 60 + n0.getUTCMinutes() >= 7 * 60 + 30 && !y.lastDate) y.lastDate = vnToday();   // bat sau 7:30 thu Hai: de tuan sau
+        r.buy = y; remindSave(r); ctx.sendJson(res, 200, { ok: true }); return true;
+      }
+      if (p === '/api/zalo/remind/buy/now' && method === 'POST') {
+        let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {}
+        const chatId = String(b.chatId || '').replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 80);
+        if (!chatId) { ctx.sendJson(res, 400, { ok: false, error: 'Ch\u01b0a ch\u1ecdn nh\u00f3m' }); return true; }
+        if (buyBusy) { ctx.sendJson(res, 200, { ok: false, error: '\u0110ang g\u1eedi, ch\u1edd m\u1ed9t ch\u00fat' }); return true; }
+        buyBusy = true;
+        try { const k = await buySend(chatId); ctx.sendJson(res, 200, { ok: true, parts: k.parts, rows: k.rows, projects: k.projects }); } catch (e) { ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); } finally { buyBusy = false; }
         return true;
       }
       if (p === '/api/zalo/remind/preview' && method === 'GET') { ctx.sendJson(res, 200, { ok: true, parts: remindParts() }); return true; }
@@ -1248,5 +1368,5 @@ module.exports = function (ctx) {
   }
 
   function extSend(chatId, text) { return sendText(chatId, BOT_TAG + String(text || '')); }
-  return { handle: handle, ext: { chats: seenChats, setChatName: setChatName, send: extSend, weekPreview: function () { const B = weekBuild(nextMon()); return { base: B.D.base, count: B.D.P.length, pendingCount: (B.D.pending || []).length, parts: [B.M.tin1, B.M.tin2].filter(Boolean) }; }, weekPng: function () { return REPORT.dashboardPng(weekBuild(nextMon()).D); } }, _test: { stockFor: stockFor, stockLine: stockLine, buyLine: buyLine, weekSend: weekSend, weekTick: weekTick, reportChunks: reportChunks, remindParts: remindParts, holdParts: holdParts, ruleParse: ruleParse, extract: extract, findPhotoUrl: findPhotoUrl, mediaTypeOf: mediaTypeOf } };
+  return { handle: handle, ext: { chats: seenChats, setChatName: setChatName, send: extSend, weekPreview: function () { const B = weekBuild(nextMon()); return { base: B.D.base, count: B.D.P.length, pendingCount: (B.D.pending || []).length, parts: [B.M.tin1, B.M.tin2].filter(Boolean) }; }, weekPng: function () { return REPORT.dashboardPng(weekBuild(nextMon()).D); } }, _test: { buyParts: buyParts, buyTick: buyTick, stockFor: stockFor, stockLine: stockLine, buyLine: buyLine, weekSend: weekSend, weekTick: weekTick, reportChunks: reportChunks, remindParts: remindParts, holdParts: holdParts, ruleParse: ruleParse, extract: extract, findPhotoUrl: findPhotoUrl, mediaTypeOf: mediaTypeOf } };
 };

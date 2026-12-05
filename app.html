@@ -1657,7 +1657,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-03b-may';
+  var BUILD_ID = '2026-12-05a-may';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3460,6 +3460,42 @@
     return out;
   }
   function rdCandidates(){ return rdRows().filter(function(r){ return !r.pr; }); }
+  /* ===== 05/12: NHẮC MUA VẬT TƯ QUA ZALO — khung ở đầu trang Vật tư theo ngày yêu cầu (chỉ chủ, bản web) ===== */
+  function buyPanel(){
+    if (!(window.NMSX_AUTH && window.NMSX_AUTH.on) || !auOwner()) return '';
+    if (!HM.d){ holdLoad(); return '<div class="pqd-cap" style="padding:6px 0;">Đang tải cài đặt nhắc mua qua Zalo…</div>'; }
+    var d = HM.d, y = d.buy || {}, chats = d.chats || [], cur = y.chatId || '';
+    var opts = '<option value="">— chọn nhóm Zalo nhận nhắc —</option>'+chats.map(function(c){ return '<option value="'+esc(c.id)+'"'+(c.id===cur?' selected':'')+'>'+esc(c.name ? ('✅ '+c.name+' · …'+String(c.id).slice(-5)) : ((c.type==='GROUP'?'Nhóm Zalo':'Chat riêng')+' · tin gần nhất của '+(c.last||'?')+' · …'+String(c.id).slice(-5)))+'</option>'; }).join('');
+    return '<div id="buyBox" style="border:1px solid var(--border,#dde1dd);border-radius:10px;padding:10px 14px;margin:0 0 10px;"><div style="font-weight:700;margin-bottom:4px;">🛒 Nhắc mua vật tư qua Zalo</div>'+
+      '<div class="pqd-cap" style="margin-bottom:8px;">'+(y.on ? '<b style="color:var(--good,#1f8a4c);">ĐANG BẬT</b> — tự gửi 7:30 sáng thứ Hai' : '<b>ĐANG TẮT</b>')+(y.lastDate ? ' · lần gần nhất '+esc(fmtDate(y.lastDate)) : '')+'. Chỉ gửi dòng <b>Yêu cầu đặt</b> đã có ngày yêu cầu (Cơ khí + Điện).'+(y.lastError ? ' <span style="color:var(--bad,#c0362c);">Lỗi: '+esc(y.lastError)+'</span>' : '')+'</div>'+
+      '<div class="pqd-bar" style="padding:0;flex-wrap:wrap;gap:10px;"><select id="byChat" class="pqd-inp" style="width:auto;max-width:100%;">'+opts+'</select>'+
+      '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="byOn"'+(y.on?' checked':'')+'> Tự gửi 7:30 sáng thứ Hai</label>'+
+      '<button class="btn btn-primary btn-sm" id="bySave" type="button">Lưu</button><button class="btn btn-sm" id="byPrev" type="button">Xem trước</button><button class="btn btn-sm" id="byNow" type="button">Gửi ngay</button></div><div class="pqd-cap" id="byMsg" style="min-height:18px;margin-top:6px;">'+esc(HM.bmsg||'')+'</div></div>';
+  }
+  document.addEventListener('change', function(e){ var t = e.target; if (!t || !HM.d || (t.id!=='byChat' && t.id!=='byOn')) return; var y = HM.d.buy || (HM.d.buy = {}); if (t.id==='byChat') y.chatId = t.value; else y.on = t.checked; });
+  document.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('#bySave,#byPrev,#byNow') : null; if (!b) return;
+    var $ = function(id){ return document.getElementById(id); };
+    var msg = function(t, bad){ HM.bmsg = t; var m = $('byMsg'); if (m){ m.style.color = bad ? 'var(--bad,#c0362c)' : 'var(--good,#1f8a4c)'; m.textContent = t; } };
+    var body = {on:$('byOn').checked, chatId:$('byChat').value};
+    if (b.id==='byPrev'){
+      return auApi('/api/zalo/remind/buy/preview?now=1').then(function(j){
+        if (!j.ok) return msg(j.error||'Không xem được.', true);
+        var bd = auModal('<h3>Tin nhắc mua — nội dung nếu gửi hôm nay</h3><div class="pqd-cap">'+(j.rows ? j.rows+' dòng, '+j.projects+' công trình, '+j.parts.length+' tin.' : 'Không có dòng "Yêu cầu đặt" nào có ngày yêu cầu nên bot sẽ không gửi.')+(j.noDate ? ' Còn <b>'+j.noDate+' dòng "Yêu cầu đặt" chưa ghi ngày yêu cầu</b> nên không vào tin.' : '')+'</div>'+
+          '<pre style="white-space:pre-wrap;font:inherit;font-size:13px;max-height:55vh;overflow:auto;background:var(--surface-2,#f1f3f4);padding:10px 12px;border-radius:8px;">'+esc((j.parts||[]).join('\n\n— — —\n\n')||'(trống)')+'</pre><div class="modal-actions"><button class="btn btn-ghost" id="byPrevX" type="button">Đóng</button></div>', true);
+        $('byPrevX').onclick = function(){ bd.remove(); };
+      });
+    }
+    if (b.id==='bySave'){
+      if (body.on && !body.chatId) return msg('Chọn nhóm Zalo trước khi bật.', true);
+      return auPost('/api/zalo/remind/buy', body).then(function(j){ if (j.ok){ HM.d = null; HM.bmsg = 'Đã lưu.'; holdLoad(); } else msg(j.error||'Không lưu được.', true); });
+    }
+    if (!body.chatId) return msg('Chọn nhóm Zalo trước.', true);
+    var name = $('byChat').options[$('byChat').selectedIndex].text;
+    if (!window.confirm('Gửi NGAY danh sách vật tư "Yêu cầu đặt" vào: '+name+' ?')) return;
+    b.disabled = true; msg('Đang gửi…');
+    auPost('/api/zalo/remind/buy/now', {chatId:body.chatId}).then(function(j){ b.disabled = false; msg(j.ok ? (j.parts ? 'Đã gửi '+j.rows+' dòng ('+j.parts+' tin) vào nhóm.' : 'Không có dòng nào cần nhắc nên không gửi.') : (j.error||'Không gửi được.'), !j.ok); });
+  });
   function renderMatReqDate(){
     PQX.selRd = PQX.selRd || {};
     var rows = rdRows(), rg = rdRange(), today = pqxToday();
@@ -3468,7 +3504,7 @@
     rows.forEach(function(r){ if (!by[r.o.id]){ by[r.o.id] = {o:r.o, rows:[]}; ids.push(r.o.id); } by[r.o.id].rows.push(r); });
     ids.sort(function(a, b){ return pqOrderSort(by[a].o, by[b].o); });
     var mode = PQX.rdMode || 'all';
-    var html = '<div class="panel sheet-panel" style="padding:16px;">';
+    var html = '<div class="panel sheet-panel" style="padding:16px;">' + buyPanel();
     html += '<div class="mrp-note">'+ICO.calendar+' <span>Vật tư của <b>công trình đang làm</b> đã có <b>Ngày yêu cầu</b> và chưa "đã có/đã mua". Chọn <b>Ngày / Tuần / Tháng</b> để xem cần về lúc nào, tích chọn rồi <b>Lập phiếu đề nghị mua</b>. Ngày yêu cầu nhập ở tab <b>VT</b> của từng công trình.</span></div>';
     html += '<div class="pqd-bar" style="padding:8px 0;flex-wrap:wrap;gap:6px;">';
     [['all','Tất cả'],['day','Ngày'],['week','Tuần'],['month','Tháng']].forEach(function(m){ html += '<button class="btn btn-sm'+(mode===m[0]?' btn-primary':'')+'" data-pq="rd-mode" data-m="'+m[0]+'">'+m[1]+'</button>'; });
@@ -11573,7 +11609,7 @@ function stockMatch(name, spec, rows) {
   var HM = {d:null, loading:false, msg:''};
   function holdLoad(){
     if (HM.loading) return; HM.loading = true;
-    auApi('/api/zalo/remind').then(function(j){ HM.loading = false; if (j && j.ok){ HM.d = j; if (STATE.view==='plan' && !document.querySelector('.modal-backdrop') && !pqxTyping()) renderAll(); } });
+    auApi('/api/zalo/remind').then(function(j){ HM.loading = false; if (j && j.ok){ HM.d = j; if ((STATE.view==='plan' || STATE.view==='reqdate') && !document.querySelector('.modal-backdrop') && !pqxTyping()) renderAll(); } });
   }
   function holdPanel(){
     if (!(window.NMSX_AUTH && window.NMSX_AUTH.on) || !auOwner()) return '';
