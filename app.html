@@ -1378,6 +1378,7 @@
   .toolbar-row .btn{height:38px;padding:0 14px 0 10px;border-radius:12px;border:1px solid var(--border);display:inline-flex;align-items:center;gap:8px;font-size:13.5px;box-shadow:none;}
   .toolbar-row .btn > svg{display:none;}
   .toolbar-row .btn::before{content:"";width:24px;height:24px;border-radius:8px;background:var(--surface-2) center/16px no-repeat;flex:none;}
+  .gc-tbl{width:100%;border-collapse:collapse;font-size:13px;}.gc-tbl th{text-align:left;padding:6px 8px;font-size:11px;letter-spacing:.04em;color:var(--text-muted);border-bottom:1px solid var(--border);white-space:nowrap;}.gc-tbl td{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top;}.gc-tbl input,.gc-tbl select{font:inherit;padding:3px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);}
   .toolbar-row [data-pdf-import]{background:#eef5ff;border-color:#d5e5fb;color:#17508f;}
   .toolbar-row [data-pdf-import]::before{background-color:#dbe9fc;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231f6fd1%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%203h9l4%204v14H6zM14%203v5h5M9%2013h6M9%2017h4%22/%3E%3C/svg%3E");}
   .toolbar-row .btn[data-draw-ai]{background:linear-gradient(135deg,#6c5ce7,#1f6fd1);border-color:transparent;color:#fff;box-shadow:0 6px 14px rgba(108,92,231,.28);}
@@ -1657,7 +1658,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-05a-may';
+  var BUILD_ID = '2026-12-06a-gc';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3154,6 +3155,7 @@
     html += '</div>';
     html += '<div class="toolbar-row"><span class="hint-txt">Sửa trực tiếp từng dòng; gom nhóm bằng "cụm". <b>Chuột phải vào 1 dòng</b> để chèn/xoá/tô nền/in đậm. Thêm hạng mục ở đây thì bên "Vật tư" tự có mục tương ứng.</span>';
     html += '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" data-pdf-import="'+esc(o.id)+'">'+ICO.pdf+' Nhập từ PDF</button><button class="btn btn-sm" data-td-paste="'+esc(o.id)+'">Dán từ Sheet TD</button><button class="btn btn-sm" data-ac-import="'+esc(o.id)+'" title="Nhập file TD-….csv / VT-….csv từ AutoCAD">Nhập từ AutoCAD</button>'+acUndoBtn(o.id)+'<button class="btn btn-sm'+(STATE.tienOnly?' btn-primary':'')+'" data-tien-only="1" title="Chỉ hiện các việc của tổ Phay tiện (dùng cho thợ tiện xem trên điện thoại)">'+(STATE.tienOnly?'✓ ':'')+'Chỉ việc Phay tiện</button><button class="btn btn-sm" data-add-cluster="'+esc(o.id)+'">+ Thêm cụm</button><button class="btn btn-sm" data-add-item="'+esc(o.id)+'" data-cluster="">+ Thêm hạng mục</button></div></div>';
+    html += gcPanel(o);
     if (!groups.length){ html += '<div class="empty-note">Chưa có hạng mục nào cho đơn này.</div>'; }
     groups.forEach(function(g){
       if (STATE.tienOnly && !g.items.some(isTienItem)) return;
@@ -5110,6 +5112,129 @@
       });
     }, Promise.resolve()).then(function(){ var b = acPdfBuild(pages); b.files = fileNames; b.nPages = nPages; b.nText = chars; b.nSheet = pages.filter(function(p){ return p; }).length; return b; });
   }
+  /* ---- Việc gia công (tờ GC): đọc khung tên PDF (không AI), mỗi tờ GC một dòng: tổ, người làm, nút PDF, kết quả ---- */
+  var GC_RX = /\b((?:PQ\d{2}-\d{2}|\d{4}-\d{2,4})-(?:HT\d+-)?GC-[A-Z0-9][A-Z0-9.]*)/;
+  function gcReadPage(items){
+    var arr = acPdfItems(items); if (!arr.length) return null;
+    var first = -1; arr.forEach(function(x, i){ if (first < 0 && x.s === 'CÔNG TRÌNH') first = i; });
+    if (first < 0) return null;
+    var last = first; while (last+1 < arr.length && AC_KHUNG.indexOf(arr[last+1].s) >= 0) last++;
+    var labels = arr.slice(first, last+1).map(function(x){ return x.s; });
+    var seq = arr.slice(last+1, last+17).map(function(x){ return x.s; });
+    var code = ''; for (var i=0;i<seq.length;i++){ var m = GC_RX.exec(seq[i]); if (m){ code = m[1]; break; } }
+    if (!code) return null;
+    var ten = '', pos = 0;
+    for (var l=0; l<labels.length && pos < seq.length; l++){
+      var lb = labels[l], v = seq[pos];
+      if (GC_RX.test(v) || /^[A-Z]{2}-?\d*$/.test(v) && lb === 'SỐ HIỆU BẢN VẼ') break;
+      if (lb === 'TÊN BẢN VẼ') ten = v;
+      pos += (lb === 'PHÂN KHU') ? 2 : 1;
+    }
+    return {sheet: code, ten: ten};
+  }
+  function gcReadFiles(files, onProgress){
+    var jobs = [], nPages = 0, nText = 0, fi = 0;
+    return Array.prototype.slice.call(files).reduce(function(chain, f){
+      return chain.then(function(){
+        fi++;
+        return f.arrayBuffer().then(function(buf){ return loadPdfJs().then(function(lib){ return lib.getDocument({data:buf}).promise; }); }).then(function(pdf){
+          nPages += pdf.numPages;
+          var inner = Promise.resolve();
+          for (var pn=1; pn<=pdf.numPages; pn++){ (function(pn){
+            inner = inner.then(function(){ return pdf.getPage(pn).then(function(pg){ return pg.getTextContent(); }).then(function(tc){
+              nText += tc.items.length;
+              var r = gcReadPage(tc.items); if (r){ r.page = pn; r.file = f.name; jobs.push(r); }
+              if (onProgress) onProgress(f.name, fi, files.length, pn, pdf.numPages);
+            }); });
+          })(pn); }
+          return inner;
+        });
+      });
+    }, Promise.resolve()).then(function(){ return {jobs: jobs, nPages: nPages, nText: nText}; });
+  }
+  function gcApply(ord, jobs){
+    ord.gcJobs = ord.gcJobs || [];
+    var st = {added:0, updated:0};
+    jobs.forEach(function(j){
+      var hit = null; ord.gcJobs.forEach(function(x){ if (x && String(x.sheet).toUpperCase() === j.sheet.toUpperCase()) hit = x; });
+      if (hit){ hit.ten = j.ten || hit.ten; hit.page = j.page; hit.file = j.file; st.updated++; }
+      else { ord.gcJobs.push({sheet:j.sheet, ten:j.ten, page:j.page, file:j.file, team:AC_TEAM.GC || 'Phay tiện', person:'', result:'', reason:''}); st.added++; }
+    });
+    ord.gcJobs.sort(function(a, b){ return String(a.sheet).localeCompare(String(b.sheet), 'vi', {numeric:true}); });
+    return st;
+  }
+  function gcPanel(o){
+    var J = o.gcJobs || [], names = {};
+    J.forEach(function(j){ if (j.person) names[j.person] = 1; });
+    (o.items || []).forEach(function(it){ if (it && it.assignee) names[it.assignee] = 1; });
+    var h = '<div class="panel" style="margin:10px 0;padding:10px 12px;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><b style="font-size:15px;">🔧 Việc gia công (tờ GC)</b><span class="hint-txt">'+J.length+' tờ'+(J.length ? ' · được: '+J.filter(function(j){ return j.result === 'ok'; }).length+' · không được: '+J.filter(function(j){ return j.result === 'no'; }).length : '')+'</span>'+
+      '<label class="btn btn-sm" style="cursor:pointer;margin-left:auto;">+ Nhập tờ GC từ PDF<input type="file" accept=".pdf,application/pdf" multiple style="display:none;" data-gc-file="'+esc(o.id)+'"></label></div>';
+    if (!J.length){ return h + '<div class="hint-txt">Chưa có tờ GC. Bấm "Nhập tờ GC từ PDF" (PDF in bằng lệnh <b>PQIN</b>); web chỉ lấy các tờ mã <b>…-GC-nn</b>, bỏ qua tờ khác.</div></div>'; }
+    h += '<datalist id="gcPeople">'+Object.keys(names).map(function(n){ return '<option value="'+esc(n)+'">'; }).join('')+'</datalist>';
+    h += '<div style="overflow:auto;"><table class="gc-tbl"><thead><tr><th>Tờ</th><th>Tiêu đề</th><th>Tổ</th><th>Người thực hiện</th><th>PDF</th><th>Kết quả</th><th></th></tr></thead><tbody>';
+    J.forEach(function(j, i){
+      var short = String(j.sheet).replace(/^.*?-(?=(?:HT\d+-)?GC-)/, '');
+      var bg = j.result === 'ok' ? 'background:#e8f6ec;' : (j.result === 'no' ? 'background:#fdecec;' : '');
+      var d = 'data-gc-i="'+i+'" data-order="'+esc(o.id)+'"';
+      h += '<tr style="'+bg+'"><td style="white-space:nowrap;font-weight:700;" title="'+esc(j.sheet)+'">'+esc(short)+'</td><td style="min-width:150px;">'+esc(j.ten || '—')+'</td>'+
+        '<td><input '+d+' data-gc-f="team" value="'+esc(j.team || '')+'" style="width:96px;"></td>'+
+        '<td><input '+d+' data-gc-f="person" list="gcPeople" value="'+esc(j.person || '')+'" placeholder="Tên thợ" style="width:120px;"></td>'+
+        '<td><button class="btn btn-sm" data-gc-pdf="'+i+'" data-order="'+esc(o.id)+'" title="Mở PDF đúng trang tờ này">📄 PDF</button></td>'+
+        '<td><select '+d+' data-gc-f="result"><option value=""'+(j.result ? '' : ' selected')+'>⏳ Chờ</option><option value="ok"'+(j.result === 'ok' ? ' selected' : '')+'>✅ Được</option><option value="no"'+(j.result === 'no' ? ' selected' : '')+'>❌ Không được</option></select>'+
+        (j.result === 'no' ? '<div style="color:#b3261e;font-size:12px;margin-top:2px;">'+esc(j.reason || '(chưa ghi lý do)')+'</div>' : '')+'</td>'+
+        '<td><button class="btn btn-sm" data-gc-del="'+i+'" data-order="'+esc(o.id)+'" title="Bỏ dòng này">✕</button></td></tr>';
+    });
+    return h + '</tbody></table></div></div>';
+  }
+  document.addEventListener('change', function(e){
+    var t = e.target; if (!t || !t.getAttribute) return;
+    if (t.hasAttribute('data-gc-file')){
+      var oid = t.getAttribute('data-gc-file'), ord = STATE.orders[oid], files = Array.prototype.slice.call(t.files || []); t.value = '';
+      if (!ord || !files.length) return;
+      if (readOnlyNote()) return; toast('Đang đọc '+files.length+' file PDF…', 2500);
+      gcReadFiles(files).then(function(r){
+        if (!r.jobs.length){
+          toast(r.nText === 0 ? 'PDF này KHÔNG có chữ (thường do in bằng PDF24). Nhờ kỹ sư in lại bằng lệnh PQIN rồi nhập lại.' : 'Không thấy tờ GC nào (khung tên cần có số hiệu dạng …-GC-01).', 7000);
+          return;
+        }
+        var s = gcApply(ord, r.jobs);
+        patchOrder(oid, {gcJobs: ord.gcJobs});
+        ofUploadMany(oid, files, 'banve');
+        renderAll(); toast('Đã nhập '+r.jobs.length+' tờ GC ('+s.added+' mới, '+s.updated+' cập nhật) từ '+r.nPages+' trang.', 4500);
+      }).catch(function(err){ toast('Không đọc được PDF: '+(err && err.message || err), 6000); });
+      return;
+    }
+    var f = t.getAttribute('data-gc-f'); if (!f) return;
+    var oid2 = t.getAttribute('data-order'), ord2 = STATE.orders[oid2], j = ord2 && ord2.gcJobs && ord2.gcJobs[parseInt(t.getAttribute('data-gc-i'), 10)];
+    if (!j) return;
+    if (readOnlyNote()){ renderAll(); return; }
+    j[f] = String(t.value || '').trim();
+    if (f === 'result'){
+      if (j.result === 'no'){ var why = window.prompt('Vì sao chưa làm được? (kỹ sư sẽ sửa bản vẽ theo lý do này)', j.reason || ''); if (why === null){ j.result = ''; } else j.reason = String(why).trim(); }
+      else j.reason = '';
+      j.at = Date.now(); j.by = acWho();
+    }
+    patchOrder(oid2, {gcJobs: ord2.gcJobs}); renderAll();
+  });
+  document.addEventListener('click', function(e){
+    var p = e.target && e.target.closest ? e.target.closest('[data-gc-pdf]') : null;
+    if (p){
+      var oid = p.getAttribute('data-order'), ord = STATE.orders[oid], j = ord && ord.gcJobs && ord.gcJobs[parseInt(p.getAttribute('data-gc-pdf'), 10)]; if (!j) return;
+      var w = window.open('', '_blank');
+      auApi('/api/ofile/'+encodeURIComponent(oid)).then(function(r){
+        var fl = ((r && r.files) || []).filter(function(f){ return f.name === j.file; }).sort(function(a, b){ return (b.at||0) - (a.at||0); })[0];
+        if (!fl){ if (w) w.close(); toast('Chưa có file PDF "'+(j.file || '')+'" lưu trong đơn — bấm "📎 PDF gốc" để thêm lại.', 5000); return; }
+        var href = '/api/ofile/'+encodeURIComponent(oid)+'/'+encodeURIComponent(fl.id)+auTq()+'#page='+(j.page || 1);
+        if (w) w.location.href = href; else window.location.href = href;
+      });
+      return;
+    }
+    var d = e.target && e.target.closest ? e.target.closest('[data-gc-del]') : null; if (!d) return;
+    var oid3 = d.getAttribute('data-order'), ord3 = STATE.orders[oid3], i3 = parseInt(d.getAttribute('data-gc-del'), 10);
+    if (!ord3 || !ord3.gcJobs || !ord3.gcJobs[i3] || readOnlyNote()) return;
+    if (!window.confirm('Bỏ dòng '+ord3.gcJobs[i3].sheet+' khỏi danh sách việc gia công?')) return;
+    ord3.gcJobs.splice(i3, 1); patchOrder(oid3, {gcJobs: ord3.gcJobs}); renderAll();
+  });
   function acApplyVT(ord, parsed){
     ord.materials = ord.materials || [];
     var st = {groupsNew:0, added:0, updated:0, same:0, per:[]};
