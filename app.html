@@ -1658,7 +1658,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-06a-gc';
+  var BUILD_ID = '2026-12-06b-gc';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -5143,7 +5143,7 @@
           for (var pn=1; pn<=pdf.numPages; pn++){ (function(pn){
             inner = inner.then(function(){ return pdf.getPage(pn).then(function(pg){ return pg.getTextContent(); }).then(function(tc){
               nText += tc.items.length;
-              var r = gcReadPage(tc.items); if (r){ r.page = pn; r.file = f.name; jobs.push(r); }
+              var r = gcReadPage(tc.items); if (r){ r.page = pn; r.file = f.name; r.srcFile = f; jobs.push(r); }
               if (onProgress) onProgress(f.name, fi, files.length, pn, pdf.numPages);
             }); });
           })(pn); }
@@ -5152,36 +5152,81 @@
       });
     }, Promise.resolve()).then(function(){ return {jobs: jobs, nPages: nPages, nText: nText}; });
   }
+  var GC_TEAMS = ['Phay', 'Tiện'];
+  var GC_PEOPLE_DEF = ['Quỳnh', 'Hoài', 'Thống', 'Lép'];
+  var GC_RES = [['xong', '✅ Xong', '#e8f6ec'], ['lam', '🔨 Đang làm', '#fff7df'], ['phoi', '📦 Chưa có phôi - Vật tư', '#eef2fb'], ['tk', '✏️ Đợi chỉnh thiết kế', '#fdecec']];
+  function gcRes(j){ var r = j && j.result; return r === 'ok' ? 'xong' : (r === 'no' ? 'tk' : (r || '')); }   // dữ liệu bản trước: ok = xong, no = đợi chỉnh thiết kế
+  function loadPdfLib(){
+    if (window.PDFLib) return Promise.resolve(window.PDFLib);
+    return new Promise(function(resolve, reject){
+      var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
+      sc.onload = function(){ window.PDFLib ? resolve(window.PDFLib) : reject(new Error('không nạp được pdf-lib')); };
+      sc.onerror = function(){ reject(new Error('không tải được công cụ tách trang PDF (cần mạng)')); };
+      document.head.appendChild(sc);
+    });
+  }
+  /* Tách mỗi tờ GC thành 1 file PDF riêng (chỉ 1 trang) để nút PDF mở đúng tờ đó, không phải cả bộ */
+  function gcSplit(jobs){
+    var byFile = {}; jobs.forEach(function(j){ (byFile[j.file] = byFile[j.file] || []).push(j); });
+    return loadPdfLib().then(function(L){
+      var out = [];
+      return Object.keys(byFile).reduce(function(chain, fn){
+        var list = byFile[fn], src = list[0].srcFile;
+        return chain.then(function(){ return src.arrayBuffer(); }).then(function(buf){ return L.PDFDocument.load(buf, {ignoreEncryption:true}); }).then(function(doc){
+          return list.reduce(function(c2, j){
+            return c2.then(function(){
+              return L.PDFDocument.create().then(function(nd){ return nd.copyPages(doc, [j.page - 1]).then(function(pp){ nd.addPage(pp[0]); return nd.save(); }); }).then(function(bytes){
+                var name = String(j.sheet).replace(/[^A-Za-z0-9_.-]/g, '_') + '.pdf';
+                out.push(new File([bytes], name, {type:'application/pdf'})); j.file = name; j.page = 1;
+              });
+            });
+          }, Promise.resolve());
+        });
+      }, Promise.resolve()).then(function(){ return out; });
+    });
+  }
   function gcApply(ord, jobs){
     ord.gcJobs = ord.gcJobs || [];
     var st = {added:0, updated:0};
     jobs.forEach(function(j){
       var hit = null; ord.gcJobs.forEach(function(x){ if (x && String(x.sheet).toUpperCase() === j.sheet.toUpperCase()) hit = x; });
-      if (hit){ hit.ten = j.ten || hit.ten; hit.page = j.page; hit.file = j.file; st.updated++; }
-      else { ord.gcJobs.push({sheet:j.sheet, ten:j.ten, page:j.page, file:j.file, team:AC_TEAM.GC || 'Phay tiện', person:'', result:'', reason:''}); st.added++; }
+      if (hit){ hit.ten = j.ten || hit.ten; hit.page = j.page; hit.file = j.file; if (GC_TEAMS.indexOf(hit.team) < 0) hit.team = ''; st.updated++; }
+      else { ord.gcJobs.push({sheet:j.sheet, ten:j.ten, page:j.page, file:j.file, team:'', person:'', result:'', reason:''}); st.added++; }
     });
     ord.gcJobs.sort(function(a, b){ return String(a.sheet).localeCompare(String(b.sheet), 'vi', {numeric:true}); });
     return st;
   }
+  function gcPeopleAll(cur){
+    var seen = {}, list = [];
+    function add(n){ n = String(n || '').trim(); if (n && !seen[n.toLowerCase()]){ seen[n.toLowerCase()] = 1; list.push(n); } }
+    GC_PEOPLE_DEF.forEach(add);
+    Object.keys(STATE.orders || {}).forEach(function(k){ var o = STATE.orders[k]; ((o && o.gcJobs) || []).forEach(function(j){ add(j.person); }); });
+    add(cur);
+    return list;
+  }
+  function gcOpts(list, cur, blank){
+    var h = '<option value="">'+blank+'</option>', found = !cur;
+    list.forEach(function(v){ var val = Array.isArray(v) ? v[0] : v, lab = Array.isArray(v) ? v[1] : v; if (val === cur) found = true; h += '<option value="'+esc(val)+'"'+(val === cur ? ' selected' : '')+'>'+esc(lab)+'</option>'; });
+    if (!found) h += '<option value="'+esc(cur)+'" selected>'+esc(cur)+'</option>';
+    return h;
+  }
   function gcPanel(o){
-    var J = o.gcJobs || [], names = {};
-    J.forEach(function(j){ if (j.person) names[j.person] = 1; });
-    (o.items || []).forEach(function(it){ if (it && it.assignee) names[it.assignee] = 1; });
-    var h = '<div class="panel" style="margin:10px 0;padding:10px 12px;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><b style="font-size:15px;">🔧 Việc gia công (tờ GC)</b><span class="hint-txt">'+J.length+' tờ'+(J.length ? ' · được: '+J.filter(function(j){ return j.result === 'ok'; }).length+' · không được: '+J.filter(function(j){ return j.result === 'no'; }).length : '')+'</span>'+
+    var J = o.gcJobs || [];
+    var cnt = {}; J.forEach(function(j){ var r = gcRes(j); cnt[r] = (cnt[r] || 0) + 1; });
+    var h = '<div class="panel" style="margin:10px 0;padding:10px 12px;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><b style="font-size:15px;">🔧 Việc gia công (tờ GC)</b><span class="hint-txt">'+J.length+' tờ'+(J.length ? ' · xong: '+(cnt.xong || 0)+' · đang làm: '+(cnt.lam || 0)+' · chưa có phôi: '+(cnt.phoi || 0)+' · đợi chỉnh TK: '+(cnt.tk || 0) : '')+'</span>'+
       '<label class="btn btn-sm" style="cursor:pointer;margin-left:auto;">+ Nhập tờ GC từ PDF<input type="file" accept=".pdf,application/pdf" multiple style="display:none;" data-gc-file="'+esc(o.id)+'"></label></div>';
-    if (!J.length){ return h + '<div class="hint-txt">Chưa có tờ GC. Bấm "Nhập tờ GC từ PDF" (PDF in bằng lệnh <b>PQIN</b>); web chỉ lấy các tờ mã <b>…-GC-nn</b>, bỏ qua tờ khác.</div></div>'; }
-    h += '<datalist id="gcPeople">'+Object.keys(names).map(function(n){ return '<option value="'+esc(n)+'">'; }).join('')+'</datalist>';
+    if (!J.length){ return h + '<div class="hint-txt">Chưa có tờ GC. Bấm "Nhập tờ GC từ PDF" (PDF in bằng lệnh <b>PQIN</b>); web chỉ lấy các tờ mã <b>…-GC-nn</b>, mỗi tờ lưu thành 1 file PDF riêng.</div></div>'; }
     h += '<div style="overflow:auto;"><table class="gc-tbl"><thead><tr><th>Tờ</th><th>Tiêu đề</th><th>Tổ</th><th>Người thực hiện</th><th>PDF</th><th>Kết quả</th><th></th></tr></thead><tbody>';
     J.forEach(function(j, i){
-      var short = String(j.sheet).replace(/^.*?-(?=(?:HT\d+-)?GC-)/, '');
-      var bg = j.result === 'ok' ? 'background:#e8f6ec;' : (j.result === 'no' ? 'background:#fdecec;' : '');
+      var short = String(j.sheet).replace(/^.*?-(?=(?:HT\d+-)?GC-)/, ''), r = gcRes(j);
+      var bg = ''; GC_RES.forEach(function(x){ if (x[0] === r) bg = 'background:'+x[2]+';'; });
       var d = 'data-gc-i="'+i+'" data-order="'+esc(o.id)+'"';
       h += '<tr style="'+bg+'"><td style="white-space:nowrap;font-weight:700;" title="'+esc(j.sheet)+'">'+esc(short)+'</td><td style="min-width:150px;">'+esc(j.ten || '—')+'</td>'+
-        '<td><input '+d+' data-gc-f="team" value="'+esc(j.team || '')+'" style="width:96px;"></td>'+
-        '<td><input '+d+' data-gc-f="person" list="gcPeople" value="'+esc(j.person || '')+'" placeholder="Tên thợ" style="width:120px;"></td>'+
-        '<td><button class="btn btn-sm" data-gc-pdf="'+i+'" data-order="'+esc(o.id)+'" title="Mở PDF đúng trang tờ này">📄 PDF</button></td>'+
-        '<td><select '+d+' data-gc-f="result"><option value=""'+(j.result ? '' : ' selected')+'>⏳ Chờ</option><option value="ok"'+(j.result === 'ok' ? ' selected' : '')+'>✅ Được</option><option value="no"'+(j.result === 'no' ? ' selected' : '')+'>❌ Không được</option></select>'+
-        (j.result === 'no' ? '<div style="color:#b3261e;font-size:12px;margin-top:2px;">'+esc(j.reason || '(chưa ghi lý do)')+'</div>' : '')+'</td>'+
+        '<td><select '+d+' data-gc-f="team">'+gcOpts(GC_TEAMS, j.team || '', '— chọn tổ —')+'</select></td>'+
+        '<td><select '+d+' data-gc-f="person">'+gcOpts(gcPeopleAll(j.person), j.person || '', '— chọn thợ —')+'<option value="__new">＋ Thêm tên mới…</option></select></td>'+
+        '<td><button class="btn btn-sm" data-gc-pdf="'+i+'" data-order="'+esc(o.id)+'" title="Mở PDF của tờ này">📄 PDF</button></td>'+
+        '<td><select '+d+' data-gc-f="result">'+gcOpts(GC_RES, r, '— chọn —')+'</select>'+
+        (r === 'tk' && j.reason ? '<div style="color:#b3261e;font-size:12px;margin-top:2px;">'+esc(j.reason)+'</div>' : '')+'</td>'+
         '<td><button class="btn btn-sm" data-gc-del="'+i+'" data-order="'+esc(o.id)+'" title="Bỏ dòng này">✕</button></td></tr>';
     });
     return h + '</tbody></table></div></div>';
@@ -5197,10 +5242,14 @@
           toast(r.nText === 0 ? 'PDF này KHÔNG có chữ (thường do in bằng PDF24). Nhờ kỹ sư in lại bằng lệnh PQIN rồi nhập lại.' : 'Không thấy tờ GC nào (khung tên cần có số hiệu dạng …-GC-01).', 7000);
           return;
         }
-        var s = gcApply(ord, r.jobs);
-        patchOrder(oid, {gcJobs: ord.gcJobs});
-        ofUploadMany(oid, files, 'banve');
-        renderAll(); toast('Đã nhập '+r.jobs.length+' tờ GC ('+s.added+' mới, '+s.updated+' cập nhật) từ '+r.nPages+' trang.', 4500);
+        return gcSplit(r.jobs).then(function(parts){
+          var s = gcApply(ord, r.jobs);
+          patchOrder(oid, {gcJobs: ord.gcJobs});
+          ofUploadMany(oid, parts, 'banve');
+          renderAll(); toast('Đã nhập '+r.jobs.length+' tờ GC ('+s.added+' mới, '+s.updated+' cập nhật), mỗi tờ lưu 1 file PDF riêng.', 4500);
+        }, function(err){
+          toast('Không tách được từng trang ('+(err && err.message || err)+'). Chưa nhập — thử lại khi có mạng.', 7000);
+        });
       }).catch(function(err){ toast('Không đọc được PDF: '+(err && err.message || err), 6000); });
       return;
     }
@@ -5208,9 +5257,15 @@
     var oid2 = t.getAttribute('data-order'), ord2 = STATE.orders[oid2], j = ord2 && ord2.gcJobs && ord2.gcJobs[parseInt(t.getAttribute('data-gc-i'), 10)];
     if (!j) return;
     if (readOnlyNote()){ renderAll(); return; }
-    j[f] = String(t.value || '').trim();
+    var v = String(t.value || '').trim();
+    if (f === 'person' && v === '__new'){
+      var nm = window.prompt('Tên thợ mới (sẽ có trong danh sách chọn cho mọi đơn):', ''); nm = nm ? String(nm).trim() : '';
+      if (!nm){ renderAll(); return; }
+      v = nm;
+    }
+    j[f] = v;
     if (f === 'result'){
-      if (j.result === 'no'){ var why = window.prompt('Vì sao chưa làm được? (kỹ sư sẽ sửa bản vẽ theo lý do này)', j.reason || ''); if (why === null){ j.result = ''; } else j.reason = String(why).trim(); }
+      if (v === 'tk'){ var why = window.prompt('Cần chỉnh gì ở thiết kế? (có thể để trống)', j.reason || ''); j.reason = why === null ? (j.reason || '') : String(why).trim(); }
       else j.reason = '';
       j.at = Date.now(); j.by = acWho();
     }
