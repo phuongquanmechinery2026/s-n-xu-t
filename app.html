@@ -1660,7 +1660,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-07i-rt';
+  var BUILD_ID = '2026-12-07j-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -9715,12 +9715,12 @@
   }
   function tmTable(rows, oid, groups){
     var dl = '<datalist id="tmWhoL">'+rtPeople().map(function(p){ return '<option value="'+esc(p)+'">'; }).join('')+'</datalist>', del = auOwner() || !auOn();
-    var h = dl+'<div class="table-wrap" style="border:none;overflow-x:auto;"><table class="mat-table" style="table-layout:fixed;min-width:'+(TM_COLS.reduce(function(a, c){ return a + c[2]; }, 40)+(del ? 40 : 0))+'px;"><thead><tr><th style="width:40px;">#</th>'+TM_COLS.map(function(c){ return '<th style="width:'+c[2]+'px;white-space:normal;line-height:1.25;">'+esc(c[1])+'</th>'; }).join('')+(del ? '<th style="width:40px;"></th>' : '')+'</tr></thead><tbody>';
+    var h = dl+'<style>.tm-table{border-collapse:collapse;}.tm-table thead th{position:static!important;box-shadow:none!important;background:var(--surface-2,#eef1f3);border:1px solid #c9d1d9;vertical-align:middle;}.tm-table td{border:1px solid #d5dce3!important;height:36px;padding:2px 3px!important;}.tm-table tbody tr:nth-child(even) td{background:rgba(120,140,160,.05);}.tm-table input{border:1px solid transparent!important;padding:5px 5px!important;}.tm-table input:focus{border-color:var(--accent)!important;}.tm-table tr.tm-grp td{border-top:2px solid #8fa1b3!important;}</style><div class="table-wrap" style="border:none;overflow-x:auto;"><table class="mat-table tm-table" style="table-layout:fixed;min-width:'+(TM_COLS.reduce(function(a, c){ return a + c[2]; }, 40)+(del ? 40 : 0))+'px;"><thead><tr><th style="width:40px;">#</th>'+TM_COLS.map(function(c){ return '<th style="width:'+c[2]+'px;white-space:normal;line-height:1.25;">'+esc(c[1])+'</th>'; }).join('')+(del ? '<th style="width:40px;"></th>' : '')+'</tr></thead><tbody>';
     var ncol = TM_COLS.length + 1 + (del ? 1 : 0);
     (groups || [{code:null, rows:rows}]).forEach(function(G){
     if (G.code!==null){
       var go = tmOrderOf(G.code), nm = G.code ? (go ? orderTitle(go) : (G.rows[0].order||'')) : 'Chưa có mã đơn — thợ điện điền mã vào cột "Mã đơn"';
-      h += '<tr style="background:var(--surface-2,#eef1f3);"><td colspan="'+ncol+'" style="padding:8px 10px;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><b style="font-size:15px;">'+(G.code ? (go ? '<a href="#" data-goto-td="'+esc(go.id)+'">'+esc(G.code)+'</a>' : esc(G.code)) : '⚠')+'</b><span style="font-weight:600;">'+esc(String(nm).slice(0,90))+'</span><span class="pqd-cap">'+G.rows.length+' dòng</span>'+(G.code ? '<button class="btn btn-sm" type="button" data-tm-add="'+esc(go ? go.id : '')+'" data-tm-code="'+esc(G.code)+'" data-tm-order="'+esc(String(nm).slice(0,80))+'" style="margin-left:auto;">+ Thêm dòng vào đơn này</button>' : '')+'</div></td></tr>';
+      h += '<tr class="tm-grp" style="background:var(--surface-2,#eef1f3);"><td colspan="'+ncol+'" style="padding:8px 10px;background:#e8eef4;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><b style="font-size:15px;">'+(G.code ? (go ? '<a href="#" data-goto-td="'+esc(go.id)+'">'+esc(G.code)+'</a>' : esc(G.code)) : '⚠')+'</b><span style="font-weight:600;">'+esc(String(nm).slice(0,90))+'</span><span class="pqd-cap">'+G.rows.length+' dòng</span>'+(G.code ? '<button class="btn btn-sm" type="button" data-tm-add="'+esc(go ? go.id : '')+'" data-tm-code="'+esc(G.code)+'" data-tm-order="'+esc(String(nm).slice(0,80))+'" style="margin-left:auto;">+ Thêm dòng vào đơn này</button>' : '')+'</div></td></tr>';
     }
     G.rows.forEach(function(r, i){
       h += '<tr>'+'<td class="pqd-cap">'+(i+1)+'</td>'+TM_COLS.map(function(c){
