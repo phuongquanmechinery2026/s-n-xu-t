@@ -1660,7 +1660,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-07h-rt';
+  var BUILD_ID = '2026-12-07i-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -9702,18 +9702,36 @@
     try{ db.collection('thumay').onSnapshot(function(qs){ var n = {}; qs.docs.forEach(function(x){ var v = x.data(); if (v) n[x.id] = v; }); var ch = JSON.stringify(n)!==JSON.stringify(TM.docs); TM.docs = n; if (ch && (STATE.view==='thumay' || (STATE.view==='order' && STATE.orderTab==='td')) && !document.querySelector('.modal-backdrop') && !(typeof pqxTyping==='function' && pqxTyping())) renderAll(); }, function(){}); }catch(e){}
   }
   function tmRows(fn){ return Object.keys(TM.docs).map(function(id){ return Object.assign({id:id}, TM.docs[id]); }).filter(fn || function(){ return true; }).sort(function(a, b){ return (a.sort||0) - (b.sort||0); }); }
-  function tmTable(rows, oid){
+  function tmOrderOf(code){
+    var c = String(code||'').trim(), best = null; if (!c) return null;
+    Object.keys(STATE.orders||{}).forEach(function(k){ var o = STATE.orders[k]; if (o && String(o.code||'').trim()===c && (!best || orderDept(o)==='dien')) best = o; });
+    return best;
+  }
+  function tmGroups(rows){
+    var g = {}, keys = [];
+    rows.forEach(function(r){ var c = String(r.code||'').trim(); if (!g[c]){ g[c] = []; keys.push(c); } g[c].push(r); });
+    keys.sort(function(a, b){ if (!a) return 1; if (!b) return -1; var ra = /^\d{4}-\d+$/.test(a) ? 0 : 1, rb = /^\d{4}-\d+$/.test(b) ? 0 : 1; if (ra!==rb) return ra - rb; return a < b ? 1 : -1; });
+    return keys.map(function(k){ return {code:k, rows:g[k]}; });
+  }
+  function tmTable(rows, oid, groups){
     var dl = '<datalist id="tmWhoL">'+rtPeople().map(function(p){ return '<option value="'+esc(p)+'">'; }).join('')+'</datalist>', del = auOwner() || !auOn();
     var h = dl+'<div class="table-wrap" style="border:none;overflow-x:auto;"><table class="mat-table" style="table-layout:fixed;min-width:'+(TM_COLS.reduce(function(a, c){ return a + c[2]; }, 40)+(del ? 40 : 0))+'px;"><thead><tr><th style="width:40px;">#</th>'+TM_COLS.map(function(c){ return '<th style="width:'+c[2]+'px;white-space:normal;line-height:1.25;">'+esc(c[1])+'</th>'; }).join('')+(del ? '<th style="width:40px;"></th>' : '')+'</tr></thead><tbody>';
-    rows.forEach(function(r, i){
+    var ncol = TM_COLS.length + 1 + (del ? 1 : 0);
+    (groups || [{code:null, rows:rows}]).forEach(function(G){
+    if (G.code!==null){
+      var go = tmOrderOf(G.code), nm = G.code ? (go ? orderTitle(go) : (G.rows[0].order||'')) : 'Chưa có mã đơn — thợ điện điền mã vào cột "Mã đơn"';
+      h += '<tr style="background:var(--surface-2,#eef1f3);"><td colspan="'+ncol+'" style="padding:8px 10px;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><b style="font-size:15px;">'+(G.code ? (go ? '<a href="#" data-goto-td="'+esc(go.id)+'">'+esc(G.code)+'</a>' : esc(G.code)) : '⚠')+'</b><span style="font-weight:600;">'+esc(String(nm).slice(0,90))+'</span><span class="pqd-cap">'+G.rows.length+' dòng</span>'+(G.code ? '<button class="btn btn-sm" type="button" data-tm-add="'+esc(go ? go.id : '')+'" data-tm-code="'+esc(G.code)+'" data-tm-order="'+esc(String(nm).slice(0,80))+'" style="margin-left:auto;">+ Thêm dòng vào đơn này</button>' : '')+'</div></td></tr>';
+    }
+    G.rows.forEach(function(r, i){
       h += '<tr>'+'<td class="pqd-cap">'+(i+1)+'</td>'+TM_COLS.map(function(c){
         var v = r[c[0]]||'', miss = (c[0]==='code' || c[0]==='date' || c[0]==='who') && !v;
         var typ = c[0]==='date' ? ' type="date"' : '', lst = c[0]==='who' ? ' list="tmWhoL"' : '';
         return '<td style="padding:2px;"><input'+typ+lst+' data-tm-id="'+esc(r.id)+'" data-tm-f="'+c[0]+'" value="'+esc(v)+'" style="width:100%;min-width:0;'+(miss ? 'background:rgba(230,160,30,.18);' : '')+'"'+(miss ? ' placeholder="bổ sung"' : '')+'></td>';
       }).join('')+(del ? '<td><button class="btn btn-sm btn-danger" type="button" data-tm-del="'+esc(r.id)+'" title="Xoá dòng">✕</button></td>' : '')+'</tr>';
     });
+    });
     if (!rows.length) h += '<tr><td colspan="'+(TM_COLS.length+2)+'" class="pqd-cap" style="padding:10px;">Chưa có dòng thử máy nào.</td></tr>';
-    return h + '</tbody></table></div><div style="margin-top:8px;"><button class="btn btn-sm" type="button" data-tm-add="'+esc(oid||'')+'">+ Thêm dòng thử máy</button></div>';
+    return h + '</tbody></table></div>'+(groups ? '' : '<div style="margin-top:8px;"><button class="btn btn-sm" type="button" data-tm-add="'+esc(oid||'')+'">+ Thêm dòng thử máy</button></div>');
   }
   function tmOrderBox(o){
     var c = String(o.code||'').trim(), rows = c ? tmRows(function(r){ return String(r.code||'').trim()===c; }) : [];
@@ -9731,9 +9749,10 @@
     var codes = {}; all.forEach(function(r){ var c = String(r.code||'').trim(); if (c) codes[c] = (codes[c]||0) + 1; });
     var nocode = all.filter(function(r){ return !String(r.code||'').trim(); }).length;
     var opts = '<option value="">Tất cả ('+all.length+')</option><option value="nocode"'+(f==='nocode' ? ' selected' : '')+'>Thiếu mã đơn ('+nocode+')</option>'+Object.keys(codes).sort().reverse().map(function(c){ return '<option value="'+esc(c)+'"'+(f===c ? ' selected' : '')+'>'+esc(c)+' ('+codes[c]+')</option>'; }).join('');
-    return '<div class="panel"><div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><h2 style="margin:0;">⚡ Nhật ký thử máy</h2><span class="pqd-cap">Nạp từ Sheet Điện. Ô vàng là chỗ còn thiếu (mã đơn, ngày, người) — thợ điện bổ sung. Gõ xong rời ô là tự lưu.</span></div><div class="panel-body" style="padding:10px 14px;">'+
+    return '<div class="panel"><div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><h2 style="margin:0;">⚡ Nhật ký thử máy</h2><span class="pqd-cap">Xếp theo từng đơn (mới nhất trên cùng). Ô vàng là chỗ còn thiếu — thợ điện bổ sung. Gõ xong rời ô là tự lưu.</span></div><div class="panel-body" style="padding:10px 14px;">'+
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px;"><select id="tmF" class="pqd-inp" style="width:auto;">'+opts+'</select><input id="tmQ" class="pqd-inp" placeholder="Tìm đơn, thiết bị, người…" value="'+esc(TM.q||'')+'" style="flex:1;min-width:200px;max-width:360px;"><span class="pqd-cap">'+rows.length+' dòng</span></div>'+
-      tmTable(rows, '')+'</div></div>';
+      '<div style="margin-bottom:8px;"><button class="btn btn-sm" type="button" data-tm-add="" data-tm-code="" data-tm-new="1">+ Thêm dòng cho đơn khác (gõ mã đơn)</button></div>'+
+      tmTable(rows, '', tmGroups(rows))+'</div></div>';
   }
   function tmSave(id, patch){
     var cur = TM.docs[id] || {}, nx = Object.assign({}, cur, patch, {at:Date.now()});
@@ -9760,8 +9779,9 @@
     Object.keys(TM.docs).forEach(function(k){ mx = Math.max(mx, +TM.docs[k].sort||0); });
     var id = 'TM-' + Date.now().toString(36);
     var d = new Date(), iso = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-    var fc = (!o && TM.f && TM.f!=='nocode') ? TM.f : '';
-    tmSave(id, {sort:mx+1, date:iso, code:o ? (o.code||'') : fc, order:o ? orderTitle(o).slice(0,80) : '', item:'', src:'web'});
+    var fc = b.hasAttribute('data-tm-code') ? b.getAttribute('data-tm-code') : ((!o && TM.f && TM.f!=='nocode') ? TM.f : '');
+    if (b.hasAttribute('data-tm-new')){ fc = String(window.prompt('Mã đơn (ví dụ 2026-270):', '')||'').trim(); if (!fc) return; var fo = tmOrderOf(fc); if (fo) o = fo; }
+    tmSave(id, {sort:mx+1, date:iso, code:o ? (o.code||fc) : fc, order:o ? orderTitle(o).slice(0,80) : (b.getAttribute('data-tm-order')||''), item:'', src:'web'});
     renderAll();
   });
   var DTH = {who:''};
