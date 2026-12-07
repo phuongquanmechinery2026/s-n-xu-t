@@ -1660,7 +1660,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-07l-rt';
+  var BUILD_ID = '2026-12-07m-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -9075,13 +9075,50 @@
     // Việc của đơn đã giao / đã sản xuất xong không còn hiện nữa.
     return pqxList('task').filter(function(t){ if (STATE.dept==='dien' && t.src==='PCCV') return false; return !(t.orderId && STATE.orders[t.orderId]) || ok[t.orderId]; });
   }
+  /* BUILD 07m: Phân công / Kanban LIÊN KẾT tab TĐ — mỗi hạng mục TĐ (order.tdSteps) là 1 "việc" id TD|<đơn>|<i>; sửa ở đâu cũng ghi ngược về tdSteps. */
+  var TD_ST2RES = {'Chưa bắt đầu':'Chưa làm','Đang làm':'Đang làm','Đang chờ':'Đợi bản vẽ','Tạm dừng':'Tạm hoãn'};
+  function tdTaskSt(x){ if (x.done) return 'Xong'; var r = rtRes(x); return r==='Đợi bản vẽ' ? 'Đang chờ' : (r==='Tạm hoãn' ? 'Tạm dừng' : ((r==='Đang làm' || r==='Đang thi công') ? 'Đang làm' : 'Chưa bắt đầu')); }
+  function tdTask(o, x, i){
+    return {id:'TD|'+o.id+'|'+i, td:1, tdI:i, dept:orderDept(o), orderId:o.id, code:o.code||'', title:(i+1)+'. '+(rtT(x)||'(việc thêm chưa đặt tên)'), who:x.who||'', team:'', prio:x.prio||'',
+      start:x.start||'', date:rtEff(x), status:tdTaskSt(x), note:x.note||'', doneAt:x.doneAt, ord:i, at:i};
+  }
+  function tdTasks(){
+    var out = [];
+    matOrders().forEach(function(o){ if (!o || !o.tdSteps || !o.tdSteps.length || orderDept(o)!==STATE.dept) return; o.tdSteps.forEach(function(x, i){ out.push(tdTask(o, x, i)); }); });
+    return out;
+  }
+  function tkAllTD(){
+    // việc lộ trình cũ (id R-<đơn>-<bước>, BUILD 07a) đã được thay bằng hạng mục TĐ của đơn -> ẩn để không trùng
+    return tkAll().filter(function(t){ var o = t.orderId && STATE.orders[t.orderId]; return !(o && o.tdSteps && o.tdSteps.length && String(t.id||'').indexOf('R-'+o.id+'-')===0); }).concat(tdTasks());
+  }
+  function tdGet(id){
+    var p = String(id).split('|'), o = STATE.orders[p[1]], i = +p[2], x = o && o.tdSteps && o.tdSteps[i];
+    return x ? tdTask(o, x, i) : null;
+  }
+  function tdApply(d){
+    var o = STATE.orders[d.orderId]; if (!o || !o.tdSteps) return false;
+    var ts = o.tdSteps.map(function(x){ return Object.assign({}, x); }), i = d.tdI, x = ts[i]; if (!x) return false;
+    x.who = String(d.who||'').trim(); x.note = String(d.note||'').trim(); x.start = d.start||''; x.prio = d.prio||'';
+    if ((d.date||'')!==(x.moved || x.due || '')){ if (!d.date || d.date===x.due) x.moved = ''; else x.moved = d.date; }
+    if (d.status==='Xong' && !x.done){
+      var bl = rtBlock(o, Object.assign({}, x, {done:true}), ts);
+      if (bl){ toast('Hạng mục '+(i+1)+' chưa xác nhận xong được: '+bl+'.', 5500); return false; }
+      x.done = true; x.doneAt = Date.now(); x.res = 'Đã xong';
+    } else if (d.status!=='Xong'){
+      if (x.done){ x.done = false; delete x.doneAt; }
+      var nr = TD_ST2RES[d.status] || 'Chưa làm';
+      if (!(nr==='Đang làm' && x.res==='Đang thi công')) x.res = nr;
+    }
+    patchOrder(o.id, {tdSteps:ts});
+    return true;
+  }
   function tkFiltered(){
     var q = pcQNow();
-    return tkAll().filter(function(t){ return (!PQX.tkWho || (t.who||'')===PQX.tkWho) && (!PQX.tkOrder || t.orderId===PQX.tkOrder) && (!q || pcHit(t, q)); });
+    return tkAllTD().filter(function(t){ return (!PQX.tkWho || (t.who||'')===PQX.tkWho) && (!PQX.tkOrder || t.orderId===PQX.tkOrder) && (!q || pcHit(t, q)); });
   }
   function tkPeople(){
     var s = {};
-    tkAll().forEach(function(t){ if (t.who) s[t.who] = 1; });
+    tkAllTD().forEach(function(t){ if (t.who) s[t.who] = 1; });
     ordersList().forEach(function(o){ (o.items||[]).forEach(function(it){ if (it.assignee) s[it.assignee] = 1; }); });
     return Object.keys(s).sort();
   }
@@ -9090,15 +9127,15 @@
     var c = {'Chưa bắt đầu':'pill-neutral','Đang làm':'pill-info','Đang chờ':'pill-warn','Tạm dừng':'pill-warn','Xong':'pill-good'}[t.status] || 'pill-neutral';
     return '<span class="pill '+c+'"><span class="pill-dot"></span>'+esc(t.status||'Chưa bắt đầu')+'</span>';
   }
-  function tkSave(t){ t.dept = t.dept || STATE.dept; pqxSave('task','tasks',t); }
+  function tkSave(t){ if (t && t.td){ tdApply(t); return; } t.dept = t.dept || STATE.dept; pqxSave('task','tasks',t); }
   function tkToggle(id){
-    var t = PQX.task[id]; if (!t) return;
+    var t = String(id).indexOf('TD|')===0 ? tdGet(id) : PQX.task[id]; if (!t) return;
     if (t.status==='Xong'){ t.status = t.prev || 'Đang làm'; delete t.doneAt; }
     else { t.prev = t.status || 'Chưa bắt đầu'; t.status = 'Xong'; t.doneAt = Date.now(); }
     tkSave(t); renderAll();
   }
   function tkSetStatus(id, st){
-    var t = PQX.task[id]; if (!t || t.status===st) return;
+    var t = String(id).indexOf('TD|')===0 ? tdGet(id) : PQX.task[id]; if (!t || t.status===st) return;
     if (st==='Xong'){ t.prev = t.status; t.doneAt = Date.now(); } else delete t.doneAt;
     t.status = st; tkSave(t); renderAll();
   }
@@ -9157,17 +9194,29 @@
   function renderKanban(){
     pqxInit();
     var list = tkFiltered();
-    var h = '<div class="pqd-head"><div><h1>Bảng Kanban công việc</h1><div class="pqd-sub">Kéo thẻ sang cột khác để đổi trạng thái, hoặc dùng nút ‹ › trên thẻ.</div></div><div class="pqd-bar" style="padding:0;">'+tkFilterBar()+'<button class="btn btn-primary" data-pq="tk-new">+ Thêm việc</button></div></div>';
+    var h = '<div class="pqd-head"><div><h1>Bảng Kanban công việc</h1><div class="pqd-sub">Cùng dữ liệu với Phân công công việc và tab TĐ của đơn: kéo thẻ sang cột khác để đổi trạng thái (đổi luôn ở TĐ), bấm thẻ TĐ để mở hạng mục.</div></div><div class="pqd-bar" style="padding:0;">'+tkFilterBar()+'<button class="btn btn-primary" data-pq="tk-new">+ Thêm việc</button></div></div>';
+    var byWho = PQX.kbBy==='who';
+    h += '<div style="display:flex;gap:6px;align-items:center;margin:0 0 10px;"><span class="pqd-cap">Xếp theo:</span><button class="btn btn-sm'+(byWho ? '' : ' btn-primary')+'" data-pq="kb-by" data-by="st" type="button">Trạng thái</button><button class="btn btn-sm'+(byWho ? ' btn-primary' : '')+'" data-pq="kb-by" data-by="who" type="button">Người làm</button></div>';
+    var lanes = [{name:'', list:list}];
+    if (byWho){
+      var bw = {}, lab = {}; RT_PEOPLE.forEach(function(p){ lab[p.toLowerCase()] = p; });
+      list.forEach(function(t){ var w = String(t.who||'').trim(), lk = w.toLowerCase(); if (w && !lab[lk]) lab[lk] = w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); var k = w ? lab[lk] : 'Chưa có người'; (bw[k] = bw[k]||[]).push(t); });
+      lanes = Object.keys(bw).sort(function(a, b){ if (a==='Chưa có người') return -1; if (b==='Chưa có người') return 1; return bw[b].filter(function(t){ return t.status!=='Xong'; }).length - bw[a].filter(function(t){ return t.status!=='Xong'; }).length; }).map(function(k){ return {name:k, list:bw[k]}; });
+    }
+    lanes.forEach(function(L){
+    var list = L.list;
+    if (L.name){ var lo = list.filter(function(t){ return t.status!=='Xong'; }), ll = lo.filter(tkLate).length; h += '<h3 style="margin:14px 0 6px;font-size:16px;'+(L.name==='Chưa có người' ? 'color:var(--bad);' : '')+'">'+esc(L.name)+' <span class="pqd-cap" style="font-weight:400;">'+lo.length+' việc đang mở'+(ll ? ' · <b style="color:var(--bad);">'+ll+' trễ</b>' : '')+'</span></h3>'; }
     h += '<div class="pqk-board">';
     TK_ST.forEach(function(st){
       var ts = list.filter(function(t){ return (t.status||'Chưa bắt đầu')===st; }).sort(function(a,b){ return (a.date||'9999')<(b.date||'9999')?-1:1; });
       if (st==='Xong') ts = ts.sort(function(a,b){ return (b.doneAt||0)-(a.doneAt||0); }).slice(0,30);
       h += '<div class="pqk-col" data-kb-col="task" data-st="'+esc(st)+'"><div class="pqk-col-h"><b>'+esc(st)+'</b><span class="num">'+ts.length+'</span></div>'+(ts.map(function(t){
         var o = t.orderId && STATE.orders[t.orderId];
-        return kbCard('task', t.id, t.title, [o?'<span class="num">'+esc(o.code||'đơn cũ')+'</span> · '+esc(orderTitle(o)):'', [t.who?esc(t.who):'', t.team?esc(t.team):''].filter(Boolean).join(' · '), t.date?(tkLate(t)?'<span style="color:var(--bad);font-weight:600;">hạn '+esc(fmtDate(t.date))+' · trễ '+(-daysRemaining(t.date))+' ngày</span>':'hạn '+esc(fmtDate(t.date))):''], kbMove('task', t.id, TK_ST, st));
+        return kbCard('task', t.id, (t.td && o ? (o.code||'')+' · ' : '')+t.title, [o?(t.td ? '<span class="pill pill-info" style="font-size:10px;padding:0 5px;">TĐ</span> '+esc(orderTitle(o)) : '<span class="num">'+esc(o.code||'đơn cũ')+'</span> · '+esc(orderTitle(o))):'', [t.who?esc(t.who):'', t.team?esc(t.team):''].filter(Boolean).join(' · '), t.date?(tkLate(t)?'<span style="color:var(--bad);font-weight:600;">hạn '+esc(fmtDate(t.date))+' · trễ '+(-daysRemaining(t.date))+' ngày</span>':'hạn '+esc(fmtDate(t.date))):''], kbMove('task', t.id, TK_ST, st));
       }).join('')||'<div class="pqd-cap pqk-empty">Kéo thẻ vào đây</div>')+'</div>';
     });
     h += '</div>';
+    });
     return h;
   }
   function tkModal(id, preset){
@@ -9264,7 +9313,7 @@
     var a = t.getAttribute('data-pq'), id = t.getAttribute('data-id');
     if (a==='go-tasks') return setView('tasks');
     if (a==='tk-new') return tkModal(null, {date:pqxToday(), orderId:PQX.tkOrder, who:PQX.tkWho});
-    if (a==='tk-edit') return tkModal(id);
+    if (a==='tk-edit'){ if (String(id).indexOf('TD|')===0){ openOrder(String(id).split('|')[1], 'td'); return; } return tkModal(id); }
     if (a==='tk-toggle') return tkToggle(id);
     if (a==='tk-from-order') return tkFromOrder();
     if (a==='tk-week'){ var d = +t.getAttribute('data-d'); PQX.tkWeek = d===0 ? 0 : PQX.tkWeek+d; return renderAll(); }
@@ -9314,13 +9363,13 @@
      Tất cả các kiểu xem (bảng phân công, theo tuần, theo người, Tổng quan) dùng
      CHUNG một bộ dữ liệu ở ngăn "tasks".
      ========================================================================== */
-  PQX.tkMode = 'pccv'; PQX.pcHideDone = true; PQX.pcQ = '';
+  PQX.tkMode = 'pccv'; PQX.pcHideDone = true; PQX.pcQ = ''; try{ PQX.kbBy = localStorage.getItem('pq_kbBy') || 'st'; }catch(e){ PQX.kbBy = 'st'; }
   var PC_PRIO = ['', 'ƯU TIÊN', 'TRUNG BÌNH', 'THẤP'];
   function pcHash(s){ var h = 5381; s = String(s); for (var i=0;i<s.length;i++){ h = ((h<<5)+h+s.charCodeAt(i))|0; } return (h>>>0).toString(36); }
   function pcNewId(){ return 'T-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
   function pcGroups(){
     // Nhóm = đơn hàng đang làm (mỗi máy/hạng mục của đơn là 1 dòng sẵn) + các nhóm tự do lấy từ sheet.
-    var tasks = tkAll(), byOrder = {}, byGrp = {};
+    var tasks = tkAllTD(), byOrder = {}, byGrp = {};
     tasks.forEach(function(t){
       if (t.orderId && STATE.orders[t.orderId]) (byOrder[t.orderId] = byOrder[t.orderId]||[]).push(t);
       else { if (STATE.dept==='dien' && t.grp!==RT_NGOAI) return; (byGrp[t.grp||'Việc chung'] = byGrp[t.grp||'Việc chung']||[]).push(t); }
@@ -9348,6 +9397,16 @@
     });
     return groups;
   }
+  function pcTdLine(g){
+    var o = g.order; if (!o || !o.tdSteps || !o.tdSteps.length) return '';
+    var M = rtMat(o), late = o.tdSteps.filter(function(x){ return rtOver(x); }).length, nowho = o.tdSteps.filter(function(x){ return !x.done && RT_WHO_NEED[x.k] && !String(x.who||'').trim(); }).length;
+    var dr = g.due ? daysRemaining(g.due) : null;
+    return '<div style="margin-top:3px;font-size:12.5px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-weight:500;">'+
+      '<span class="pill pill-info" title="Các dòng bên dưới là 7 hạng mục của tab TĐ — sửa ở đây là đổi luôn ở TĐ">Liên kết TĐ</span>'+
+      (g.due ? '<span>Giao <b>'+esc(fmtDate(g.due))+'</b>'+(dr!==null ? ' · <b style="color:'+(dr<0 ? 'var(--bad)' : (dr<=14 ? '#b7791f' : 'inherit'))+';">'+(dr<0 ? 'trễ '+(-dr) : 'còn '+dr)+' ngày</b>' : '')+'</span>' : '')+
+      '<span>Vật tư đã có <b>'+M.got+'/'+M.n+'</b></span>'+
+      (late ? '<span class="pill pill-bad">'+late+' hạng mục trễ</span>' : '')+(nowho ? '<span class="pill pill-warn">'+nowho+' chưa có người</span>' : '')+'</div>';
+  }
   function pcDays(t){ var s = pqdParse(t.start), e = pqdParse(t.date); return (s && e) ? Math.round((e-s)/86400000)+1 : ''; }
   function pcRemain(t){
     if (t.status==='Xong') return '<span class="pill pill-good">xong</span>';
@@ -9359,6 +9418,7 @@
     var groups = pcGroups(), q = pcQNow(), ppl = tkPeople(), nTask = 0;
     var keep = function(t){ return (!PQX.tkWho || (t.who||'')===PQX.tkWho) && (!PQX.pcHideDone || t.status!=='Xong') && (!q || pcHit(t, q)); };
     var h = '<div class="pqd-bar" style="padding:0 0 12px;"><select class="pqd-inp" style="width:170px;" data-pq-sel="tkWho" aria-label="Lọc theo người thực hiện"><option value="">Mọi người</option>'+ppl.map(function(p){ return '<option'+(p===PQX.tkWho?' selected':'')+'>'+esc(p)+'</option>'; }).join('')+'</select><label class="pqd-cap" style="display:flex;gap:6px;align-items:center;cursor:pointer;"><input type="checkbox" data-pq-chk="pc-hidedone"'+(PQX.pcHideDone?' checked':'')+'> Ẩn việc đã xong (chỉ hiện việc còn phải làm)</label><span style="flex:1"></span>'+pqcBar('pc')+'</div>';
+    if (STATE.dept==='dien') RT_PEOPLE.forEach(function(p){ if (ppl.indexOf(p)<0) ppl.push(p); });
     h += '<datalist id="pcWhoL">'+ppl.map(function(p){ return '<option value="'+esc(p)+'">'; }).join('')+'</datalist>';
     h += '<div class="table-wrap pcw"><table class="pc-table"><thead><tr><th style="width:52px;">Cấu trúc</th><th style="min-width:320px;">Nhiệm vụ</th><th style="width:150px;">Người thực hiện</th><th style="width:124px;">Mức ưu tiên</th><th style="width:138px;">Bắt đầu</th><th style="width:138px;">Kết thúc</th><th class="r" style="width:64px;">Số ngày</th><th style="width:74px;">Hoàn thành</th><th class="r" style="width:76px;">Còn lại</th><th style="min-width:170px;">Phản hồi cá nhân</th><th style="width:34px;"></th></tr></thead><tbody>';
     var shownGroups = 0;
@@ -9373,7 +9433,7 @@
       var single1 = false; /* 05e: tên hạng mục luôn là 1 dòng riêng, bên dưới mới là dòng việc + người làm */
       var real = g.rows, dn = real.filter(function(t){ return t.status==='Xong'; }).length, pct = real.length ? Math.round(dn/real.length*100) : 0;
       var dr = g.due ? daysRemaining(g.due) : null;
-      if (!single1) h += '<tr class="pc-grp"><td class="num">'+(gi+1)+'</td><td colspan="5">'+pqcBtn('pc', g.key)+(g.order?'<button class="lnk2" data-goto-td="'+esc(g.order.id)+'" title="Mở đơn hàng">'+(g.code?'<span class="num">'+esc(g.code)+'</span> · ':'')+esc(g.title)+'</button>':'<b>'+esc(g.title)+'</b>')+(g.order && g.order.customerInfo ? '<span class="pqd-cap"> · '+esc(String(g.order.customerInfo).split('\n')[0])+'</span>' : '')+'</td><td class="r num">'+dn+'/'+real.length+'</td><td><div class="pc-meter"><i style="width:'+pct+'%;"></i></div></td><td class="r">'+(dr===null?'':(dr<0?'<span class="num" style="color:var(--bad);font-weight:600;">trễ '+(-dr)+'</span>':'<span class="num">còn '+dr+'</span>'))+'</td><td>'+(g.due?'<span class="pqd-cap">giao '+esc(fmtDate(g.due))+'</span>':'')+'</td><td><button class="pc-add" data-pq="pc-add" data-g="'+esc(g.key)+'" title="Thêm việc cho máy này" aria-label="Thêm việc">+</button></td></tr>';
+      if (!single1) h += '<tr class="pc-grp"><td class="num">'+(gi+1)+'</td><td colspan="5">'+pqcBtn('pc', g.key)+(g.order?'<button class="lnk2" data-goto-td="'+esc(g.order.id)+'" title="Mở đơn hàng">'+(g.code?'<span class="num">'+esc(g.code)+'</span> · ':'')+esc(g.title)+'</button>':'<b>'+esc(g.title)+'</b>')+(g.order && g.order.customerInfo ? '<span class="pqd-cap"> · '+esc(String(g.order.customerInfo).split('\n')[0])+'</span>' : '')+pcTdLine(g)+'</td><td class="r num">'+dn+'/'+real.length+'</td><td><div class="pc-meter"><i style="width:'+pct+'%;"></i></div></td><td class="r">'+(dr===null?'':(dr<0?'<span class="num" style="color:var(--bad);font-weight:600;">trễ '+(-dr)+'</span>':'<span class="num">còn '+dr+'</span>'))+'</td><td>'+(g.due?'<span class="pqd-cap">giao '+esc(fmtDate(g.due))+'</span>':'')+'</td><td><button class="pc-add" data-pq="pc-add" data-g="'+esc(g.key)+'" title="Thêm việc cho máy này" aria-label="Thêm việc">+</button></td></tr>';
       h += rtGateRow(g);
       if (!rows.length && !pqcIs('pc', g.key)) h += '<tr><td></td><td colspan="10" class="pqd-cap" style="padding:8px 10px;">Chưa có việc nào. Bấm + ở cuối dòng tên máy để thêm việc.</td></tr>';
       (!single1 && pqcIs('pc', g.key) ? [] : rows).forEach(function(t, ti){
@@ -9381,10 +9441,10 @@
         var single = single1 && g.order;
         var titleCell = single
           ? '<td><button class="lnk2" data-goto-td="'+esc(g.order.id)+'" title="Mở đơn hàng">'+(g.code?'<span class="num">'+esc(g.code)+'</span> · ':'')+esc(g.title)+'</button>'+(norm(t.title||'')!==norm(g.title||'') ? '<input class="pc-in" data-f="title" value="'+esc(t.title||'')+'" placeholder="Nội dung công việc" aria-label="Nhiệm vụ">' : '')+'</td>'
-          : '<td><input class="pc-in" data-f="title" value="'+esc(t.title||'')+'" placeholder="Nội dung công việc" aria-label="Nhiệm vụ"></td>';
+          : (t.td ? '<td><button class="lnk2" data-goto-td="'+esc(t.orderId)+'" title="Mở tab TĐ của đơn" style="text-align:left;font-weight:600;">'+esc(t.title||'')+' <span class="pill pill-info" style="font-size:10px;padding:0 5px;">TĐ</span></button></td>' : '<td><input class="pc-in" data-f="title" value="'+esc(t.title||'')+'" placeholder="Nội dung công việc" aria-label="Nhiệm vụ"></td>');
         h += '<tr class="pc-row'+(done?' done':'')+(single?' pc-single':'')+(tkLate(t)?' late':'')+(S_FLASH===t.id?' flash':'')+'" data-pc="'+id+'"><td class="num pqd-cap">'+(single ? (gi+1) : (gi+1)+'.'+(ti+1))+'</td>'+
           titleCell+
-          '<td><input class="pc-in" data-f="who" list="pcWhoL" value="'+esc(t.who||'')+'" placeholder="Điền người làm" aria-label="Người thực hiện"></td>'+
+          '<td><input class="pc-in" data-f="who" list="pcWhoL" value="'+esc(t.who||'')+'" placeholder="'+(t.td ? 'Chọn người làm' : 'Điền người làm')+'" aria-label="Người thực hiện"'+(t.td && !t.who && t.status!=='Xong' ? ' style="background:rgba(230,160,30,.18);"' : '')+'></td>'+
           '<td><select class="pc-in pc-prio'+(t.prio==='ƯU TIÊN'?' hot':'')+'" data-f="prio" aria-label="Mức ưu tiên">'+PC_PRIO.map(function(p){ return '<option value="'+p+'"'+(p===(t.prio||'')?' selected':'')+'>'+(p||'—')+'</option>'; }).join('')+'</select></td>'+
           '<td><input class="pc-in num" type="date" data-f="start" value="'+esc(t.start||'')+'" aria-label="Bắt đầu"></td>'+
           '<td><input class="pc-in num" type="date" data-f="date" value="'+esc(t.date||'')+'" aria-label="Kết thúc"></td>'+
@@ -9392,7 +9452,7 @@
           '<td style="text-align:center;"><button class="chkbtn" style="margin:0 auto;" data-pq="pc-done" data-id="'+id+'" aria-pressed="'+done+'" aria-label="Hoàn thành">✓</button></td>'+
           '<td class="r">'+pcRemain(t)+'</td>'+
           '<td><input class="pc-in" data-f="note" value="'+esc(t.note||'')+'" placeholder="Phản hồi" aria-label="Phản hồi cá nhân"></td>'+
-          '<td>'+(t.virtual?'':'<button class="row-del" data-pq="pc-del" data-id="'+id+'" title="Xoá việc" aria-label="Xoá việc">✕</button>')+'</td></tr>';
+          '<td>'+((t.virtual || t.td)?'':'<button class="row-del" data-pq="pc-del" data-id="'+id+'" title="Xoá việc" aria-label="Xoá việc">✕</button>')+'</td></tr>';
       });
     });
     PQX._pcCount = q ? (nTask+' việc · '+shownGroups+' máy') : '';
@@ -9402,7 +9462,7 @@
   }
   var S_FLASH = null;
   function renderByPerson(){
-    var qq = pcQNow(), all = tkAll().filter(function(t){ return !qq || pcHit(t, qq); }), by = {};
+    var qq = pcQNow(), all = tkAllTD().filter(function(t){ return !qq || pcHit(t, qq); }), by = {};
     all.forEach(function(t){ var k = t.who || 'Chưa phân công'; (by[k] = by[k]||[]).push(t); });
     var names = Object.keys(by).sort(function(a,b){ if (a==='Chưa phân công') return 1; if (b==='Chưa phân công') return -1; return by[b].filter(function(t){ return t.status!=='Xong'; }).length - by[a].filter(function(t){ return t.status!=='Xong'; }).length; });
     if (!names.length) return '<div class="panel"><div class="empty-note">Chưa có việc nào được ghi. Vào "Bảng phân công" để điền người thực hiện cho từng máy.</div></div>';
@@ -9418,7 +9478,7 @@
   }
   function renderTasks(){
     pqxInit();
-    var all = tkAll(), open = all.filter(function(t){ return t.status!=='Xong'; }), late = open.filter(tkLate).length, noWho = open.filter(function(t){ return !t.who; }).length;
+    var all = tkAllTD(), open = all.filter(function(t){ return t.status!=='Xong'; }), late = open.filter(tkLate).length, noWho = open.filter(function(t){ return !t.who; }).length;
     var M = [['pccv','Bảng phân công'],['week','Theo tuần'],['people','Theo người']];
     var h = '<div class="pqd-head"><div><h1>Phân công công việc</h1><div class="pqd-sub">Mỗi máy một nhóm, mỗi việc một dòng: ai làm, từ ngày nào đến ngày nào, xong chưa. Nguyên tắc hằng ngày: 8h xem việc được giao, 13h và 17h tích tiến độ.</div></div><div class="pqd-bar" style="padding:0;">'+(STATE.dept==='dien' ? '' : '<button class="btn" data-pq="pc-import">Lấy từ Sheet phân công</button>')+'</div></div>';
     h += '<div class="stat-grid">'+statCard('Việc đang mở', open.length, '')+statCard('Quá hạn', late, 'accent-bad')+statCard('Chưa có người làm', noWho, 'accent-warn')+statCard('Đã xong', all.length-open.length, 'accent-good')+'</div>';
@@ -9437,7 +9497,7 @@
   function pcBodyHtml(){
     PQX._pcCount = '';
     var s = PQX.tkMode==='week' ? tkWeekView() : PQX.tkMode==='people' ? renderByPerson() : renderPccv();
-    if (PQX.tkMode!=='pccv' && pcQNow()) PQX._pcCount = tkAll().filter(function(t){ return pcHit(t, pcQNow()); }).length+' việc';
+    if (PQX.tkMode!=='pccv' && pcQNow()) PQX._pcCount = tkAllTD().filter(function(t){ return pcHit(t, pcQNow()); }).length+' việc';
     return s;
   }
   /* Tìm kiếm chỉ vẽ lại phần bảng, KHÔNG đụng ô nhập: bàn phím điện thoại (iPhone, Telex) không bị đóng hay mất dấu. */
@@ -9454,7 +9514,7 @@
     if (!o || !it) return null;
     return {id:pcNewId(), at:Date.now(), dept:STATE.dept, title:it.name, orderId:o.id, code:o.code||'', who:it.assignee||'', team:it.team||'', date:'', start:'', prio:'', status:(it.status==='SẢN XUẤT XONG'||it.status==='ĐÃ GIAO')?'Xong':'Chưa bắt đầu', note:''};
   }
-  function pcGet(id){ return id.indexOf('V|')===0 ? pcMaterialize(id) : PQX.task[id]; }
+  function pcGet(id){ return id.indexOf('TD|')===0 ? tdGet(id) : (id.indexOf('V|')===0 ? pcMaterialize(id) : PQX.task[id]); }
   function pcImportApply(docs, label){
     var ids = Object.keys(docs);
     if (!ids.length){ toast('Không tìm thấy việc nào trong '+label+'.', 3600); return; }
@@ -9985,7 +10045,7 @@
     patchOrder(o.id, {route:route, tdSteps:ts});
     renderAll(); toast('Đã tạo 7 hạng mục công việc cho đơn '+(o.code||'')+'.', 4500);
   }
-  var RT_RES = ['Chưa làm','Đang làm','Đang thi công','Đợi bản vẽ'];
+  var RT_RES = ['Chưa làm','Đang làm','Đang thi công','Đợi bản vẽ','Tạm hoãn'];
   var RT_LINK = {lt:1, hmi:1, hc:1};
   function rtStep(k){ return RT_STEPS.filter(function(y){ return y.k===k; })[0] || null; }
   function rtT(x){ var s = rtStep(x.k); return s ? s.t : (x.t||''); }
@@ -10233,6 +10293,7 @@
     var t = e.target.closest && e.target.closest('[data-pq]'); if (!t) return;
     var a = t.getAttribute('data-pq'), id = t.getAttribute('data-id');
     if (a==='pc-mode'){ PQX.tkMode = t.getAttribute('data-m'); return renderAll(); }
+    if (a==='kb-by'){ PQX.kbBy = t.getAttribute('data-by'); try{ localStorage.setItem('pq_kbBy', PQX.kbBy); }catch(er){} return renderAll(); }
     if (a==='pc-import') return pcImport();
     if (a==='pc-done'){
       var d = pcGet(id); if (!d) return;
