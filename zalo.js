@@ -1028,6 +1028,46 @@ module.exports = function (ctx) {
   }
   setInterval(function () { buyTick().catch(function () {}); }, 60000);
 
+  // ---- 07/12: BAO THIEU VO TU (don Dien) — moi sang 7:45 neu co don qua 10 ngay ke tu ngay nhan don ma Vat tu chua co dong "vo tu" o muc Yeu cau dat tro len ----
+  function votuCfg() { const M = ctx.loadColl('zalo_meta'); const v = M.votu || {}; return { on: !!v.on, chatId: String(v.chatId || ''), lastDate: String(v.lastDate || ''), lastError: String(v.lastError || ''), retryAfter: Number(v.retryAfter) || 0 }; }
+  function votuPatch(p) { const M = ctx.loadColl('zalo_meta'); const v = M.votu || {}; Object.keys(p).forEach(function (k) { v[k] = p[k]; }); M.votu = v; ctx.saveColl('zalo_meta', M); }
+  function votuOk(m) { const st = stripD(m && m.status || '').trim(); return !!st && st !== 'chua xem' && st !== 'check'; }
+  function votuRows(today) {
+    const O = ctx.loadColl('orders'), out = [];
+    Object.keys(O).forEach(function (id) {
+      const o = O[id]; if (!o || o.dept !== 'dien' || !o.route || !o.route.recv || /DL/i.test(o.code || '')) return;
+      const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
+      if (its.length && its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
+      const since = -(dayDiff(o.route.recv, today) || 0); if (since < 10) return;
+      const vt = (o.materials || []).filter(function (m) { return m && !isSec(m) && stripD(m.name || '').indexOf('vo tu') >= 0; });
+      if (vt.some(votuOk)) return;
+      out.push({ code: o.code || id, name: String(its[0] ? its[0].name : (o.customerInfo || '')).replace(/\s+/g, ' ').slice(0, 60), recv: o.route.recv, since: since, n: vt.length });
+    });
+    out.sort(function (a, b) { return b.since - a.since; });
+    return out;
+  }
+  function votuParts() {
+    const today = vnToday(), R = votuRows(today);
+    if (!R.length) return [];
+    const fd = function (iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7); };
+    const lines = ['🚨 ĐƠN ĐIỆN CHƯA CÓ VỎ TỦ (' + R.length + ' đơn) — đã quá 10 ngày từ ngày nhận đơn mà Vật tư chưa có dòng vỏ tủ "Yêu cầu đặt"'];
+    R.forEach(function (r) { lines.push('• ' + r.code + ' — ' + r.name + ' — nhận đơn ' + fd(r.recv) + ', đã ' + r.since + ' ngày' + (r.n ? ' (có ' + r.n + ' dòng vỏ tủ nhưng chưa yêu cầu đặt)' : ' (chưa có dòng vỏ tủ)')); });
+    lines.push('Vào tab Vật tư của đơn, thêm/cập nhật dòng vỏ tủ sang "Yêu cầu đặt".');
+    return [lines.join('\n')];
+  }
+  async function votuSend(chatId) { const ps = votuParts(); for (let i = 0; i < ps.length; i++) { const r = await sendText(chatId, ps[i]); if (!sentOk(r)) throw new Error('Zalo không nhận tin: ' + ((r && (r.error || r.raw)) || '').toString().slice(0, 160)); } return ps.length; }
+  let votuBusy = false;
+  async function votuTick() {
+    if (votuBusy) return; const v = votuCfg(); if (!v.on || !v.chatId || (v.retryAfter && v.retryAfter > Date.now())) return;
+    const n = vnNow(), today = vnToday(); if (v.lastDate === today) return;
+    if (n.getUTCHours() * 60 + n.getUTCMinutes() < 7 * 60 + 45) return;
+    votuBusy = true;
+    try { await votuSend(v.chatId); votuPatch({ lastDate: today, lastError: '', retryAfter: 0 }); }
+    catch (e) { votuPatch({ lastError: String((e && e.message) || e), retryAfter: Date.now() + 15 * 60000 }); }
+    finally { votuBusy = false; }
+  }
+  setInterval(function () { votuTick().catch(function () {}); }, 60000);
+
   /* ---------------- BAO CAO TUAN (7h sang thu Hai): anh dashboard + 2 tin chu rieng ---------------- */
   const REPORT = (function () { try { return require('./report.js'); } catch (e) { return null; } })();
   function nextMon() { const tt = vnToday(), dw = new Date(tt + 'T00:00:00Z').getUTCDay(); return REPORT.addDays(tt, (8 - dw) % 7); }
@@ -1205,7 +1245,21 @@ module.exports = function (ctx) {
     if (p.indexOf('/api/zalo/remind') === 0) {
       const c = aiCfg();
       if (!((c.ownerHash || (ctx.authOn && ctx.authOn())) && ownerMode(req))) { ctx.sendJson(res, 403, { ok: false, error: 'Chỉ chủ mới dùng được nhắc việc' }); return true; }
-      if (p === '/api/zalo/remind' && method === 'GET') { const r = remindCfg(); ctx.sendJson(res, 200, { ok: true, on: r.on, hour: r.hour, minute: r.minute, chatId: r.chatId, lastDate: r.lastDate, hold: { on: !!(r.hold && r.hold.on), chatId: String((r.hold && r.hold.chatId) || ''), lastDate: String((r.hold && r.hold.lastDate) || '') }, week: { on: !!(r.week && r.week.on), chatId: String((r.week && r.week.chatId) || ''), lastDate: String((r.week && r.week.lastDate) || '') }, buy: { on: !!r.buy.on, chatId: String(r.buy.chatId || ''), lastDate: String(r.buy.lastDate || ''), lastError: String(r.buy.lastError || '') }, chats: seenChats() }); return true; }
+      if (p === '/api/zalo/remind/votu/preview' && method === 'GET') { const R = votuRows(vnToday()); ctx.sendJson(res, 200, { ok: true, parts: votuParts(), count: R.length }); return true; }
+      if (p === '/api/zalo/remind/votu' && method === 'POST') {
+        let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {}
+        const chat = String(b.chatId || '').replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 80);
+        if (b.on && !chat) { ctx.sendJson(res, 400, { ok: false, error: 'Chưa chọn nhóm nhận báo' }); return true; }
+        votuPatch({ on: !!b.on, chatId: chat, lastError: '', retryAfter: 0 }); ctx.sendJson(res, 200, { ok: true }); return true;
+      }
+      if (p === '/api/zalo/remind/votu/now' && method === 'POST') {
+        let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {}
+        const chat = String(b.chatId || '').replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 80);
+        if (!chat) { ctx.sendJson(res, 400, { ok: false, error: 'Chưa chọn nhóm' }); return true; }
+        try { const n = await votuSend(chat); ctx.sendJson(res, 200, { ok: true, parts: n }); } catch (e) { ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); }
+        return true;
+      }
+      if (p === '/api/zalo/remind' && method === 'GET') { const r = remindCfg(); ctx.sendJson(res, 200, { ok: true, votu: votuCfg(), on: r.on, hour: r.hour, minute: r.minute, chatId: r.chatId, lastDate: r.lastDate, hold: { on: !!(r.hold && r.hold.on), chatId: String((r.hold && r.hold.chatId) || ''), lastDate: String((r.hold && r.hold.lastDate) || '') }, week: { on: !!(r.week && r.week.on), chatId: String((r.week && r.week.chatId) || ''), lastDate: String((r.week && r.week.lastDate) || '') }, buy: { on: !!r.buy.on, chatId: String(r.buy.chatId || ''), lastDate: String(r.buy.lastDate || ''), lastError: String(r.buy.lastError || '') }, chats: seenChats() }); return true; }
       if (p === '/api/zalo/remind/week/preview' && method === 'GET') { try { const B = weekBuild(nextMon()); ctx.sendJson(res, 200, { ok: true, parts: [B.M.tin1, B.M.tin2].filter(Boolean), count: B.D.P.length, base: B.D.base }); } catch (e) { ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); } return true; }
       if (p === '/api/zalo/remind/week/preview.png' && method === 'GET') { try { const B = weekBuild(nextMon()); ctx.sendBytes(res, 200, 'image/png', REPORT.dashboardPng(B.D)); } catch (e) { ctx.sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }); } return true; }
       if (p === '/api/zalo/remind/week' && method === 'POST') {
