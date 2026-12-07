@@ -194,11 +194,13 @@ async function handleHoso(req, res, u, oid, fid, method, viaExt) {
     fs.writeFileSync(idxF + '.tmp', txt); fs.renameSync(idxF + '.tmp', idxF);
     try { fs.writeFileSync(path.join(BACKUP_DIR, 'hoso-' + new Date().toISOString().slice(0, 10) + '.json'), txt); } catch (e) {}
   };
-  const okKind = function (k) { return k === 'dutoan' || k === 'hoancong'; };
-  const can = function (kind, ord) { return viaExt || auth.canHoso(req, kind, ord); };
+  const okKind = function (k) { return k === 'dutoan' || k === 'hoancong' || k === 'td_lt' || k === 'td_hmi'; };
+  // 07g: file cua hang muc Dien (muc 4 lap trinh, muc 5 HMI): moi tai khoan da xep vai deu nop / xem duoc
+  const can = function (kind, ord) { if (viaExt) return true; if (kind === 'td_lt' || kind === 'td_hmi') return auth.canAdjust(req); return auth.canHoso(req, kind, ord); };
+  const nk = function (files, k) { return files.filter(function (f) { return f.kind === k; }).length; };
   const view = function (id, ord) {
     const e = loadIdx()[id] || {}, files = e.files || [];
-    return { files: files.filter(function (f) { return can(f.kind, ord); }), dt: files.filter(function (f) { return f.kind === 'dutoan'; }).length, hc: files.filter(function (f) { return f.kind === 'hoancong'; }).length,
+    return { files: files.filter(function (f) { return can(f.kind, ord); }), tl: nk(files, 'td_lt'), th: nk(files, 'td_hmi'), dt: files.filter(function (f) { return f.kind === 'dutoan'; }).length, hc: files.filter(function (f) { return f.kind === 'hoancong'; }).length,
       dtSkip: !!e.dtSkip, hcSkip: !!e.hcSkip, dtHave: !!e.dtHave, hcHave: !!e.hcHave, dtMarkBy: e.dtMarkBy || '', hcMarkBy: e.hcMarkBy || '',
       canDt: can('dutoan', ord), canHc: can('hoancong', ord), canMark: viaExt || auth.canMark(req) };
   };
@@ -207,7 +209,7 @@ async function handleHoso(req, res, u, oid, fid, method, viaExt) {
     const x = loadIdx(), items = {};
     Object.keys(x).forEach(function (id) {
       const files = x[id].files || [];
-      items[id] = { dt: files.filter(function (f) { return f.kind === 'dutoan'; }).length, hc: files.filter(function (f) { return f.kind === 'hoancong'; }).length, dtSkip: !!x[id].dtSkip, hcSkip: !!x[id].hcSkip, dtHave: !!x[id].dtHave, hcHave: !!x[id].hcHave };
+      items[id] = { tl: nk(files, 'td_lt'), th: nk(files, 'td_hmi'), dt: files.filter(function (f) { return f.kind === 'dutoan'; }).length, hc: files.filter(function (f) { return f.kind === 'hoancong'; }).length, dtSkip: !!x[id].dtSkip, hcSkip: !!x[id].hcSkip, dtHave: !!x[id].dtHave, hcHave: !!x[id].hcHave };
     });
     return sendJson(res, 200, { ok: true, items: items });
   }

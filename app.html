@@ -1539,6 +1539,7 @@
       <div class="tab" data-view="tasks" data-group="congviec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 9h16M9 13l2 2 4-4"/></svg>Phân công công việc</div>
       <div class="tab" data-view="kanban" data-group="congviec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v13h-4z"/></svg>Bảng Kanban</div>
       <div class="tab" data-view="alerts" data-group="congviec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></svg>Cảnh báo việc <span class="count" id="countAlert">0</span></div>
+      <div class="tab" data-view="donthuc" data-group="congviec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M10 4v16"/></svg>Đôn thúc Điện</div>
       <div class="tab" data-view="tcal" data-group="congviec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 14h4M10 17h6"/></svg>Lịch &amp; Gantt việc</div>
       <div class="pq-navlbl">Đơn hàng</div>
       <div class="tab" data-view="current" data-group="donhang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h7M18 4v4M15 16v4"/></svg>Công việc hiện tại <span class="count" id="countCurrent">0</span></div>
@@ -1658,7 +1659,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-07f-rt';
+  var BUILD_ID = '2026-12-07g-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2332,7 +2333,7 @@
   /* ============ NHÓM TAB CẤP 1 ============ */
   var NAV_GROUPS = [
     {key:'tongquan', label:'Tổng quan', views:['dashboard']},
-    {key:'congviec', label:'Công việc', views:['tasks','kanban','alerts','tcal']},
+    {key:'congviec', label:'Công việc', views:['tasks','kanban','alerts','donthuc','tcal']},
     {key:'donhang',  label:'Đơn hàng',  views:['current','yearly','dutoan','hoancong']},
     {key:'vattukho', label:'Vật tư & Kho', views:['mrp','reqdate','pr','xuat','issue','kho']},
     {key:'kehoach',  label:'Kế hoạch', views:['plan','lich','tiendo','nhatky']},
@@ -2379,7 +2380,7 @@
     window.scrollTo(0,0);
   }
   function renderAll(){
-    try { document.documentElement.classList.toggle('pq-dept-ck', STATE.dept!=='dien'); if (STATE.dept!=='dien' && !document.documentElement.classList.contains('pq-show-later') && ['tasks','kanban','alerts','tcal'].indexOf(STATE.view)>=0) STATE.view = 'dashboard'; } catch(e){}
+    try { document.documentElement.classList.toggle('pq-dept-ck', STATE.dept!=='dien'); if (STATE.dept!=='dien' && !document.documentElement.classList.contains('pq-show-later') && ['tasks','kanban','alerts','tcal'].indexOf(STATE.view)>=0) STATE.view = 'dashboard'; if (STATE.dept!=='dien' && STATE.view==='donthuc') STATE.view = 'dashboard'; var dtt = document.querySelector('.tab[data-view="donthuc"]'); if (dtt) dtt.style.setProperty('display', STATE.dept==='dien' ? '' : 'none', STATE.dept==='dien' ? '' : 'important'); } catch(e){}
     try { applyPerms(); } catch(e){}
     updateNavUI(STATE.view);
     updateDeptUI();
@@ -2388,7 +2389,7 @@
     try { var ca = document.getElementById('countAlert'); if (ca){ var nA = cvAlertCount(); ca.textContent = nA; ca.style.display = nA ? '' : 'none'; } } catch(e){}
     var main = document.getElementById('main');
     // Màn hình bảng/chi tiết -> rộng gần hết màn hình; Tổng quan/Kế hoạch -> vừa phải.
-    main.classList.toggle('main-wide', ['nhatky','dutoan','hoancong','current','yearly','order','mrp','reqdate','kho','electric','lich','tiendo','pr','issue','tasks','kanban','xuat','alerts','tcal'].indexOf(STATE.view)>=0);
+    main.classList.toggle('main-wide', ['nhatky','dutoan','hoancong','current','yearly','order','mrp','reqdate','kho','electric','lich','tiendo','pr','issue','tasks','kanban','xuat','alerts','donthuc','tcal'].indexOf(STATE.view)>=0);
     if (STATE.view==='dashboard') main.innerHTML = renderDashboardPQ();
     else if (STATE.view==='current'){
       // Khi lọc "Đã giao": phải hiện được các đơn ĐÃ giao (không thì bấm chip
@@ -2409,6 +2410,7 @@
     else if (STATE.view==='tasks') main.innerHTML = renderTasks();
     else if (STATE.view==='kanban') main.innerHTML = renderKanban();
     else if (STATE.view==='alerts') main.innerHTML = renderAlerts();
+    else if (STATE.view==='donthuc') main.innerHTML = renderDonThuc();
     else if (STATE.view==='tcal') main.innerHTML = renderTaskCal();
     else if (STATE.view==='pr') main.innerHTML = renderPR();
     else if (STATE.view==='issue') main.innerHTML = renderIssue();
@@ -5756,7 +5758,7 @@
       if (!j || !j.ok) return;
       var changed = JSON.stringify(HOSO.map) !== JSON.stringify(j.items);
       HOSO.map = j.items;
-      if (changed && (STATE.view==='dashboard' || isHosoView(STATE.view)) && !document.querySelector('.modal-backdrop')) renderAll(); else hosoBadge();
+      if (changed && (STATE.view==='dashboard' || isHosoView(STATE.view) || STATE.view==='donthuc' || (STATE.view==='order' && STATE.orderTab==='td')) && !document.querySelector('.modal-backdrop') && !(typeof pqxTyping==='function' && pqxTyping())) renderAll(); else hosoBadge();
     }).catch(function(){ HOSO.busy = false; HOSO.ts = Date.now(); });
   }
   function hosoInfo(o){ return (HOSO.map && HOSO.map[o.id]) || {dt:0, hc:0, dtSkip:false, hcSkip:false}; }
@@ -5772,7 +5774,7 @@
   function hosoTitle(){ return showDt() && showHc() ? 'Dự toán & Hoàn công' : showHc() ? 'Hoàn công' : 'Dự toán'; }
   function hosoPost(orderId, payload){
     return auPost('/api/hoso/'+encodeURIComponent(orderId), payload).then(function(j){
-      if (j && j.ok){ HOSO.map = HOSO.map || {}; HOSO.map[orderId] = {dt:j.dt, hc:j.hc, dtSkip:j.dtSkip, hcSkip:j.hcSkip, dtHave:j.dtHave, hcHave:j.hcHave}; }
+      if (j && j.ok){ HOSO.map = HOSO.map || {}; HOSO.map[orderId] = {tl:j.tl||0, th:j.th||0, dt:j.dt, hc:j.hc, dtSkip:j.dtSkip, hcSkip:j.hcSkip, dtHave:j.dtHave, hcHave:j.hcHave}; }
       return j;
     });
   }
@@ -5929,7 +5931,7 @@
     }
     function draw(j){
       if (!j || !j.ok){ body.innerHTML = '<span class="hint-txt">'+esc((j && j.error) || 'Mục này chỉ dùng trên bản web.')+'</span>'; return; }
-      HOSO.map = HOSO.map || {}; HOSO.map[orderId] = {dt:j.dt, hc:j.hc, dtSkip:j.dtSkip, hcSkip:j.hcSkip, dtHave:j.dtHave, hcHave:j.hcHave}; hosoBadge();
+      HOSO.map = HOSO.map || {}; HOSO.map[orderId] = {tl:j.tl||0, th:j.th||0, dt:j.dt, hc:j.hc, dtSkip:j.dtSkip, hcSkip:j.hcSkip, dtHave:j.dtHave, hcHave:j.hcHave}; hosoBadge();
       body.innerHTML = (j.canDt && only!=='hoancong' ? section(j,'dutoan','💰 Dự toán vật tư / lãi lỗ') : '') + (j.canHc && only!=='dutoan' ? section(j,'hoancong','📐 Bản vẽ hoàn công') : '') || '<span class="hint-txt">Tài khoản của bạn không xem mục này.</span>';
     }
     function load(){ auApi(base).then(draw); }
@@ -9538,9 +9540,9 @@
     {k:'vo',  t:'Thiết kế vỏ tủ và dự toán vật tư', def:'đã vẽ vỏ tủ, lập dự toán vật tư và Vật tư có dòng vỏ tủ "Yêu cầu đặt"', who:'Hạ', base:'recv', d:3, lab:'ngày sau nhận đơn'},
     {k:'bv',  t:'Thiết kế bản vẽ', def:'bản vẽ đã tải lên đơn, danh sách vật tư đủ, kế toán đã báo lịch đặt hàng', who:'Hạ', base:'recv', d:'gate', lab:'ngày sau nhận đơn (= hạn cổng)'},
     {k:'tc',  t:'Lắp đặt - Thi công tủ điện', def:'kế toán đã tích nhận đủ vật tư (Vật tư "Đã có") và tủ lắp xong', who:'Trường', base:'ship', d:10, lab:'ngày trước ngày giao'},
-    {k:'lt',  t:'Lập trình, test tủ, HDVH', def:'chương trình chạy được, test đạt, có HDVH — dán link file mới tích được', who:'Trí', base:'ship', d:5, lab:'ngày trước ngày giao'},
-    {k:'hmi', t:'Thiết kế giao diện HMI', def:'đủ màn hình điều khiển, báo lỗi, chạy khớp PLC — dán link file mới tích được', who:'Can', base:'ship', d:8, lab:'ngày trước ngày giao'},
-    {k:'hc',  t:'Hoàn công, in bản vẽ', def:'bản vẽ khớp tủ thực tế và đã in — dán link file bản vẽ hoàn công mới tích được', who:'Hạ', base:'ship', d:4, lab:'ngày trước ngày giao'},
+    {k:'lt',  t:'Lập trình, test tủ, HDVH', def:'chương trình chạy được, test đạt, có HDVH — nộp file mới tích được', who:'Trí', base:'ship', d:5, lab:'ngày trước ngày giao'},
+    {k:'hmi', t:'Thiết kế giao diện HMI', def:'đủ màn hình điều khiển, báo lỗi, chạy khớp PLC — nộp file mới tích được', who:'Can', base:'ship', d:8, lab:'ngày trước ngày giao'},
+    {k:'hc',  t:'Hoàn công, in bản vẽ', def:'bản vẽ khớp tủ thực tế và đã in — nộp file bản vẽ hoàn công mới tích được', who:'Hạ', base:'ship', d:4, lab:'ngày trước ngày giao'},
     {k:'rd',  t:'Ra dây, gá tủ, chạy vận hành, đóng gói', def:'mục 1–6 đã xong hết, ra dây, gá tủ, chạy thử ổn, đóng gói đủ phụ kiện', who:'Vũ', base:'ship', d:1, lab:'ngày trước ngày giao'}
   ];
   var RT_BV = {};
@@ -9690,6 +9692,58 @@
     return '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2 style="color:#b7791f;">Đơn Điện còn ≤ 2 tuần giao ('+rows.length+')</h2></div><div class="panel-body" style="padding:6px 12px;"><div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th style="width:90px;">Đơn</th><th>Đơn hàng</th><th style="width:110px;">Ngày giao</th><th style="width:110px;">Còn</th><th style="width:120px;">Hạng mục xong</th></tr></thead><tbody>'+
       rows.map(function(r){ return '<tr data-goto-td="'+esc(r.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(r.o.code||'')+'</td><td><b>'+esc(orderTitle(r.o))+'</b></td><td>'+esc(fmtDate(r.sh))+'</td><td><span class="pill pill-warn">'+r.l+' ngày</span></td><td>'+r.d+'/7</td></tr>'; }).join('')+'</tbody></table></div></div></div>';
   }
+  var DTH = {who:''};
+  var RT_SHORT = {vo:'Vỏ tủ', bv:'Bản vẽ', tc:'Thi công', lt:'Lập trình', hmi:'HMI', hc:'Hoàn công', rd:'Đóng gói'};
+  function rtCell(o, x){
+    var who = String(x.who||'').trim(), bl = rtBlock(o, x, o.tdSteps), e = rtEff(x), l = e ? daysRemaining(e) : null, r = rtRes(x);
+    var c = 'no', t = e ? fmtDate(e).slice(0,5) : 'chưa có hạn';
+    if (x.done && !bl){ c = 'ok'; t = 'xong'; }
+    else if (x.done && bl){ c = 'bad'; t = 'thiếu: '+bl; }
+    else if (l!==null && l<0){ c = 'bad'; t = 'trễ '+(-l)+' ngày'; }
+    else if (RT_WHO_NEED[x.k] && !who){ c = 'bad'; t = 'chưa có người'; }
+    else if (l!==null && l<=3){ c = 'wa'; t = 'còn '+l+' ngày'; }
+    else if (r==='Đang làm' || r==='Đang thi công' || r==='Đợi bản vẽ'){ c = 'wa'; t = r.toLowerCase(); }
+    if (x.k==='tc' && !x.done){ var M = rtMat(o); t += ' · VT '+M.got+'/'+M.n; }
+    return {c:c, who:who, t:t, l:l};
+  }
+  function renderDonThuc(){
+    hosoLoad();
+    var list = matOrders().filter(rtLive).map(function(o){ var sh = pqdHeadDate(o); return {o:o, sh:sh, l:sh ? daysRemaining(sh) : null}; });
+    list.sort(function(a, b){ return (a.l===null ? 1e9 : a.l) - (b.l===null ? 1e9 : b.l); });
+    var k = {late:0, soon:0, nowho:0, vo:0}, ppl = {};
+    list.forEach(function(r){
+      if (rtVoTu(r.o).alarm || rtVoTu(r.o).early) k.vo++;
+      r.cells = r.o.tdSteps.map(function(x){ var c = rtCell(r.o, x); if (!x.done){ if (c.l!==null && c.l<0) k.late++; else if (c.l!==null && c.l<=3) k.soon++; if (RT_WHO_NEED[x.k] && !c.who) k.nowho++; } if (c.who) ppl[c.who] = 1; return c; });
+    });
+    var f = DTH.who, lw = f.toLowerCase();
+    var vis = f ? list.filter(function(r){ return r.cells.some(function(c){ return c.who.toLowerCase()===lw; }); }) : list;
+    var col = {ok:['rgba(31,138,76,.13)','var(--good,#1f8a4c)'], bad:['rgba(192,54,44,.13)','var(--bad,#c0362c)'], wa:['rgba(230,160,30,.18)','#8a5a00'], no:['var(--surface-2,#f1f3f4)','var(--text-muted)']};
+    var kpi = function(lab, n, c){ return '<div style="flex:1;min-width:150px;padding:10px 14px;border-radius:10px;background:'+col[c][0]+';"><div style="font-size:12px;color:'+col[c][1]+';">'+lab+'</div><div style="font-size:24px;font-weight:700;color:'+col[c][1]+';">'+n+'</div></div>'; };
+    var h = '<div class="panel"><div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><h2 style="margin:0;">Đôn thúc Điện — 7 hạng mục của từng đơn</h2><span class="pqd-cap">Bấm 1 ô để mở thẳng hạng mục đó.</span></div><div class="panel-body" style="padding:10px 14px;">';
+    h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">'+kpi('Hạng mục trễ hạn', k.late, k.late ? 'bad' : 'no')+kpi('Đến hạn trong 3 ngày', k.soon, k.soon ? 'wa' : 'no')+kpi('Chưa có người (mục 1, 2, 4, 5)', k.nowho, k.nowho ? 'bad' : 'no')+kpi('Đơn chưa đặt vỏ tủ', k.vo, k.vo ? 'bad' : 'no')+'</div>';
+    var names = rtPeople().filter(function(p){ return ppl[p] || RT_PEOPLE.indexOf(p)>=0; });
+    h += '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;"><span class="pqd-cap">Lọc người:</span>'+[''].concat(names).map(function(p){ return '<button class="btn btn-sm'+(p===f ? ' btn-primary' : '')+'" data-dth-who="'+esc(p)+'" type="button">'+(p ? esc(p) : 'Tất cả')+'</button>'; }).join('')+'</div>';
+    if (!vis.length) return h + '<div class="pqd-cap" style="padding:12px 0;">'+(f ? f+' chưa có hạng mục nào.' : 'Chưa có đơn Điện nào có 7 hạng mục.')+'</div></div></div>';
+    h += '<div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table" style="table-layout:fixed;min-width:980px;"><thead><tr><th style="width:170px;">Đơn · giao</th>'+RT_STEPS.map(function(s, i){ return '<th>'+(i+1)+'. '+esc(RT_SHORT[s.k])+'</th>'; }).join('')+'<th style="width:60px;">Xong</th></tr></thead><tbody>';
+    vis.forEach(function(r){
+      var dn = r.o.tdSteps.filter(function(x){ return x.done && !rtBlock(r.o, x, r.o.tdSteps); }).length;
+      h += '<tr><td><a href="#" data-goto-td="'+esc(r.o.id)+'" style="font-weight:700;">'+esc(r.o.code||'')+'</a><div class="pqd-cap" style="white-space:normal;">'+esc(orderTitle(r.o)).slice(0,60)+'</div><div class="pqd-cap">'+(r.sh ? 'giao '+esc(fmtDate(r.sh))+(r.l!==null ? ' · '+(r.l<0 ? 'trễ '+(-r.l) : 'còn '+r.l)+' ngày' : '') : 'chưa có ngày giao')+'</div></td>';
+      r.cells.forEach(function(c, i){
+        var dim = f && c.who.toLowerCase()!==lw;
+        h += '<td style="padding:3px;"><div data-dth-o="'+esc(r.o.id)+'" data-dth-i="'+i+'" title="Mở hạng mục" style="cursor:pointer;border-radius:8px;padding:6px 7px;min-height:44px;background:'+col[c.c][0]+';color:'+col[c.c][1]+';'+(dim ? 'opacity:.35;' : '')+'"><div style="font-weight:700;color:var(--text);">'+(c.who ? esc(c.who) : '<span style="color:var(--bad,#c0362c);">? người</span>')+'</div><div style="font-size:12px;line-height:1.3;">'+esc(c.t)+'</div></div></td>';
+      });
+      h += '<td style="font-weight:700;">'+dn+'/7</td></tr>';
+    });
+    h += '</tbody></table></div><div class="pqd-cap" style="margin-top:8px;">Xanh = xong · Vàng = đang làm / sắp đến hạn · Đỏ = trễ, thiếu người hoặc đã tích mà chưa đủ điều kiện · Xám = chưa tới hạn.</div></div></div>';
+    return h;
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('[data-dth-who],[data-dth-o]') : null; if (!b) return;
+    if (b.hasAttribute('data-dth-who')){ DTH.who = b.getAttribute('data-dth-who'); renderAll(); return; }
+    var oid = b.getAttribute('data-dth-o'), i = +b.getAttribute('data-dth-i');
+    openOrder(oid, 'td');
+    setTimeout(function(){ var tr = document.querySelectorAll('[data-rts-o] tbody tr')[i]; if (!tr) return; tr.scrollIntoView({block:'center'}); tr.style.outline = '3px solid #e0a030'; setTimeout(function(){ tr.style.outline = ''; }, 2500); }, 400);
+  });
   function rtAlertPanel(){ return rtAlertVoTu() + rtAlert2w() + rtAlertWho() + rtAlertGate() + rtAlertSteps(); }
   function rtFileDays(o, cb){
     var ids = [o.id, o.code, String(o.id).replace(/^D-/, '')].filter(function(x, i, a){ return x && a.indexOf(x)===i; }), found = null, i = 0;
@@ -9768,7 +9822,7 @@
   function rtBlock(o, x, ts){
     if (x.k==='vo' && !rtVoTu(o).ok) return 'Vật tư chưa có dòng vỏ tủ "Yêu cầu đặt"';
     if (x.k==='tc'){ var M = rtMat(o); if (!M.n) return 'Vật tư của đơn chưa có dòng nào'; if (M.got<M.n) return 'kế toán mới tích nhận '+M.got+'/'+M.n+' vật tư'; }
-    if (RT_LINK[x.k] && !rtUrl(x.link)) return 'chưa có link file';
+    if (RT_LINK[x.k] && !rtFileN(o, x.k) && !rtUrl(x.link)) return 'chưa nộp file';
     if (x.k==='rd'){ var miss = []; (ts||o.tdSteps||[]).forEach(function(y, j){ if (y.k!=='rd' && (!y.done || rtBlock(o, y, ts))) miss.push(j+1); }); if (miss.length) return 'mục '+miss.join(', ')+' chưa xong'; }
     return '';
   }
@@ -9814,8 +9868,57 @@
     if (l<0) return {cls:'bad', txt:'Quá hạn '+(-l)+' ngày — chưa xác nhận'+mv};
     return {cls:l<=2 ? 'wa' : 'no', txt:'Còn '+l+' ngày'+mv};
   }
+  function rtFileN(o, k){ var h = hosoInfo(o); if (k==='lt') return h.tl||0; if (k==='hmi') return h.th||0; if (k==='hc') return (h.hc||0) + ((h.hcHave || h.hcSkip) ? 1 : 0); return 0; }
+  function rtFileKind(k){ return k==='hc' ? 'hoancong' : 'td_'+k; }
+  function rtFileOpen(oid, k){
+    var o = STATE.orders[oid]; if (!o) return;
+    if (HOSO.off) return toast('Nộp file chỉ dùng trên bản web.', 4000);
+    closeAnyOpenModal();
+    var kind = rtFileKind(k), st = rtStep(k), base = '/api/hoso/'+encodeURIComponent(oid);
+    var bd = document.createElement('div'); bd.className = 'modal-backdrop';
+    bd.innerHTML = '<div class="modal wide"><h3>File — '+esc(st ? st.t : k)+' · đơn <b>'+esc(o.code||o.id)+'</b></h3><p class="hint-txt" style="margin:0 0 10px;">'+(k==='hc' ? 'Dùng chung với trang Hoàn công của đơn: nộp ở đây thì Hoàn công cũng thấy, và ngược lại.' : 'Nộp file hoặc dán link. Có ít nhất 1 file / link thì mới tích "Xong" được.')+'</p><div id="rtfBody"><span class="hint-txt">Đang tải…</span></div><div class="modal-actions"><button class="btn btn-ghost" id="rtfX" type="button">Đóng</button></div></div>';
+    document.body.appendChild(bd);
+    var body = bd.querySelector('#rtfBody');
+    var close = function(){ bd.remove(); renderAll(); };
+    bd.addEventListener('mousedown', function(ev){ if (ev.target===bd) close(); });
+    bd.querySelector('#rtfX').onclick = close;
+    function keep(j){ HOSO.map = HOSO.map || {}; HOSO.map[oid] = {tl:j.tl||0, th:j.th||0, dt:j.dt, hc:j.hc, dtSkip:j.dtSkip, hcSkip:j.hcSkip, dtHave:j.dtHave, hcHave:j.hcHave}; }
+    function draw(j){
+      if (!j || !j.ok){ body.innerHTML = '<span class="hint-txt">'+esc((j && j.error) || 'Chưa mở được.')+'</span>'; return; }
+      keep(j);
+      if (k==='hc' && !j.canHc){ body.innerHTML = '<span class="hint-txt">🔒 Tài khoản của bạn chưa được mở Hoàn công Điện. Nhờ anh Quốc cấp quyền.</span>'; return; }
+      var files = j.files.filter(function(f){ return f.kind===kind; }), h = '';
+      if (k==='hc' && (j.hcHave || j.hcSkip)) h += '<div class="hint-txt" style="margin-bottom:6px;">Trang Hoàn công đã đánh dấu: '+(j.hcHave ? 'ĐÃ CÓ' : 'BỎ')+'</div>';
+      if (!files.length) h += '<div class="hint-txt" style="padding:6px 0;">Chưa có file nào.</div>';
+      files.forEach(function(f){
+        var href = f.url ? f.url : base+'/'+encodeURIComponent(f.id)+auTq();
+        h += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-top:1px solid var(--border,#eee);"><a class="btn btn-sm btn-primary" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+(f.url ? 'Mở link' : 'Mở file')+'</a><span style="flex:1;min-width:180px;word-break:break-all;">'+esc(f.name)+'</span><span class="hint-txt">'+(f.url ? 'link' : ofFmtSize(f.size||0))+' · '+esc(auDT(f.at))+(f.by ? ' · '+esc(f.by) : '')+'</span>'+(auOwner() || !auOn() ? '<button class="btn btn-sm btn-danger" data-rtf-del="'+esc(f.id)+'" type="button">Xoá</button>' : '')+'</div>';
+      });
+      h += '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;"><label class="btn btn-sm" style="cursor:pointer;">+ Nạp file<input type="file" multiple data-rtf-file="1" accept=".pdf,.xlsx,.xls,.xlsm,.docx,.doc,.dwg,.dxf,.jpg,.jpeg,.png,.zip,.rar,.7z" style="display:none;"></label><input class="pqd-inp" id="rtfUrl" placeholder="hoặc dán link Google Drive / Sheet…" style="flex:1;min-width:200px;"><button class="btn btn-sm" id="rtfAdd" type="button">Thêm link</button></div>';
+      body.innerHTML = h;
+    }
+    function load(){ auApi(base).then(draw); }
+    body.addEventListener('click', function(ev){
+      var t = ev.target.closest ? ev.target.closest('button') : null; if (!t) return;
+      if (t.id==='rtfAdd'){ var v = (body.querySelector('#rtfUrl').value||'').trim(); if (!v) return; auPost(base, {kind:kind, url:v}).then(function(j){ if (j && j.ok) draw(j); else toast((j && j.error) || 'Chưa lưu được.', 4200); }); }
+      var d = t.getAttribute('data-rtf-del');
+      if (d){ if (!window.confirm('Xoá file / link này?')) return; auApi(base+'/'+encodeURIComponent(d), {method:'DELETE'}).then(function(j){ if (j && j.ok) draw(j); else toast((j && j.error) || 'Chưa xoá được.', 4200); }); }
+    });
+    body.addEventListener('change', function(ev){
+      var inp = ev.target; if (!inp.getAttribute || !inp.getAttribute('data-rtf-file') || !inp.files.length) return;
+      var fs = Array.prototype.slice.call(inp.files);
+      body.innerHTML = '<span class="hint-txt">Đang tải lên '+fs.length+' file…</span>';
+      fs.reduce(function(ch, f){ return ch.then(function(){ return auApi(base+'?kind='+kind+'&name='+encodeURIComponent(f.name), {method:'PUT', headers:{'Content-Type':'application/octet-stream'}, body:f}).then(function(j){ if (!j || !j.ok) toast('Chưa lưu được "'+f.name+'": '+((j && j.error) || 'lỗi'), 5200); }); }); }, Promise.resolve()).then(load);
+    });
+    load();
+  }
+  document.addEventListener('click', function(e){ var b = e.target.closest ? e.target.closest('[data-rtfile]') : null; if (!b) return; e.preventDefault(); rtFileOpen(b.getAttribute('data-rtfo'), b.getAttribute('data-rtfile')); });
   function rtLinkCell(o, x, i){
     if (RT_LINK[x.k]){
+      var fn = rtFileN(o, x.k);
+      return '<button class="btn btn-sm" type="button" data-rtfile="'+esc(x.k)+'" data-rtfo="'+esc(o.id)+'" style="'+(fn || rtUrl(x.link) ? '' : 'border-color:#e0a030;color:#8a5a00;')+'">📎 '+(fn ? 'File ('+fn+')' : 'Nộp file')+'</button>'+(rtUrl(x.link) ? ' <a class="btn btn-sm" href="'+esc(x.link)+'" target="_blank" rel="noopener noreferrer">Link cũ</a>' : '');
+    }
+    if (false){
       var ok = rtUrl(x.link);
       return '<div style="display:flex;gap:4px;align-items:center;"><input data-rts="link" data-i="'+i+'" value="'+esc(x.link||'')+'" placeholder="Dán link file…" style="flex:1;min-width:0;'+(ok ? '' : 'border-color:#e0a030;')+'">'+(ok ? '<a class="btn btn-sm" href="'+esc(x.link)+'" target="_blank" rel="noopener noreferrer" title="Mở file">Mở</a>' : '')+'</div>';
     }
@@ -9828,8 +9931,9 @@
     var h = rtGateBox(o), st = o.tdSteps;
     if (!st || !st.length) return h;
     var n = st.filter(function(x){ return x.done; }).length, can = rtCan();
+    hosoLoad();
     h += rtVoTuRow(o);
-    h += '<div class="panel" style="margin:8px 0 14px;"><div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">7 hạng mục công việc của đơn</h2><span class="pqd-cap">Đã xác nhận '+n+'/7. Hạn là mốc của anh Quốc; cần đổi thì điền Lịch dời. Mục 1 cần vỏ tủ "Yêu cầu đặt", mục 3 cần kế toán tích nhận đủ vật tư, mục 4–5–6 cần link file, mục 7 cần mục 1–6 xong.</span></div><div class="table-wrap" style="border:none;"><table class="mat-table" data-rts-o="'+esc(o.id)+'"><thead><tr><th style="width:44px;">Xong</th><th>Hạng mục (xong khi…)</th><th style="width:120px;">Người thực hiện</th><th style="width:128px;">Hạn (mốc)</th><th style="width:128px;">Lịch dời</th><th style="width:118px;">Kết quả</th><th style="width:190px;">Link file / Vật tư</th><th style="width:190px;">Tình trạng</th><th>Ghi chú</th></tr></thead><tbody>';
+    h += '<div class="panel" style="margin:8px 0 14px;"><div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">7 hạng mục công việc của đơn</h2><span class="pqd-cap">Đã xác nhận '+n+'/7. Hạn là mốc của anh Quốc; cần đổi thì điền Lịch dời. Mục 1 cần vỏ tủ "Yêu cầu đặt", mục 3 cần kế toán tích nhận đủ vật tư, mục 4–5–6 cần nộp file (nút 📎), mục 7 cần mục 1–6 xong.</span></div><div class="table-wrap" style="border:none;"><table class="mat-table" data-rts-o="'+esc(o.id)+'"><thead><tr><th style="width:44px;">Xong</th><th>Hạng mục (xong khi…)</th><th style="width:120px;">Người thực hiện</th><th style="width:128px;">Hạn (mốc)</th><th style="width:128px;">Lịch dời</th><th style="width:118px;">Kết quả</th><th style="width:190px;">Link file / Vật tư</th><th style="width:190px;">Tình trạng</th><th>Ghi chú</th></tr></thead><tbody>';
     st.forEach(function(x, i){
       var s2 = rtStepState(x, o), bad = s2.cls==='bad', r = rtRes(x);
       h += '<tr'+(bad ? ' style="background:rgba(192,54,44,.10);"' : '')+'>'+

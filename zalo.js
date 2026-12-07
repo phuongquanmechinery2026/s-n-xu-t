@@ -1086,10 +1086,21 @@ module.exports = function (ctx) {
     });
     return out;
   }
+  function rtLateRows(today) {
+    const out = [];
+    rtLiveOrders().forEach(function (r) {
+      r.o.tdSteps.forEach(function (x, i) {
+        if (!x || x.done) return; const e = String(x.moved || x.due || ''); if (!e) return;
+        const l = dayDiff(e, today); if (l === null || l >= 0) return;
+        out.push({ code: r.o.code || r.id, step: (i + 1) + '. ' + (RT_T[x.k] || x.t || ''), who: String(x.who || '').trim(), late: -l });
+      });
+    });
+    return out.sort(function (a, b) { return b.late - a.late; });
+  }
   function votuParts(info) {
-    const today = vnToday(), R = votuRows(today), W = rt2wRows(today, votuCfg().w2), H = rtWhoRows();
-    if (info) { info.count = R.length + W.length + H.length; info.w2 = W; }
-    if (!R.length && !W.length && !H.length) return [];
+    const today = vnToday(), R = votuRows(today), W = rt2wRows(today, votuCfg().w2), H = rtWhoRows(), L = rtLateRows(today);
+    if (info) { info.count = R.length + W.length + H.length + L.length; info.w2 = W; }
+    if (!R.length && !W.length && !H.length && !L.length) return [];
     const fd = function (iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7); };
     const lines = ['📣 BÁO VIỆC ĐIỆN ' + fd(today)];
     if (R.length) {
@@ -1099,6 +1110,10 @@ module.exports = function (ctx) {
     if (W.length) {
       lines.push('', '⏰ ĐƠN CÒN 2 TUẦN GIAO (' + W.length + '):');
       W.forEach(function (r) { lines.push('• ' + r.code + ' — ' + r.name + ' — giao ' + fd(r.sh) + ' (còn ' + r.l + ' ngày)' + (r.open.length ? ' — mục chưa xong: ' + r.open.join(', ') : ' — 7 mục đã xong')); });
+    }
+    if (L.length) {
+      lines.push('', '⛔ TRỄ HẠN (' + L.length + ' việc):');
+      L.forEach(function (r) { lines.push('• ' + r.code + ' — ' + r.step + ' — ' + (r.who || 'CHƯA CÓ NGƯỜI') + ' — trễ ' + r.late + ' ngày'); });
     }
     if (H.length) {
       lines.push('', '👤 CHƯA SẮP XẾP NGƯỜI (' + H.length + ' đơn):');
