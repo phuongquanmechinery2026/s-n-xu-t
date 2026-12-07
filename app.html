@@ -1660,7 +1660,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-07k-rt';
+  var BUILD_ID = '2026-12-07l-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -1828,7 +1828,7 @@
     if (!n) return 'mst-bad';
     if (/da co|co san|du hang|nhap kho|trong kho|co tai kho|da nhan|tan dung/.test(n)) return 'mst-good';
     if (/^da dat|dang dat|da dat hang|da dat mua/.test(n)) return 'mst-info';
-    if (/yeu cau dat|can dat|can mua/.test(n)) return 'mst-bad';
+    if (/yeu cau dat|can dat|can mua|^kho het/.test(n)) return 'mst-bad';
     if (/dang gia cong|dang lam|dang tien|dang cat/.test(n)) return 'mst-warn';
     if (/chua xem|chua co|can mua|thieu|chua mua/.test(n)) return 'mst-bad';
     return 'mst-neutral';
@@ -9692,7 +9692,7 @@
     if (!rows.length) return '';
     rows.sort(function(a, b){ return a.l - b.l; });
     return '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2 style="color:#b7791f;">Đơn Điện còn ≤ 2 tuần giao ('+rows.length+')</h2></div><div class="panel-body" style="padding:6px 12px;"><div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th style="width:90px;">Đơn</th><th>Đơn hàng</th><th style="width:110px;">Ngày giao</th><th style="width:110px;">Còn</th><th style="width:120px;">Hạng mục xong</th></tr></thead><tbody>'+
-      rows.map(function(r){ return '<tr data-goto-td="'+esc(r.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(r.o.code||'')+'</td><td><b>'+esc(orderTitle(r.o))+'</b></td><td>'+esc(fmtDate(r.sh))+'</td><td><span class="pill pill-warn">'+r.l+' ngày</span></td><td>'+r.d+'/7</td></tr>'; }).join('')+'</tbody></table></div></div></div>';
+      rows.map(function(r){ return '<tr data-goto-td="'+esc(r.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(r.o.code||'')+'</td><td><b>'+esc(orderTitle(r.o))+'</b></td><td>'+esc(fmtDate(r.sh))+'</td><td><span class="pill pill-warn">'+r.l+' ngày</span></td><td>'+r.d+'/'+r.o.tdSteps.length+'</td></tr>'; }).join('')+'</tbody></table></div></div></div>';
   }
   /* ---- BUILD 07h: NHẬT KÝ THỬ MÁY (collection thumay, mỗi dòng 1 thiết bị chạy thử). Nạp sẵn từ Sheet Điện; thợ điện bổ sung chỗ thiếu ---- */
   var TM = {docs:{}, sub:false, f:'', q:''};
@@ -9897,15 +9897,18 @@
     var names = rtPeople().filter(function(p){ return ppl[p] || RT_PEOPLE.indexOf(p)>=0; });
     h += '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;"><span class="pqd-cap">Lọc người:</span>'+[''].concat(names).map(function(p){ return '<button class="btn btn-sm'+(p===f ? ' btn-primary' : '')+'" data-dth-who="'+esc(p)+'" type="button">'+(p ? esc(p) : 'Tất cả')+'</button>'; }).join('')+'</div>';
     if (!vis.length) return h + '<div class="pqd-cap" style="padding:12px 0;">'+(f ? f+' chưa có hạng mục nào.' : 'Chưa có đơn Điện nào có 7 hạng mục.')+'</div></div></div>';
-    h += '<div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table" style="table-layout:fixed;min-width:980px;"><thead><tr><th style="width:170px;">Đơn · giao</th>'+RT_STEPS.map(function(s, i){ return '<th>'+(i+1)+'. '+esc(RT_SHORT[s.k])+'</th>'; }).join('')+'<th style="width:60px;">Xong</th></tr></thead><tbody>';
+    h += '<div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table" style="table-layout:fixed;min-width:980px;"><thead><tr><th style="width:170px;">Đơn · giao</th>'+RT_STEPS.map(function(s, i){ return '<th>'+(i+1)+'. '+esc(RT_SHORT[s.k])+'</th>'; }).join('')+(vis.some(function(r){ return r.o.tdSteps.some(function(x){ return !rtStep(x.k); }); }) ? '<th style="width:150px;">Việc thêm</th>' : '')+'<th style="width:60px;">Xong</th></tr></thead><tbody>';
+    var anyX = vis.some(function(r){ return r.o.tdSteps.some(function(x){ return !rtStep(x.k); }); });
     vis.forEach(function(r){
       var dn = r.o.tdSteps.filter(function(x){ return x.done && !rtBlock(r.o, x, r.o.tdSteps); }).length;
       h += '<tr><td><a href="#" data-goto-td="'+esc(r.o.id)+'" style="font-weight:700;">'+esc(r.o.code||'')+'</a><div class="pqd-cap" style="white-space:normal;">'+esc(orderTitle(r.o)).slice(0,60)+'</div><div class="pqd-cap">'+(r.sh ? 'giao '+esc(fmtDate(r.sh))+(r.l!==null ? ' · '+(r.l<0 ? 'trễ '+(-r.l) : 'còn '+r.l)+' ngày' : '') : 'chưa có ngày giao')+'</div></td>';
+      var xh = '';
       r.cells.forEach(function(c, i){
         var dim = f && c.who.toLowerCase()!==lw;
+        if (!rtStep(r.o.tdSteps[i].k)){ xh += '<div data-dth-o="'+esc(r.o.id)+'" data-dth-i="'+i+'" title="Mở hạng mục" style="cursor:pointer;border-radius:6px;padding:3px 6px;margin-bottom:3px;font-size:12px;background:'+col[c.c][0]+';color:'+col[c.c][1]+';'+(dim ? 'opacity:.35;' : '')+'"><b style="color:var(--text);">'+esc(r.o.tdSteps[i].t||'(chưa tên)')+'</b> · '+(c.who ? esc(c.who) : '? người')+' · '+esc(c.t)+'</div>'; return; }
         h += '<td style="padding:3px;"><div data-dth-o="'+esc(r.o.id)+'" data-dth-i="'+i+'" title="Mở hạng mục" style="cursor:pointer;border-radius:8px;padding:6px 7px;min-height:44px;background:'+col[c.c][0]+';color:'+col[c.c][1]+';'+(dim ? 'opacity:.35;' : '')+'"><div style="font-weight:700;color:var(--text);">'+(c.who ? esc(c.who) : '<span style="color:var(--bad,#c0362c);">? người</span>')+'</div><div style="font-size:12px;line-height:1.3;">'+esc(c.t)+'</div></div></td>';
       });
-      h += '<td style="font-weight:700;">'+dn+'/7</td></tr>';
+      h += (anyX ? '<td style="padding:3px;">'+xh+'</td>' : '')+'<td style="font-weight:700;">'+dn+'/'+r.o.tdSteps.length+'</td></tr>';
     });
     h += '</tbody></table></div><div class="pqd-cap" style="margin-top:8px;">Xanh = xong · Vàng = đang làm / sắp đến hạn · Đỏ = trễ, thiếu người hoặc đã tích mà chưa đủ điều kiện · Xám = chưa tới hạn.</div></div></div>';
     return h;
@@ -9996,7 +9999,7 @@
     if (x.k==='vo' && !rtVoTu(o).ok) return 'Vật tư chưa có dòng vỏ tủ "Yêu cầu đặt"';
     if (x.k==='tc'){ var M = rtMat(o); if (!M.n) return 'Vật tư của đơn chưa có dòng nào'; if (M.got<M.n) return 'kế toán mới tích nhận '+M.got+'/'+M.n+' vật tư'; }
     if (RT_LINK[x.k] && !rtFileN(o, x.k) && !rtUrl(x.link)) return 'chưa nộp file';
-    if (x.k==='rd'){ var miss = []; (ts||o.tdSteps||[]).forEach(function(y, j){ if (y.k!=='rd' && (!y.done || rtBlock(o, y, ts))) miss.push(j+1); }); if (miss.length) return 'mục '+miss.join(', ')+' chưa xong'; }
+    if (x.k==='rd'){ var miss = []; (ts||o.tdSteps||[]).forEach(function(y, j){ if (y.k!=='rd' && rtStep(y.k) && (!y.done || rtBlock(o, y, ts))) miss.push(j+1); }); if (miss.length) return 'mục '+miss.join(', ')+' chưa xong'; }
     return '';
   }
   var RT_PEOPLE = ['Nam','Hạ','Vũ','Trí','Can','Trường'];
@@ -10097,7 +10100,8 @@
     }
     if (x.k==='tc'){ var M = rtMat(o); return '<span style="font-weight:600;color:'+(M.n && M.got>=M.n ? 'var(--good,#1f8a4c)' : '#b7791f')+';">Vật tư đã nhận '+M.got+'/'+M.n+'</span>'; }
     if (x.k==='vo'){ var V = rtVoTu(o); return '<span style="font-weight:600;color:'+(V.ok ? 'var(--good,#1f8a4c)' : 'var(--bad,#c0362c)')+';">'+(V.ok ? 'Đã đặt vỏ tủ' : 'Chưa đặt vỏ tủ')+'</span>'; }
-    if (x.k==='rd'){ var d = (o.tdSteps||[]).filter(function(y){ return y.k!=='rd' && y.done && !rtBlock(o, y, o.tdSteps); }).length; return '<span class="pqd-cap">Mục 1–6 xong '+d+'/6</span>'; }
+    if (x.k==='rd'){ var d = (o.tdSteps||[]).filter(function(y){ return y.k!=='rd' && rtStep(y.k) && y.done && !rtBlock(o, y, o.tdSteps); }).length; return '<span class="pqd-cap">Mục 1–6 xong '+d+'/6</span>'; }
+    if (!rtStep(x.k)) return '<span class="pqd-cap">việc thêm</span>';
     return '<span class="pqd-cap">—</span>';
   }
   function rtTdPane(o){
@@ -10106,12 +10110,13 @@
     var n = st.filter(function(x){ return x.done; }).length, can = rtCan();
     hosoLoad(); tmLoad();
     h += rtVoTuRow(o);
-    h += '<div class="panel" style="margin:8px 0 14px;"><div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">7 hạng mục công việc của đơn</h2><span class="pqd-cap">Đã xác nhận '+n+'/7. Hạn là mốc của anh Quốc; cần đổi thì điền Lịch dời. Mục 1 cần vỏ tủ "Yêu cầu đặt", mục 3 cần kế toán tích nhận đủ vật tư, mục 4–5–6 cần nộp file (nút 📎), mục 7 cần mục 1–6 xong.</span></div><div class="table-wrap" style="border:none;"><table class="mat-table" data-rts-o="'+esc(o.id)+'"><thead><tr><th style="width:44px;">Xong</th><th>Hạng mục (xong khi…)</th><th style="width:120px;">Người thực hiện</th><th style="width:128px;">Hạn (mốc)</th><th style="width:128px;">Lịch dời</th><th style="width:118px;">Kết quả</th><th style="width:190px;">Link file / Vật tư</th><th style="width:190px;">Tình trạng</th><th>Ghi chú</th></tr></thead><tbody>';
+    h += '<div class="panel" style="margin:8px 0 14px;"><div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">'+(st.length>7 ? '7 hạng mục + '+(st.length-7)+' việc thêm' : '7 hạng mục công việc của đơn')+'</h2><span class="pqd-cap">Đã xác nhận '+n+'/'+st.length+'. Hạn là mốc của anh Quốc; cần đổi thì điền Lịch dời. Mục 1 cần vỏ tủ "Yêu cầu đặt", mục 3 cần kế toán tích nhận đủ vật tư, mục 4–5–6 cần nộp file (nút 📎), mục 7 cần mục 1–6 xong.</span></div><div class="table-wrap" style="border:none;"><table class="mat-table" data-rts-o="'+esc(o.id)+'"><thead><tr><th style="width:44px;">Xong</th><th>Hạng mục (xong khi…)</th><th style="width:120px;">Người thực hiện</th><th style="width:128px;">Hạn (mốc)</th><th style="width:128px;">Lịch dời</th><th style="width:118px;">Kết quả</th><th style="width:190px;">Link file / Vật tư</th><th style="width:190px;">Tình trạng</th><th>Ghi chú</th></tr></thead><tbody>';
     st.forEach(function(x, i){
       var s2 = rtStepState(x, o), bad = s2.cls==='bad', r = rtRes(x);
       h += '<tr'+(bad ? ' style="background:rgba(192,54,44,.10);"' : '')+'>'+
         '<td class="itf-check"><input type="checkbox" data-rts="done" data-i="'+i+'"'+(x.done ? ' checked' : '')+' title="Xác nhận đã xong hạng mục này"></td>'+
-        '<td><b>'+(i+1)+'. '+esc(rtT(x))+'</b><span style="display:block;font-size:11px;color:var(--text-muted);margin-top:2px;">xong khi: '+esc(rtDef(x))+'</span></td>'+
+        (rtStep(x.k) ? '<td><b>'+(i+1)+'. '+esc(rtT(x))+'</b><span style="display:block;font-size:11px;color:var(--text-muted);margin-top:2px;">xong khi: '+esc(rtDef(x))+'</span></td>' :
+          '<td><div style="display:flex;gap:6px;align-items:center;"><b>'+(i+1)+'.</b><input data-rts="t" data-i="'+i+'" value="'+esc(x.t||'')+'" placeholder="Gõ tên việc thêm…" style="flex:1;min-width:0;font-weight:700;'+(x.t ? '' : 'background:rgba(230,160,30,.18);')+'"><button class="btn btn-sm btn-danger" type="button" data-rtx-del="'+i+'" data-rtx-o="'+esc(o.id)+'" title="Xoá việc thêm này">✕</button></div><span style="display:block;font-size:11px;color:var(--text-muted);margin-top:2px;">việc thêm — tính vào tiến độ, không chặn mục 7</span></td>')+
         '<td>'+rtWhoSel(i, x.who)+'</td>'+
         '<td><input type="date" data-rts="due" data-i="'+i+'" value="'+esc(x.due||'')+'"'+(can ? '' : ' disabled')+' title="Mốc do anh Quốc đặt"></td>'+
         '<td><input type="date" data-rts="moved" data-i="'+i+'" value="'+esc(x.moved||'')+'" title="Dời lịch so với mốc"></td>'+
@@ -10120,7 +10125,7 @@
         '<td style="font-weight:600;color:'+(s2.cls==='ok' ? 'var(--good,#1f8a4c)' : (bad ? 'var(--bad,#c0362c)' : (s2.cls==='wa' ? '#b7791f' : 'var(--text-muted)')))+';">'+esc(s2.txt)+'</td>'+
         '<td><input data-rts="note" data-i="'+i+'" value="'+esc(x.note||'')+'" placeholder="Ghi chú"></td></tr>';
     });
-    return h + '</tbody></table></div></div>' + tmOrderBox(o);
+    return h + '</tbody></table></div><div style="padding:8px 12px 12px;"><button class="btn btn-sm" type="button" data-rtx-add="'+esc(o.id)+'">+ Thêm hạng mục</button></div></div>' + tmOrderBox(o);
   }
   document.addEventListener('change', function(e){
     var el = e.target.closest && e.target.closest('[data-rts]'); if (!el) return;
@@ -10138,6 +10143,21 @@
     else if (f==='moved'){ x.moved = el.value; }
     else x[f] = el.value.trim();
     patchOrder(o.id, {tdSteps:ts}); renderAll();
+  });
+  document.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('[data-rtx-add],[data-rtx-del]') : null; if (!b) return;
+    if (typeof readOnlyNote==='function' && readOnlyNote()) return;
+    var o = STATE.orders[b.getAttribute('data-rtx-add') || b.getAttribute('data-rtx-o')]; if (!o || !o.tdSteps) return;
+    var ts = o.tdSteps.map(function(x){ return Object.assign({}, x); });
+    if (b.hasAttribute('data-rtx-add')){
+      ts.push({k:'x'+Date.now().toString(36), t:'', extra:1, who:'', due:'', res:'Chưa làm', done:false});
+      patchOrder(o.id, {tdSteps:ts}); renderAll();
+      setTimeout(function(){ var el = document.querySelector('[data-rts="t"][data-i="'+(ts.length-1)+'"]'); if (el){ el.scrollIntoView({block:'center'}); el.focus(); } }, 80);
+      return;
+    }
+    var i = +b.getAttribute('data-rtx-del'), x = ts[i]; if (!x || rtStep(x.k)) return;
+    if (!window.confirm('Xoá việc thêm "'+(x.t||'(chưa đặt tên)')+'"?')) return;
+    ts.splice(i, 1); patchOrder(o.id, {tdSteps:ts}); renderAll();
   });
   function rtCfg(oid){
     var o = STATE.orders[oid]; if (!o || !o.route) return;
