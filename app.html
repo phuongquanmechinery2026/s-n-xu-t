@@ -1658,7 +1658,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-07e-rt';
+  var BUILD_ID = '2026-12-07f-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -9535,13 +9535,13 @@
      ========================================================================== */
   var RT_NGOAI = 'NGOÀI ĐƠN HÀNG';
   var RT_STEPS = [
-    {k:'vo',  t:'Thiết kế vỏ tủ và dự toán vật tư', def:'đã vẽ vỏ tủ, lập dự toán vật tư và đặt vỏ tủ', who:'Hạ', base:'recv', d:3, lab:'ngày sau nhận đơn'},
+    {k:'vo',  t:'Thiết kế vỏ tủ và dự toán vật tư', def:'đã vẽ vỏ tủ, lập dự toán vật tư và Vật tư có dòng vỏ tủ "Yêu cầu đặt"', who:'Hạ', base:'recv', d:3, lab:'ngày sau nhận đơn'},
     {k:'bv',  t:'Thiết kế bản vẽ', def:'bản vẽ đã tải lên đơn, danh sách vật tư đủ, kế toán đã báo lịch đặt hàng', who:'Hạ', base:'recv', d:'gate', lab:'ngày sau nhận đơn (= hạn cổng)'},
-    {k:'tc',  t:'Nhận vật tư, thi công tủ', def:'vật tư về đủ, tủ lắp xong, QC đạt', who:'Trường', base:'ship', d:10, lab:'ngày trước ngày giao'},
-    {k:'lt',  t:'Lập trình, test tủ, HDVH', def:'chương trình chạy được, test đạt (ghi Nhật ký thử máy), có HDVH', who:'Trí', base:'ship', d:5, lab:'ngày trước ngày giao'},
-    {k:'hmi', t:'Thiết kế giao diện HMI', def:'đủ màn hình điều khiển, báo lỗi, chạy khớp PLC', who:'Can', base:'ship', d:8, lab:'ngày trước ngày giao'},
-    {k:'hc',  t:'Hoàn công, in bản vẽ', def:'bản vẽ khớp tủ thực tế và đã in', who:'Hạ', base:'ship', d:4, lab:'ngày trước ngày giao'},
-    {k:'rd',  t:'Ra dây, gá tủ, chạy vận hành, đóng gói', def:'ra dây, gá tủ, chạy thử ổn, đã đóng gói đủ phụ kiện', who:'Vũ', base:'ship', d:1, lab:'ngày trước ngày giao'}
+    {k:'tc',  t:'Lắp đặt - Thi công tủ điện', def:'kế toán đã tích nhận đủ vật tư (Vật tư "Đã có") và tủ lắp xong', who:'Trường', base:'ship', d:10, lab:'ngày trước ngày giao'},
+    {k:'lt',  t:'Lập trình, test tủ, HDVH', def:'chương trình chạy được, test đạt, có HDVH — dán link file mới tích được', who:'Trí', base:'ship', d:5, lab:'ngày trước ngày giao'},
+    {k:'hmi', t:'Thiết kế giao diện HMI', def:'đủ màn hình điều khiển, báo lỗi, chạy khớp PLC — dán link file mới tích được', who:'Can', base:'ship', d:8, lab:'ngày trước ngày giao'},
+    {k:'hc',  t:'Hoàn công, in bản vẽ', def:'bản vẽ khớp tủ thực tế và đã in — dán link file bản vẽ hoàn công mới tích được', who:'Hạ', base:'ship', d:4, lab:'ngày trước ngày giao'},
+    {k:'rd',  t:'Ra dây, gá tủ, chạy vận hành, đóng gói', def:'mục 1–6 đã xong hết, ra dây, gá tủ, chạy thử ổn, đóng gói đủ phụ kiện', who:'Vũ', base:'ship', d:1, lab:'ngày trước ngày giao'}
   ];
   var RT_BV = {};
   function rtCan(){ return !auOn() || auOwner(); }
@@ -9626,24 +9626,24 @@
     if (!rows.length) return '';
     rows.sort(function(a, b){ return daysRemaining(rtEff(a.x)) - daysRemaining(rtEff(b.x)); });
     return '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2 style="color:var(--bad,#c0362c);">Hạng mục Điện quá hạn chưa xác nhận ('+rows.length+')</h2></div><div class="panel-body" style="padding:6px 12px;"><div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th style="width:90px;">Đơn</th><th>Hạng mục</th><th style="width:110px;">Người</th><th style="width:110px;">Hạn (đã dời nếu có)</th><th style="width:130px;">Trễ</th></tr></thead><tbody>'+
-      rows.map(function(r){ return '<tr data-goto-td="'+esc(r.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(r.o.code||'')+'</td><td><b>'+esc(r.x.t)+'</b></td><td>'+esc(r.x.who||'')+'</td><td>'+esc(fmtDate(rtEff(r.x)))+'</td><td><span class="pill pill-bad">Trễ '+(-daysRemaining(rtEff(r.x)))+' ngày</span></td></tr>'; }).join('')+'</tbody></table></div></div></div>';
+      rows.map(function(r){ return '<tr data-goto-td="'+esc(r.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(r.o.code||'')+'</td><td><b>'+esc(rtT(r.x))+'</b></td><td>'+esc(r.x.who||'')+'</td><td>'+esc(fmtDate(rtEff(r.x)))+'</td><td><span class="pill pill-bad">Trễ '+(-daysRemaining(rtEff(r.x)))+' ngày</span></td></tr>'; }).join('')+'</tbody></table></div></div></div>';
   }
   function rtAlertVoTu(){
     if (STATE.dept!=='dien') return '';
     var rows = [];
-    matOrders().forEach(function(o){ if (orderDept(o)!=='dien' || isDlCode(o.code) || !o.route) return; var V = rtVoTu(o); if (V.alarm) rows.push({o:o, V:V}); });
+    matOrders().forEach(function(o){ if (orderDept(o)!=='dien' || isDlCode(o.code) || !o.route) return; var V = rtVoTu(o); if (V.alarm || V.early) rows.push({o:o, V:V}); });
     var h = votuPanel();
     if (!rows.length) return h;
-    return h + '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2 style="color:var(--bad,#c0362c);">🚨 Đơn Điện chưa có vỏ tủ ('+rows.length+')</h2></div><div class="panel-body" style="padding:6px 12px;"><div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th style="width:90px;">Đơn</th><th>Tình trạng vỏ tủ</th><th style="width:120px;">Nhận đơn</th><th style="width:130px;">Đã qua</th></tr></thead><tbody>'+
-      rows.map(function(r){ return '<tr data-goto-vt="'+esc(r.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(r.o.code||'')+'</td><td><b>'+esc(orderTitle(r.o))+'</b><div class="pqd-cap">'+(r.V.n ? 'Có '+r.V.n+' dòng vỏ tủ nhưng chưa "Yêu cầu đặt"' : 'Vật tư chưa có dòng vỏ tủ')+'</div></td><td>'+esc(fmtDate(r.o.route.recv))+'</td><td><span class="pill pill-bad">'+r.V.since+' ngày</span></td></tr>'; }).join('')+'</tbody></table></div></div></div>';
+    return h + '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2 style="color:var(--bad,#c0362c);">🚨 Đơn Điện chưa đặt vỏ tủ ('+rows.length+')</h2></div><div class="panel-body" style="padding:6px 12px;"><div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th style="width:90px;">Đơn</th><th>Tình trạng vỏ tủ</th><th style="width:120px;">Nhận đơn</th><th style="width:130px;">Đã qua</th></tr></thead><tbody>'+
+      rows.map(function(r){ return '<tr data-goto-vt="'+esc(r.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(r.o.code||'')+'</td><td><b>'+esc(orderTitle(r.o))+'</b><div class="pqd-cap">'+(r.V.n ? 'Có '+r.V.n+' dòng vỏ tủ nhưng chưa "Yêu cầu đặt"' : 'Vật tư chưa có dòng vỏ tủ')+'</div></td><td>'+esc(fmtDate(r.o.route.recv))+'</td><td><span class="pill pill-bad">'+r.V.since+' ngày</span>'+(r.V.alarm ? '' : '<div class="pqd-cap">quá hạn thiết kế '+r.V.late1+' ngày</div>')+'</td></tr>'; }).join('')+'</tbody></table></div></div></div>';
   }
   function votuPanel(){
     if (!(window.NMSX_AUTH && window.NMSX_AUTH.on) || !auOwner()) return '';
     if (!HM.d){ holdLoad(); return ''; }
     var y = HM.d.votu || {}, chats = HM.d.chats || [], cur = y.chatId || '';
     var opts = '<option value="">— chọn nhóm Zalo nhận báo —</option>'+chats.map(function(c){ return '<option value="'+esc(c.id)+'"'+(c.id===cur?' selected':'')+'>'+esc(c.name ? ('✅ '+c.name+' · …'+String(c.id).slice(-5)) : ((c.type==='GROUP'?'Nhóm Zalo':'Chat riêng')+' · tin gần nhất của '+(c.last||'?')+' · …'+String(c.id).slice(-5)))+'</option>'; }).join('');
-    return '<div id="vtBox" style="border:1px solid var(--border,#dde1dd);border-radius:10px;padding:10px 14px;margin:0 0 12px;"><div style="font-weight:700;margin-bottom:4px;">🚨 Báo thiếu vỏ tủ qua Zalo (đơn Điện)</div>'+
-      '<div class="pqd-cap" style="margin-bottom:8px;">'+(y.on ? '<b style="color:var(--good,#1f8a4c);">ĐANG BẬT</b> — 7:45 sáng mỗi ngày, chỉ gửi khi có đơn quá 10 ngày từ ngày nhận đơn mà Vật tư chưa có vỏ tủ "Yêu cầu đặt"' : '<b>ĐANG TẮT</b>')+(y.lastDate ? ' · lần gần nhất '+esc(fmtDate(y.lastDate)) : '')+(y.lastError ? ' <span style="color:var(--bad,#c0362c);">Lỗi: '+esc(y.lastError)+'</span>' : '')+'</div>'+
+    return '<div id="vtBox" style="border:1px solid var(--border,#dde1dd);border-radius:10px;padding:10px 14px;margin:0 0 12px;"><div style="font-weight:700;margin-bottom:4px;">📣 Báo việc Điện qua Zalo (nhóm công việc)</div>'+
+      '<div class="pqd-cap" style="margin-bottom:8px;">'+(y.on ? '<b style="color:var(--good,#1f8a4c);">ĐANG BẬT</b> — 7:45 sáng mỗi ngày, chỉ gửi khi có việc cần báo' : '<b>ĐANG TẮT</b>')+'<br>Gồm: (1) đơn đã qua hạn thiết kế mục 1 hoặc quá 10 ngày từ nhận đơn mà chưa đặt vỏ tủ; (2) đơn vừa còn 2 tuần giao (báo 1 lần/đơn); (3) mục 1, 2, 4, 5 chưa sắp xếp người.'+(y.lastDate ? ' · lần gần nhất '+esc(fmtDate(y.lastDate)) : '')+(y.lastError ? ' <span style="color:var(--bad,#c0362c);">Lỗi: '+esc(y.lastError)+'</span>' : '')+'</div>'+
       '<div class="pqd-bar" style="padding:0;flex-wrap:wrap;gap:10px;"><select id="vtChat" class="pqd-inp" style="width:auto;max-width:100%;">'+opts+'</select>'+
       '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="vtOn"'+(y.on?' checked':'')+'> Tự gửi 7:45 mỗi sáng</label>'+
       '<button class="btn btn-primary btn-sm" id="vtSave" type="button">Lưu</button><button class="btn btn-sm" id="vtPrev" type="button">Xem trước</button><button class="btn btn-sm" id="vtNow" type="button">Gửi ngay</button></div><div class="pqd-cap" id="vtMsg" style="min-height:18px;margin-top:6px;"></div></div>';
@@ -9657,7 +9657,7 @@
     if (b.id==='vtPrev'){
       return auApi('/api/zalo/remind/votu/preview').then(function(j){
         if (!j.ok) return msg(j.error||'Không xem được.', true);
-        var bd = auModal('<h3>Tin báo thiếu vỏ tủ — nếu gửi hôm nay</h3><div class="pqd-cap">'+(j.count ? j.count+' đơn.' : 'Không có đơn nào thiếu vỏ tủ quá 10 ngày nên bot sẽ không gửi.')+'</div><pre style="white-space:pre-wrap;font:inherit;font-size:13px;max-height:55vh;overflow:auto;background:var(--surface-2,#f1f3f4);padding:10px 12px;border-radius:8px;">'+esc((j.parts||[]).join('\n\n')||'(trống)')+'</pre><div class="modal-actions"><button class="btn btn-ghost" id="vtPrevX" type="button">Đóng</button></div>', true);
+        var bd = auModal('<h3>Tin báo việc Điện — nếu gửi hôm nay</h3><div class="pqd-cap">'+(j.count ? j.count+' mục cần báo.' : 'Hôm nay không có gì cần báo nên bot sẽ không gửi.')+'</div><pre style="white-space:pre-wrap;font:inherit;font-size:13px;max-height:55vh;overflow:auto;background:var(--surface-2,#f1f3f4);padding:10px 12px;border-radius:8px;">'+esc((j.parts||[]).join('\n\n')||'(trống)')+'</pre><div class="modal-actions"><button class="btn btn-ghost" id="vtPrevX" type="button">Đóng</button></div>', true);
         $('vtPrevX').onclick = function(){ bd.remove(); };
       });
     }
@@ -9667,11 +9667,30 @@
     }
     if (!body.chatId) return msg('Chọn nhóm Zalo trước.', true);
     var name = $('vtChat').options[$('vtChat').selectedIndex].text;
-    if (!window.confirm('Gửi NGAY tin báo thiếu vỏ tủ vào: '+name+' ?')) return;
+    if (!window.confirm('Gửi NGAY tin báo việc Điện vào: '+name+' ?')) return;
     b.disabled = true; msg('Đang gửi…');
-    auPost('/api/zalo/remind/votu/now', {chatId:body.chatId}).then(function(j){ b.disabled = false; msg(j.ok ? (j.parts ? 'Đã gửi vào nhóm.' : 'Không có đơn nào thiếu vỏ tủ nên không gửi.') : (j.error||'Không gửi được.'), !j.ok); });
+    auPost('/api/zalo/remind/votu/now', {chatId:body.chatId}).then(function(j){ b.disabled = false; msg(j.ok ? (j.parts ? 'Đã gửi vào nhóm.' : 'Không có gì cần báo nên không gửi.') : (j.error||'Không gửi được.'), !j.ok); });
   });
-  function rtAlertPanel(){ return rtAlertVoTu() + rtAlertGate() + rtAlertSteps(); }
+  var RT_WHO_NEED = {vo:1, bv:1, lt:1, hmi:1};
+  function rtLive(o){ return orderDept(o)==='dien' && !isDlCode(o.code) && o.tdSteps && o.tdSteps.length; }
+  function rtAlertWho(){
+    if (STATE.dept!=='dien') return '';
+    var rows = [];
+    matOrders().forEach(function(o){ if (!rtLive(o)) return; var miss = []; o.tdSteps.forEach(function(x, i){ if (RT_WHO_NEED[x.k] && !x.done && !String(x.who||'').trim()) miss.push((i+1)+'. '+rtT(x)); }); if (miss.length) rows.push({o:o, miss:miss}); });
+    if (!rows.length) return '';
+    return '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2 style="color:#b7791f;">Hạng mục Điện chưa sắp xếp người ('+rows.length+' đơn)</h2></div><div class="panel-body" style="padding:6px 12px;"><div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th style="width:90px;">Đơn</th><th>Hạng mục chưa có người (mục 1, 2, 4, 5)</th></tr></thead><tbody>'+
+      rows.map(function(r){ return '<tr data-goto-td="'+esc(r.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(r.o.code||'')+'</td><td><b>'+esc(orderTitle(r.o))+'</b><div class="pqd-cap">'+esc(r.miss.join(' · '))+'</div></td></tr>'; }).join('')+'</tbody></table></div></div></div>';
+  }
+  function rtAlert2w(){
+    if (STATE.dept!=='dien') return '';
+    var rows = [];
+    matOrders().forEach(function(o){ if (!rtLive(o)) return; var sh = pqdHeadDate(o), l = sh ? daysRemaining(sh) : null; if (l===null || l<0 || l>14) return; rows.push({o:o, l:l, sh:sh, d:o.tdSteps.filter(function(x){ return x.done && !rtBlock(o, x, o.tdSteps); }).length}); });
+    if (!rows.length) return '';
+    rows.sort(function(a, b){ return a.l - b.l; });
+    return '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2 style="color:#b7791f;">Đơn Điện còn ≤ 2 tuần giao ('+rows.length+')</h2></div><div class="panel-body" style="padding:6px 12px;"><div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th style="width:90px;">Đơn</th><th>Đơn hàng</th><th style="width:110px;">Ngày giao</th><th style="width:110px;">Còn</th><th style="width:120px;">Hạng mục xong</th></tr></thead><tbody>'+
+      rows.map(function(r){ return '<tr data-goto-td="'+esc(r.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(r.o.code||'')+'</td><td><b>'+esc(orderTitle(r.o))+'</b></td><td>'+esc(fmtDate(r.sh))+'</td><td><span class="pill pill-warn">'+r.l+' ngày</span></td><td>'+r.d+'/7</td></tr>'; }).join('')+'</tbody></table></div></div></div>';
+  }
+  function rtAlertPanel(){ return rtAlertVoTu() + rtAlert2w() + rtAlertWho() + rtAlertGate() + rtAlertSteps(); }
   function rtFileDays(o, cb){
     var ids = [o.id, o.code, String(o.id).replace(/^D-/, '')].filter(function(x, i, a){ return x && a.indexOf(x)===i; }), found = null, i = 0;
     (function next(){
@@ -9736,7 +9755,23 @@
     patchOrder(o.id, {route:route, tdSteps:ts});
     renderAll(); toast('Đã tạo 7 hạng mục công việc cho đơn '+(o.code||'')+'.', 4500);
   }
-  var RT_RES = ['Chưa làm','Đang làm','Đã xong','Tạm hoãn'];
+  var RT_RES = ['Chưa làm','Đang làm','Đang thi công','Đợi bản vẽ'];
+  var RT_LINK = {lt:1, hmi:1, hc:1};
+  function rtStep(k){ return RT_STEPS.filter(function(y){ return y.k===k; })[0] || null; }
+  function rtT(x){ var s = rtStep(x.k); return s ? s.t : (x.t||''); }
+  function rtDef(x){ var s = rtStep(x.k); return s ? s.def : (x.def||''); }
+  function rtUrl(v){ return /^https?:\/\/\S+$/i.test(String(v||'').trim()); }
+  function rtMat(o){
+    var ms = (o.materials||[]).filter(function(m){ if (!rtReal(m)) return false; var n = norm(m.status); return n!=='bo' && n.indexOf('khong dung')<0 && n.indexOf('huy')!==0; });
+    return {n:ms.length, got:ms.filter(function(m){ return matStatusClass(m.status)==='mst-good'; }).length};
+  }
+  function rtBlock(o, x, ts){
+    if (x.k==='vo' && !rtVoTu(o).ok) return 'Vật tư chưa có dòng vỏ tủ "Yêu cầu đặt"';
+    if (x.k==='tc'){ var M = rtMat(o); if (!M.n) return 'Vật tư của đơn chưa có dòng nào'; if (M.got<M.n) return 'kế toán mới tích nhận '+M.got+'/'+M.n+' vật tư'; }
+    if (RT_LINK[x.k] && !rtUrl(x.link)) return 'chưa có link file';
+    if (x.k==='rd'){ var miss = []; (ts||o.tdSteps||[]).forEach(function(y, j){ if (y.k!=='rd' && (!y.done || rtBlock(o, y, ts))) miss.push(j+1); }); if (miss.length) return 'mục '+miss.join(', ')+' chưa xong'; }
+    return '';
+  }
   var RT_PEOPLE = ['Nam','Hạ','Vũ','Trí','Can','Trường'];
   function rtPeople(){
     var seen = {}, out = [];
@@ -9755,20 +9790,23 @@
     var ms = (o.materials||[]).filter(function(m){ return m && !m.section && norm(m.name).indexOf('vo tu')>=0; });
     var ok = ms.some(function(m){ var st = norm(m.status); return !!st && st!=='chua xem' && st!=='check'; });
     var r = o.route, since = (r && r.recv) ? -daysRemaining(r.recv) : null;
-    return {n:ms.length, ok:ok, since:since, alarm:(!ok && since!==null && since>=10), left:(since===null ? null : 10-since)};
+    var s1 = (o.tdSteps||[]).filter(function(x){ return x.k==='vo'; })[0], due1 = s1 ? rtEff(s1) : '', late1 = due1 ? -daysRemaining(due1) : null;
+    return {n:ms.length, ok:ok, since:since, alarm:(!ok && since!==null && since>=10), left:(since===null ? null : 10-since), due1:due1, early:(!ok && late1!==null && late1>0), late1:late1};
   }
   function rtVoTuRow(o){
     var V = rtVoTu(o);
     if (V.ok) return '<div class="rt-votu" style="padding:8px 12px;margin:8px 0;border-radius:8px;background:rgba(31,138,76,.08);color:var(--good,#1f8a4c);font-weight:600;">✓ Vỏ tủ: đã có dòng vỏ tủ trong Vật tư (Yêu cầu đặt trở lên)</div>';
     var txt = V.n ? 'có '+V.n+' dòng vỏ tủ nhưng chưa chuyển "Yêu cầu đặt"' : 'Vật tư chưa có dòng vỏ tủ';
+    if (V.early && !V.alarm) return '<div class="rt-votu" style="padding:8px 12px;margin:8px 0;border-radius:8px;background:rgba(192,54,44,.10);color:var(--bad,#c0362c);font-weight:700;">⚠ CHƯA ĐẶT TỦ ĐIỆN — đã qua thời gian thiết kế (hạn mục 1: '+esc(fmtDate(V.due1))+', trễ '+V.late1+' ngày) mà '+esc(txt)+'. Cần đặt tủ sớm nhất.</div>';
     if (V.alarm) return '<div class="rt-votu" style="padding:8px 12px;margin:8px 0;border-radius:8px;background:rgba(192,54,44,.12);color:var(--bad,#c0362c);font-weight:700;">🚨 CHƯA CÓ VỎ TỦ — '+esc(txt)+'. Đã '+V.since+' ngày từ ngày nhận đơn (quá mốc 10 ngày). Hạng mục 1 chưa tính là xong.</div>';
     return '<div class="rt-votu" style="padding:8px 12px;margin:8px 0;border-radius:8px;background:rgba(230,160,30,.12);color:#8a5a00;font-weight:600;">Vỏ tủ: '+esc(txt)+(V.left!==null ? ' — còn '+V.left+' ngày trước khi báo động (mốc 10 ngày từ ngày nhận đơn)' : '')+'.</div>';
   }
-  function rtRes(x){ return x.done ? 'Đã xong' : ((x.res && x.res!=='Đã xong') ? x.res : 'Chưa làm'); }
+  function rtRes(x){ return x.done ? 'Đã xong' : (RT_RES.indexOf(x.res)>=0 ? x.res : 'Chưa làm'); }
   function rtEff(x){ return x.moved || x.due || ''; }
   function rtOver(x){ if (x.done || rtRes(x)==='Tạm hoãn') return false; var e = rtEff(x); return !!e && daysRemaining(e)<0; }
   function rtStepState(x, o){
-    if (x.done && x.k==='vo' && o && !rtVoTu(o).ok) return {cls:'bad', txt:'Đã tích nhưng Vật tư chưa có vỏ tủ'};
+    var bl = (x.done && o) ? rtBlock(o, x, o.tdSteps) : '';
+    if (bl) return {cls:'bad', txt:'Đã tích nhưng '+bl};
     if (x.done) return {cls:'ok', txt:'Xong'+(x.doneAt ? ' '+fmtDate(new Date(x.doneAt).toISOString().slice(0,10)) : '')};
     if (rtRes(x)==='Tạm hoãn') return {cls:'no', txt:'Tạm hoãn'};
     var e = rtEff(x), l = e ? daysRemaining(e) : null, mv = (x.moved && x.due && x.moved!==x.due) ? ' (dời từ '+fmtDate(x.due)+')' : '';
@@ -9776,21 +9814,32 @@
     if (l<0) return {cls:'bad', txt:'Quá hạn '+(-l)+' ngày — chưa xác nhận'+mv};
     return {cls:l<=2 ? 'wa' : 'no', txt:'Còn '+l+' ngày'+mv};
   }
+  function rtLinkCell(o, x, i){
+    if (RT_LINK[x.k]){
+      var ok = rtUrl(x.link);
+      return '<div style="display:flex;gap:4px;align-items:center;"><input data-rts="link" data-i="'+i+'" value="'+esc(x.link||'')+'" placeholder="Dán link file…" style="flex:1;min-width:0;'+(ok ? '' : 'border-color:#e0a030;')+'">'+(ok ? '<a class="btn btn-sm" href="'+esc(x.link)+'" target="_blank" rel="noopener noreferrer" title="Mở file">Mở</a>' : '')+'</div>';
+    }
+    if (x.k==='tc'){ var M = rtMat(o); return '<span style="font-weight:600;color:'+(M.n && M.got>=M.n ? 'var(--good,#1f8a4c)' : '#b7791f')+';">Vật tư đã nhận '+M.got+'/'+M.n+'</span>'; }
+    if (x.k==='vo'){ var V = rtVoTu(o); return '<span style="font-weight:600;color:'+(V.ok ? 'var(--good,#1f8a4c)' : 'var(--bad,#c0362c)')+';">'+(V.ok ? 'Đã đặt vỏ tủ' : 'Chưa đặt vỏ tủ')+'</span>'; }
+    if (x.k==='rd'){ var d = (o.tdSteps||[]).filter(function(y){ return y.k!=='rd' && y.done && !rtBlock(o, y, o.tdSteps); }).length; return '<span class="pqd-cap">Mục 1–6 xong '+d+'/6</span>'; }
+    return '<span class="pqd-cap">—</span>';
+  }
   function rtTdPane(o){
     var h = rtGateBox(o), st = o.tdSteps;
     if (!st || !st.length) return h;
     var n = st.filter(function(x){ return x.done; }).length, can = rtCan();
     h += rtVoTuRow(o);
-    h += '<div class="panel" style="margin:8px 0 14px;"><div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">7 hạng mục công việc của đơn</h2><span class="pqd-cap">Đã xác nhận '+n+'/7. Hạn là mốc của anh Quốc; cần đổi thì điền Lịch dời. Quá hạn mà chưa xong sẽ báo đỏ ở Cảnh báo việc.</span></div><div class="table-wrap" style="border:none;"><table class="mat-table" data-rts-o="'+esc(o.id)+'"><thead><tr><th style="width:44px;">Xong</th><th>Hạng mục (xong khi…)</th><th style="width:120px;">Người thực hiện</th><th style="width:128px;">Hạn (mốc)</th><th style="width:128px;">Lịch dời</th><th style="width:110px;">Kết quả</th><th style="width:190px;">Tình trạng</th><th>Ghi chú</th></tr></thead><tbody>';
+    h += '<div class="panel" style="margin:8px 0 14px;"><div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">7 hạng mục công việc của đơn</h2><span class="pqd-cap">Đã xác nhận '+n+'/7. Hạn là mốc của anh Quốc; cần đổi thì điền Lịch dời. Mục 1 cần vỏ tủ "Yêu cầu đặt", mục 3 cần kế toán tích nhận đủ vật tư, mục 4–5–6 cần link file, mục 7 cần mục 1–6 xong.</span></div><div class="table-wrap" style="border:none;"><table class="mat-table" data-rts-o="'+esc(o.id)+'"><thead><tr><th style="width:44px;">Xong</th><th>Hạng mục (xong khi…)</th><th style="width:120px;">Người thực hiện</th><th style="width:128px;">Hạn (mốc)</th><th style="width:128px;">Lịch dời</th><th style="width:118px;">Kết quả</th><th style="width:190px;">Link file / Vật tư</th><th style="width:190px;">Tình trạng</th><th>Ghi chú</th></tr></thead><tbody>';
     st.forEach(function(x, i){
       var s2 = rtStepState(x, o), bad = s2.cls==='bad', r = rtRes(x);
       h += '<tr'+(bad ? ' style="background:rgba(192,54,44,.10);"' : '')+'>'+
         '<td class="itf-check"><input type="checkbox" data-rts="done" data-i="'+i+'"'+(x.done ? ' checked' : '')+' title="Xác nhận đã xong hạng mục này"></td>'+
-        '<td><b>'+(i+1)+'. '+esc(x.t)+'</b><span style="display:block;font-size:11px;color:var(--text-muted);margin-top:2px;">xong khi: '+esc(x.def||'')+'</span></td>'+
+        '<td><b>'+(i+1)+'. '+esc(rtT(x))+'</b><span style="display:block;font-size:11px;color:var(--text-muted);margin-top:2px;">xong khi: '+esc(rtDef(x))+'</span></td>'+
         '<td>'+rtWhoSel(i, x.who)+'</td>'+
         '<td><input type="date" data-rts="due" data-i="'+i+'" value="'+esc(x.due||'')+'"'+(can ? '' : ' disabled')+' title="Mốc do anh Quốc đặt"></td>'+
         '<td><input type="date" data-rts="moved" data-i="'+i+'" value="'+esc(x.moved||'')+'" title="Dời lịch so với mốc"></td>'+
-        '<td><select data-rts="res" data-i="'+i+'">'+RT_RES.map(function(v){ return '<option'+(v===r ? ' selected' : '')+'>'+v+'</option>'; }).join('')+'</select></td>'+
+        '<td><select data-rts="res" data-i="'+i+'">'+(x.done ? ['Đã xong'] : []).concat(RT_RES).map(function(v){ return '<option'+(v===r ? ' selected' : '')+'>'+v+'</option>'; }).join('')+'</select></td>'+
+        '<td>'+rtLinkCell(o, x, i)+'</td>'+
         '<td style="font-weight:600;color:'+(s2.cls==='ok' ? 'var(--good,#1f8a4c)' : (bad ? 'var(--bad,#c0362c)' : (s2.cls==='wa' ? '#b7791f' : 'var(--text-muted)')))+';">'+esc(s2.txt)+'</td>'+
         '<td><input data-rts="note" data-i="'+i+'" value="'+esc(x.note||'')+'" placeholder="Ghi chú"></td></tr>';
     });
@@ -9802,7 +9851,8 @@
     var o = STATE.orders[tb.getAttribute('data-rts-o')]; if (!o || !o.tdSteps) return;
     if (typeof readOnlyNote==='function' && readOnlyNote()) return;
     var i = +el.getAttribute('data-i'), f = el.getAttribute('data-rts'), ts = o.tdSteps.map(function(x){ return Object.assign({}, x); }), x = ts[i]; if (!x) return;
-    var needVo = function(){ if (x.k==='vo' && !rtVoTu(o).ok){ toast('Vật tư của đơn chưa có dòng vỏ tủ ở mức "Yêu cầu đặt" nên hạng mục 1 chưa xác nhận xong được.', 5000); renderAll(); return true; } return false; };
+    var needVo = function(){ var bl = rtBlock(o, x, ts); if (bl){ toast('Hạng mục '+(i+1)+' chưa xác nhận xong được: '+bl+'.', 5500); renderAll(); return true; } return false; };
+    if (f==='link'){ x.link = el.value.trim(); if (x.link && !rtUrl(x.link)){ toast('Link phải bắt đầu bằng http:// hoặc https:// (link Google Drive / Sheet…).', 4500); renderAll(); return; } if (!x.link && x.done){ x.done = false; delete x.doneAt; x.res = 'Đang làm'; } patchOrder(o.id, {tdSteps:ts}); renderAll(); return; }
     if ((f==='done' && el.checked) || (f==='res' && el.value==='Đã xong')){ if (needVo()) return; }
     if (f==='who' && el.value==='__new'){ var nm = window.prompt('Tên người mới (sẽ có trong danh sách chọn):', ''); nm = nm ? String(nm).trim() : ''; if (!nm){ renderAll(); return; } x.who = nm; patchOrder(o.id, {tdSteps:ts}); renderAll(); return; }
     if (f==='done'){ x.done = el.checked; if (x.done){ x.doneAt = Date.now(); x.res = 'Đã xong'; } else { delete x.doneAt; x.res = 'Đang làm'; } }

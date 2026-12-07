@@ -1029,7 +1029,7 @@ module.exports = function (ctx) {
   setInterval(function () { buyTick().catch(function () {}); }, 60000);
 
   // ---- 07/12: BAO THIEU VO TU (don Dien) — moi sang 7:45 neu co don qua 10 ngay ke tu ngay nhan don ma Vat tu chua co dong "vo tu" o muc Yeu cau dat tro len ----
-  function votuCfg() { const M = ctx.loadColl('zalo_meta'); const v = M.votu || {}; return { on: !!v.on, chatId: String(v.chatId || ''), lastDate: String(v.lastDate || ''), lastError: String(v.lastError || ''), retryAfter: Number(v.retryAfter) || 0 }; }
+  function votuCfg() { const M = ctx.loadColl('zalo_meta'); const v = M.votu || {}; return { on: !!v.on, chatId: String(v.chatId || ''), lastDate: String(v.lastDate || ''), lastError: String(v.lastError || ''), retryAfter: Number(v.retryAfter) || 0, w2: (v.w2 && typeof v.w2 === 'object') ? v.w2 : {} }; }
   function votuPatch(p) { const M = ctx.loadColl('zalo_meta'); const v = M.votu || {}; Object.keys(p).forEach(function (k) { v[k] = p[k]; }); M.votu = v; ctx.saveColl('zalo_meta', M); }
   function votuOk(m) { const st = stripD(m && m.status || '').trim(); return !!st && st !== 'chua xem' && st !== 'check'; }
   function votuRows(today) {
@@ -1038,24 +1038,81 @@ module.exports = function (ctx) {
       const o = O[id]; if (!o || o.dept !== 'dien' || !o.route || !o.route.recv || /DL/i.test(o.code || '')) return;
       const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
       if (its.length && its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
-      const since = -(dayDiff(o.route.recv, today) || 0); if (since < 10) return;
+      const since = -(dayDiff(o.route.recv, today) || 0);
+      const s1 = (o.tdSteps || []).filter(function (x) { return x && x.k === 'vo'; })[0], d1 = s1 ? String(s1.moved || s1.due || '') : '';
+      const late1 = d1 ? -(dayDiff(d1, today) || 0) : 0;
+      if (since < 10 && late1 <= 0) return;
       const vt = (o.materials || []).filter(function (m) { return m && !isSec(m) && stripD(m.name || '').indexOf('vo tu') >= 0; });
       if (vt.some(votuOk)) return;
-      out.push({ code: o.code || id, name: String(its[0] ? its[0].name : (o.customerInfo || '')).replace(/\s+/g, ' ').slice(0, 60), recv: o.route.recv, since: since, n: vt.length });
+      out.push({ code: o.code || id, name: String(its[0] ? its[0].name : (o.customerInfo || '')).replace(/\s+/g, ' ').slice(0, 60), recv: o.route.recv, since: since, n: vt.length, late1: late1, d1: d1 });
     });
     out.sort(function (a, b) { return b.since - a.since; });
     return out;
   }
-  function votuParts() {
-    const today = vnToday(), R = votuRows(today);
-    if (!R.length) return [];
+  // 07f: ngày giao của đơn (giống app: sched.ship, nếu không có thì ngày giao gần nhất trong progressSnapshots)
+  function rtShip(o, today) {
+    if (o.sched && o.sched.ship) return String(o.sched.ship).slice(0, 10);
+    const ds = (o.progressSnapshots || []).map(function (x) { return x && x.deliveryDate ? String(x.deliveryDate).slice(0, 10) : ''; }).filter(Boolean);
+    if (!ds.length) return '';
+    ds.sort(function (a, b) { return dayDiff(a, today) - dayDiff(b, today); });
+    return ds[0];
+  }
+  const RT_T = { vo: 'Thiết kế vỏ tủ và dự toán vật tư', bv: 'Thiết kế bản vẽ', tc: 'Lắp đặt - Thi công tủ điện', lt: 'Lập trình, test tủ, HDVH', hmi: 'Thiết kế giao diện HMI', hc: 'Hoàn công, in bản vẽ', rd: 'Ra dây, gá tủ, chạy vận hành, đóng gói' };
+  function rtLiveOrders() {
+    const O = ctx.loadColl('orders'), out = [];
+    Object.keys(O).forEach(function (id) {
+      const o = O[id]; if (!o || o.dept !== 'dien' || /DL/i.test(o.code || '') || !(o.tdSteps && o.tdSteps.length)) return;
+      const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
+      if (its.length && its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
+      out.push({ id: id, o: o, name: String(its[0] ? its[0].name : (o.customerInfo || '')).replace(/\s+/g, ' ').slice(0, 60) });
+    });
+    return out;
+  }
+  function rt2wRows(today, sent) {
+    const out = [];
+    rtLiveOrders().forEach(function (r) {
+      const sh = rtShip(r.o, today), l = sh ? dayDiff(sh, today) : null; if (l === null || l < 0 || l > 14) return;
+      if (sent && sent[r.id] === sh) return;
+      const open = r.o.tdSteps.map(function (x, i) { return x && !x.done ? (i + 1) : 0; }).filter(Boolean);
+      out.push({ id: r.id, code: r.o.code || r.id, name: r.name, sh: sh, l: l, open: open });
+    });
+    return out.sort(function (a, b) { return a.l - b.l; });
+  }
+  function rtWhoRows() {
+    const need = { vo: 1, bv: 1, lt: 1, hmi: 1 }, out = [];
+    rtLiveOrders().forEach(function (r) {
+      const miss = []; r.o.tdSteps.forEach(function (x, i) { if (x && need[x.k] && !x.done && !String(x.who || '').trim()) miss.push((i + 1) + '. ' + (RT_T[x.k] || x.t || '')); });
+      if (miss.length) out.push({ code: r.o.code || r.id, name: r.name, miss: miss });
+    });
+    return out;
+  }
+  function votuParts(info) {
+    const today = vnToday(), R = votuRows(today), W = rt2wRows(today, votuCfg().w2), H = rtWhoRows();
+    if (info) { info.count = R.length + W.length + H.length; info.w2 = W; }
+    if (!R.length && !W.length && !H.length) return [];
     const fd = function (iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7); };
-    const lines = ['🚨 ĐƠN ĐIỆN CHƯA CÓ VỎ TỦ (' + R.length + ' đơn) — đã quá 10 ngày từ ngày nhận đơn mà Vật tư chưa có dòng vỏ tủ "Yêu cầu đặt"'];
-    R.forEach(function (r) { lines.push('• ' + r.code + ' — ' + r.name + ' — nhận đơn ' + fd(r.recv) + ', đã ' + r.since + ' ngày' + (r.n ? ' (có ' + r.n + ' dòng vỏ tủ nhưng chưa yêu cầu đặt)' : ' (chưa có dòng vỏ tủ)')); });
-    lines.push('Vào tab Vật tư của đơn, thêm/cập nhật dòng vỏ tủ sang "Yêu cầu đặt".');
+    const lines = ['📣 BÁO VIỆC ĐIỆN ' + fd(today)];
+    if (R.length) {
+      lines.push('', '🚨 CHƯA ĐẶT VỎ TỦ (' + R.length + ' đơn) — cần đặt tủ sớm nhất:');
+      R.forEach(function (r) { lines.push('• ' + r.code + ' — ' + r.name + ' — nhận đơn ' + fd(r.recv) + ', đã ' + r.since + ' ngày' + (r.late1 > 0 ? ', quá hạn thiết kế ' + r.late1 + ' ngày' : '') + (r.n ? ' (có ' + r.n + ' dòng vỏ tủ nhưng chưa "Yêu cầu đặt")' : ' (Vật tư chưa có dòng vỏ tủ)')); });
+    }
+    if (W.length) {
+      lines.push('', '⏰ ĐƠN CÒN 2 TUẦN GIAO (' + W.length + '):');
+      W.forEach(function (r) { lines.push('• ' + r.code + ' — ' + r.name + ' — giao ' + fd(r.sh) + ' (còn ' + r.l + ' ngày)' + (r.open.length ? ' — mục chưa xong: ' + r.open.join(', ') : ' — 7 mục đã xong')); });
+    }
+    if (H.length) {
+      lines.push('', '👤 CHƯA SẮP XẾP NGƯỜI (' + H.length + ' đơn):');
+      H.forEach(function (r) { lines.push('• ' + r.code + ' — ' + r.name + ': ' + r.miss.join('; ')); });
+    }
+    lines.push('', 'Xem chi tiết ở tab TD của từng đơn trên web.');
     return [lines.join('\n')];
   }
-  async function votuSend(chatId) { const ps = votuParts(); for (let i = 0; i < ps.length; i++) { const r = await sendText(chatId, ps[i]); if (!sentOk(r)) throw new Error('Zalo không nhận tin: ' + ((r && (r.error || r.raw)) || '').toString().slice(0, 160)); } return ps.length; }
+  async function votuSend(chatId) {
+    const info = {}, ps = votuParts(info);
+    for (let i = 0; i < ps.length; i++) { const r = await sendText(chatId, ps[i]); if (!sentOk(r)) throw new Error('Zalo không nhận tin: ' + ((r && (r.error || r.raw)) || '').toString().slice(0, 160)); }
+    if (ps.length && info.w2 && info.w2.length) { const w2 = votuCfg().w2; info.w2.forEach(function (r) { w2[r.id] = r.sh; }); votuPatch({ w2: w2 }); }
+    return ps.length;
+  }
   let votuBusy = false;
   async function votuTick() {
     if (votuBusy) return; const v = votuCfg(); if (!v.on || !v.chatId || (v.retryAfter && v.retryAfter > Date.now())) return;
@@ -1245,7 +1302,7 @@ module.exports = function (ctx) {
     if (p.indexOf('/api/zalo/remind') === 0) {
       const c = aiCfg();
       if (!((c.ownerHash || (ctx.authOn && ctx.authOn())) && ownerMode(req))) { ctx.sendJson(res, 403, { ok: false, error: 'Chỉ chủ mới dùng được nhắc việc' }); return true; }
-      if (p === '/api/zalo/remind/votu/preview' && method === 'GET') { const R = votuRows(vnToday()); ctx.sendJson(res, 200, { ok: true, parts: votuParts(), count: R.length }); return true; }
+      if (p === '/api/zalo/remind/votu/preview' && method === 'GET') { const info = {}, parts = votuParts(info); ctx.sendJson(res, 200, { ok: true, parts: parts, count: info.count || 0 }); return true; }
       if (p === '/api/zalo/remind/votu' && method === 'POST') {
         let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {}
         const chat = String(b.chatId || '').replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 80);
