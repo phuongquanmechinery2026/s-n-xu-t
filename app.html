@@ -1658,7 +1658,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-06b-gc';
+  var BUILD_ID = '2026-12-07a-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -9063,7 +9063,7 @@
   function tkAll(){
     var ok = {}; matOrders().forEach(function(o){ ok[o.id] = 1; });
     // Việc của đơn đã giao / đã sản xuất xong không còn hiện nữa.
-    return pqxList('task').filter(function(t){ return !(t.orderId && STATE.orders[t.orderId]) || ok[t.orderId]; });
+    return pqxList('task').filter(function(t){ if (STATE.dept==='dien' && t.src==='PCCV') return false; return !(t.orderId && STATE.orders[t.orderId]) || ok[t.orderId]; });
   }
   function tkFiltered(){
     var q = pcQNow();
@@ -9313,8 +9313,9 @@
     var tasks = tkAll(), byOrder = {}, byGrp = {};
     tasks.forEach(function(t){
       if (t.orderId && STATE.orders[t.orderId]) (byOrder[t.orderId] = byOrder[t.orderId]||[]).push(t);
-      else (byGrp[t.grp||'Việc chung'] = byGrp[t.grp||'Việc chung']||[]).push(t);
+      else { if (STATE.dept==='dien' && t.grp!==RT_NGOAI) return; (byGrp[t.grp||'Việc chung'] = byGrp[t.grp||'Việc chung']||[]).push(t); }
     });
+    if (STATE.dept==='dien' && !byGrp[RT_NGOAI]) byGrp[RT_NGOAI] = [];
     var groups = [], cur = {}; matOrders().forEach(function(o){ cur[o.id] = 1; });
     Object.keys(STATE.orders).forEach(function(id){
       var o = STATE.orders[id];
@@ -9328,7 +9329,7 @@
       });
       groups.push({key:id, order:o, title:orderTitle(o), code:o.code||'', rows:rows, active:!!cur[id], due:pqdHeadDate(o)});
     });
-    Object.keys(byGrp).forEach(function(g){ groups.push({key:'G|'+g, order:null, title:g, code:'', rows:byGrp[g], active:byGrp[g].some(function(t){ return t.status!=='Xong'; }), due:null}); });
+    Object.keys(byGrp).forEach(function(g){ groups.push({key:'G|'+g, order:null, title:(g===RT_NGOAI ? 'Công việc ngoài đơn hàng (nhà xưởng)' : g), code:'', rows:byGrp[g], active:(g===RT_NGOAI || byGrp[g].some(function(t){ return t.status!=='Xong'; })), due:null}); });
     groups.forEach(function(g){ g.rows.sort(function(a,b){ return (a.ord!=null&&b.ord!=null) ? a.ord-b.ord : (a.at||0)-(b.at||0); }); });
     groups.sort(function(a,b){
       if (a.active!==b.active) return a.active ? -1 : 1;
@@ -9357,13 +9358,14 @@
       var gHit = q && norm((g.code||'')+' '+(g.title||'')+' '+(g.order && g.order.customerInfo || '')).indexOf(q)>=0;
       var rows = g.rows.filter(function(t){ return gHit ? ((!PQX.tkWho || (t.who||'')===PQX.tkWho) && (!PQX.pcHideDone || t.status!=='Xong')) : keep(t); });
       nTask += rows.length;
-      if (filtering && !rows.length) return;
+      if (filtering && !rows.length && !(g.key==='G|'+RT_NGOAI && !q && !PQX.tkWho)) return;
       if (!g.active && !rows.length) return;
       shownGroups++;
       var single1 = false; /* 05e: tên hạng mục luôn là 1 dòng riêng, bên dưới mới là dòng việc + người làm */
       var real = g.rows, dn = real.filter(function(t){ return t.status==='Xong'; }).length, pct = real.length ? Math.round(dn/real.length*100) : 0;
       var dr = g.due ? daysRemaining(g.due) : null;
       if (!single1) h += '<tr class="pc-grp"><td class="num">'+(gi+1)+'</td><td colspan="5">'+pqcBtn('pc', g.key)+(g.order?'<button class="lnk2" data-goto-td="'+esc(g.order.id)+'" title="Mở đơn hàng">'+(g.code?'<span class="num">'+esc(g.code)+'</span> · ':'')+esc(g.title)+'</button>':'<b>'+esc(g.title)+'</b>')+(g.order && g.order.customerInfo ? '<span class="pqd-cap"> · '+esc(String(g.order.customerInfo).split('\n')[0])+'</span>' : '')+'</td><td class="r num">'+dn+'/'+real.length+'</td><td><div class="pc-meter"><i style="width:'+pct+'%;"></i></div></td><td class="r">'+(dr===null?'':(dr<0?'<span class="num" style="color:var(--bad);font-weight:600;">trễ '+(-dr)+'</span>':'<span class="num">còn '+dr+'</span>'))+'</td><td>'+(g.due?'<span class="pqd-cap">giao '+esc(fmtDate(g.due))+'</span>':'')+'</td><td><button class="pc-add" data-pq="pc-add" data-g="'+esc(g.key)+'" title="Thêm việc cho máy này" aria-label="Thêm việc">+</button></td></tr>';
+      h += rtGateRow(g);
       if (!rows.length && !pqcIs('pc', g.key)) h += '<tr><td></td><td colspan="10" class="pqd-cap" style="padding:8px 10px;">Chưa có việc nào. Bấm + ở cuối dòng tên máy để thêm việc.</td></tr>';
       (!single1 && pqcIs('pc', g.key) ? [] : rows).forEach(function(t, ti){
         var done = t.status==='Xong', id = esc(t.id);
@@ -9409,7 +9411,7 @@
     pqxInit();
     var all = tkAll(), open = all.filter(function(t){ return t.status!=='Xong'; }), late = open.filter(tkLate).length, noWho = open.filter(function(t){ return !t.who; }).length;
     var M = [['pccv','Bảng phân công'],['week','Theo tuần'],['people','Theo người']];
-    var h = '<div class="pqd-head"><div><h1>Phân công công việc</h1><div class="pqd-sub">Mỗi máy một nhóm, mỗi việc một dòng: ai làm, từ ngày nào đến ngày nào, xong chưa. Nguyên tắc hằng ngày: 8h xem việc được giao, 13h và 17h tích tiến độ.</div></div><div class="pqd-bar" style="padding:0;"><button class="btn" data-pq="pc-import">Lấy từ Sheet phân công</button></div></div>';
+    var h = '<div class="pqd-head"><div><h1>Phân công công việc</h1><div class="pqd-sub">Mỗi máy một nhóm, mỗi việc một dòng: ai làm, từ ngày nào đến ngày nào, xong chưa. Nguyên tắc hằng ngày: 8h xem việc được giao, 13h và 17h tích tiến độ.</div></div><div class="pqd-bar" style="padding:0;">'+(STATE.dept==='dien' ? (rtCan() ? '<button class="btn" data-rt="ngoai">Lấy việc ngoài đơn từ Sheet</button>' : '') : '<button class="btn" data-pq="pc-import">Lấy từ Sheet phân công</button>')+'</div></div>';
     h += '<div class="stat-grid">'+statCard('Việc đang mở', open.length, '')+statCard('Quá hạn', late, 'accent-bad')+statCard('Chưa có người làm', noWho, 'accent-warn')+statCard('Đã xong', all.length-open.length, 'accent-good')+'</div>';
     h += '<div class="pc-modes" role="tablist">'+M.map(function(m){ return '<button role="tab" aria-selected="'+(PQX.tkMode===m[0])+'" data-pq="pc-mode" data-m="'+m[0]+'">'+m[1]+'</button>'; }).join('')+'</div>';
     var body = pcBodyHtml();
@@ -9519,6 +9521,235 @@
     var dien = STATE.dept==='dien';
     showConfirmModal(dien ? 'Lấy toàn bộ việc trong sheet "PCCV" (bảng phân công công việc) của bộ phận Điện vào đây: tên máy, nhiệm vụ, người thực hiện, mức ưu tiên, ngày bắt đầu, kết thúc, hoàn thành, phản hồi. Lấy lại nhiều lần không bị trùng; việc anh đã sửa trên web được giữ nguyên.' : 'Lấy các việc trong sheet tiến độ (TD) của từng đơn Cơ khí vào đây: nhiệm vụ, tổ đội, người thực hiện, hoàn thành, phản hồi. Lấy lại nhiều lần không bị trùng; việc anh đã sửa trên web được giữ nguyên.', dien ? pcImportDien : pcImportCoKhi, {title:'Lấy từ Sheet phân công', yesLabel:'Lấy việc'});
   }
+
+  /* ==========================================================================
+     BUILD 2026-12-07a — LỘ TRÌNH đơn Điện (7 việc, hạn tự tính) + cổng chốt bản vẽ /
+     danh sách vật tư / lịch đặt hàng + mục "Công việc ngoài đơn hàng".
+     Lộ trình lưu ở order.route; 7 việc là các bản ghi trong ngăn "tasks" (id R-<đơn>-<mã bước>)
+     nên tự hiện ở Phân công, Cảnh báo việc, Lịch & Gantt, nhắc Zalo.
+     ========================================================================== */
+  var RT_NGOAI = 'NGOÀI ĐƠN HÀNG';
+  var RT_STEPS = [
+    {k:'vo',  t:'Thiết kế vỏ tủ và dự toán vật tư', who:'HẠ',     base:'recv', d:3,      lab:'ngày sau nhận đơn'},
+    {k:'bv',  t:'Thiết kế bản vẽ',                   who:'HẠ',     base:'recv', d:'gate', lab:'ngày sau nhận đơn (= hạn cổng)'},
+    {k:'tc',  t:'Nhận vật tư, thi công tủ',          who:'TRƯỜNG', base:'ship', d:10,     lab:'ngày trước ngày giao'},
+    {k:'lt',  t:'Lập trình, test tủ, HDVH',          who:'TRÍ',    base:'ship', d:5,      lab:'ngày trước ngày giao'},
+    {k:'hmi', t:'Thiết kế giao diện HMI',            who:'CAN',    base:'ship', d:8,      lab:'ngày trước ngày giao'},
+    {k:'hc',  t:'Hoàn công, in bản vẽ',              who:'HẠ',     base:'ship', d:4,      lab:'ngày trước ngày giao'},
+    {k:'rd',  t:'Ra dây, gá tủ, chạy vận hành, đóng gói', who:'VŨ', base:'ship', d:1,    lab:'ngày trước ngày giao'}
+  ];
+  var RT_BV = {};
+  function rtCan(){ return !auOn() || auOwner(); }
+  function rtBool(v){ return v===true || /^(true|x|1|✓|☑)$/i.test(String(v==null?'':v).trim()); }
+  function rtAdd(iso, n){ var d = pqdParse(iso); if (!d) return ''; d.setDate(d.getDate()+n); return pqxISO(d); }
+  function rtKind(days){ return days<=30 ? 1 : 2; }
+  function rtGateDays(days){ return rtKind(days)===1 ? 7 : 10; }
+  function rtN(o, s){
+    var r = o.route||{};
+    if (s.k==='bv') return +r.gate;
+    var v = r.d && r.d[s.k]; return (v===undefined || v===null || v==='') ? s.d : +v;
+  }
+  function rtDate(o, s){
+    var r = o.route; if (!r) return '';
+    if (s.base==='recv') return rtAdd(r.recv, rtN(o, s));
+    var ship = pqdHeadDate(o); return ship ? rtAdd(ship, -rtN(o, s)) : '';
+  }
+  function rtWho(o, s){ var r = o.route||{}; return (r.who && r.who[s.k]!==undefined) ? r.who[s.k] : s.who; }
+  function rtTaskId(o, k){ return 'R-'+o.id+'-'+k; }
+  function rtStepOf(t){
+    var n = norm(t);
+    if (/giao dien|hmi/.test(n)) return 'hmi';
+    if (/ra day|chay van hanh|dong goi/.test(n)) return 'rd';
+    if (/hoan cong/.test(n)) return 'hc';
+    if (/lap trinh|test tu/.test(n)) return 'lt';
+    if (/ban ve/.test(n)) return 'bv';
+    if (/vo tu|du toan/.test(n)) return 'vo';
+    if (/thi cong|nhan vat tu/.test(n)) return 'tc';
+    return '';
+  }
+  function rtReal(m){ return !!(m && !m.section && String(m.name||'').trim() && ((m.qty!==null && m.qty!==undefined && m.qty!=='') || m.unit)); }
+  function rtBvCount(o){
+    var c = RT_BV[o.id], now = Date.now();
+    if ((!c || now-c.at>60000) && !(c && c.busy)){
+      RT_BV[o.id] = {n:c ? c.n : null, at:c ? c.at : 0, busy:true};
+      auApi('/api/ofile/'+encodeURIComponent(o.id)).then(function(j){
+        RT_BV[o.id] = {n:(j && j.files) ? j.files.filter(function(f){ return f.kind==='banve'; }).length : null, at:Date.now(), busy:false};
+        if (['tasks','alerts'].indexOf(STATE.view)>=0 && !pqxTyping() && !document.querySelector('.modal-backdrop')) renderAll();
+      });
+    }
+    return RT_BV[o.id] ? RT_BV[o.id].n : null;
+  }
+  function rtGate(o){
+    var r = o.route; if (!r) return null;
+    var due = rtAdd(r.recv, +r.gate), mats = (o.materials||[]).filter(rtReal);
+    var noDate = mats.filter(function(m){ return !m.reqDate; }).length, bv = rtBvCount(o);
+    var vt = mats.length>0, lich = vt && noDate===0, miss = [];
+    if (bv===0) miss.push('bản vẽ');
+    if (!vt) miss.push('danh sách vật tư'); else if (!lich) miss.push('lịch đặt hàng ('+noDate+'/'+mats.length+' dòng vật tư chưa có ngày)');
+    return {due:due, left:daysRemaining(due), bv:bv, vt:vt, lich:lich, n:mats.length, noDate:noDate, miss:miss, ok:(bv>0 && vt && lich)};
+  }
+  function rtGateRow(g){
+    var o = g.order; if (!o || STATE.dept!=='dien') return '';
+    if (!o.route){
+      return rtCan() ? '<tr class="rt-gate"><td></td><td colspan="10" style="padding:8px 10px;"><button class="btn btn-sm" data-rt="make" data-o="'+esc(o.id)+'">Tạo lộ trình 7 việc cho đơn này</button> <span class="pqd-cap">Đọc số ngày giao từ hợp đồng, tự đặt hạn từng việc.</span></td></tr>' : '';
+    }
+    var G = rtGate(o), r = o.route;
+    var ck = function(v, lab){ return '<span style="margin-right:14px;white-space:nowrap;color:'+(v===true?'var(--good,#1f8a4c)':(v===false?'var(--bad,#c0362c)':'var(--text-muted)'))+';">'+(v===true?'✓ ':(v===false?'✗ ':'… '))+esc(lab)+'</span>'; };
+    var state = G.ok ? '<span class="pill pill-good">ĐỦ</span>' : (G.left<0 ? '<span class="pill pill-bad">Trễ '+(-G.left)+' ngày</span>' : '<span class="pill pill-warn">Còn '+G.left+' ngày</span>');
+    return '<tr class="rt-gate"><td></td><td colspan="10" style="padding:8px 10px;background:'+(G.ok?'rgba(31,138,76,.08)':'rgba(230,160,30,.12)')+';">'+
+      '<b>Cổng chốt bản vẽ và đặt hàng</b> · hạn '+esc(fmtDate(G.due))+' ('+r.gate+' ngày sau nhận đơn '+esc(fmtDate(r.recv))+' · đơn loại '+r.kind+', giao trong '+r.days+' ngày) '+state+
+      '<div style="margin-top:4px;">'+ck(G.bv===null ? null : G.bv>0, 'Bản vẽ đã tải lên')+ck(G.vt, 'Danh sách vật tư đã nhập ('+G.n+' dòng)')+ck(G.lich, 'Lịch đặt hàng từng dòng')+
+      (rtCan() ? '<button class="btn btn-sm" style="margin-left:6px;" data-rt="cfg" data-o="'+esc(o.id)+'">Số ngày từng việc</button>' : '')+'</div></td></tr>';
+  }
+  function rtAlertPanel(){
+    if (STATE.dept!=='dien') return '';
+    var rows = [];
+    matOrders().forEach(function(o){ if (orderDept(o)!=='dien' || !o.route) return; var G = rtGate(o); if (G.ok || G.left>3) return; rows.push({o:o, G:G}); });
+    if (!rows.length) return '';
+    return '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2 style="color:var(--bad,#c0362c);">Đơn chưa đủ bản vẽ / vật tư / lịch đặt ('+rows.length+')</h2></div><div class="panel-body" style="padding:6px 12px;"><div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th style="width:90px;">Đơn</th><th>Còn thiếu</th><th style="width:110px;">Hạn cổng</th><th style="width:120px;">Còn / trễ</th></tr></thead><tbody>'+
+      rows.map(function(x){ return '<tr data-goto-td="'+esc(x.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(x.o.code||'')+'</td><td><b>'+esc(orderTitle(x.o))+'</b><div class="pqd-cap">'+esc(x.G.miss.join(', ') || 'đang kiểm tra bản vẽ…')+'</div></td><td>'+esc(fmtDate(x.G.due))+'</td><td>'+(x.G.left<0 ? '<span class="pill pill-bad">Trễ '+(-x.G.left)+' ngày</span>' : '<span class="pill pill-warn">Còn '+x.G.left+' ngày</span>')+'</td></tr>'; }).join('')+'</tbody></table></div></div></div>';
+  }
+  function rtFileDays(o, cb){
+    var ids = [o.id, o.code, String(o.id).replace(/^D-/, '')].filter(function(x, i, a){ return x && a.indexOf(x)===i; }), found = null, i = 0;
+    (function next(){
+      if (found || i>=ids.length) return cb(found);
+      auApi('/api/ofile/'+encodeURIComponent(ids[i++])).then(function(j){
+        ((j && j.files) || []).forEach(function(f){ var m = !found && /(\d{2,3})\s*(?:DAY|NG[ÀA]Y)\b/i.exec(f.name||''); if (m) found = +m[1]; });
+        next();
+      });
+    })();
+  }
+  function rtPccv(o){
+    return new Promise(function(resolve){
+      if (!db) return resolve({});
+      db.collection('electric_meta').doc('d').get().then(function(s){
+        var names = (s && s.exists && s.data() && s.data().names) || [], idx = -1;
+        names.forEach(function(n, i){ if (norm(n)==='pccv') idx = i; });
+        if (idx<0) throw new Error('x');
+        return db.collection('electric_s'+idx).doc('d').get();
+      }).then(function(s){
+        var grid = (s && s.exists && s.data() && s.data().grid) || [], hi = -1;
+        for (var r=0;r<Math.min(grid.length,30);r++){ if ((grid[r]||[]).some(function(c){ return norm(c)==='nhiem vu'; })){ hi = r; break; } }
+        if (hi<0) throw new Error('x');
+        var H = grid[hi].map(norm), col = function(n){ for (var i=0;i<H.length;i++){ if (H[i].indexOf(n)===0) return i; } return -1; };
+        var C = {no:col('cau truc'), task:col('nhiem vu'), who:col('nguoi'), st:col('trang thai'), done:col('hoan thanh'), fb:col('phan hoi')};
+        var want = [norm(orderTitle(o))]; (o.items||[]).forEach(function(it){ if (it.name) want.push(norm(it.name)); });
+        var inGrp = false, out = {};
+        for (var r2=hi+1; r2<grid.length; r2++){
+          var row = grid[r2]||[], no = row[C.no]==null ? '' : String(row[C.no]).trim(), title = row[C.task]==null ? '' : String(row[C.task]).replace(/\s*\n\s*/g, ' ').trim();
+          if (!no) continue;
+          if (no.indexOf('.')<0 || /^\d+\.0$/.test(no)){ inGrp = want.indexOf(norm(title))>=0; continue; }
+          if (!inGrp) continue;
+          var k = rtStepOf(title); if (!k || out[k]) continue;
+          var stN = norm(C.st>=0 ? row[C.st] : ''), dn = rtBool(C.done>=0 ? row[C.done] : '') || stN.indexOf('da hoan thien')===0;
+          out[k] = {who:(C.who>=0 && row[C.who]) ? String(row[C.who]).trim() : '', status:dn ? 'Xong' : (stN.indexOf('dang trien khai')===0 ? 'Đang làm' : 'Chưa bắt đầu'), note:(C.fb>=0 && row[C.fb]) ? String(row[C.fb]).trim() : ''};
+        }
+        resolve(out);
+      }).catch(function(){ resolve({}); });
+    });
+  }
+  function rtMake(oid){
+    var o = STATE.orders[oid]; if (!o) return;
+    if (!pqdHeadDate(o)) return toast('Đơn này chưa có ngày giao nên chưa tính được hạn từng việc.', 4500);
+    toast('Đang đọc số ngày giao từ hợp đồng…', 2000);
+    rtFileDays(o, function(days){
+      if (days) return rtConfirm(o, days, true);
+      showPromptModal({title:'Số ngày giao theo hợp đồng', label:'Không đọc được số ngày từ tên file PDF. Nhập số ngày từ lúc nhận đơn đến ngày giao (ví dụ 30 hoặc 60):', value:''}, function(v){
+        var n = parseInt(v, 10); if (!(n>0)) return toast('Cần nhập số ngày lớn hơn 0.', 3000);
+        rtConfirm(o, n, false);
+      });
+    });
+  }
+  function rtConfirm(o, days, fromPdf){
+    var ship = pqdHeadDate(o), recv = rtAdd(ship, -days), kind = rtKind(days), gate = rtGateDays(days);
+    showConfirmModal('Đơn '+(o.code||'')+': giao '+fmtDate(ship)+', thời gian giao '+days+' ngày'+(fromPdf ? ' (đọc từ tên file hợp đồng)' : ' (anh nhập)')+' → đơn loại '+kind+'. Ngày nhận đơn tạm tính '+fmtDate(recv)+' (sửa được sau). Hạn chốt bản vẽ, danh sách vật tư, lịch đặt hàng: '+gate+' ngày sau nhận đơn = '+fmtDate(rtAdd(recv, gate))+'. Tạo 7 việc cho đơn này?',
+      function(){ rtCreate(o, {recv:recv, days:days, kind:kind, gate:gate, d:{}, who:{}}); }, {title:'Tạo lộ trình đơn '+(o.code||''), yesLabel:'Tạo 7 việc'});
+  }
+  function rtCreate(o, route){
+    rtPccv(o).then(function(seed){
+      patchOrder(o.id, {route:route});
+      RT_STEPS.forEach(function(s, i){
+        var id = rtTaskId(o, s.k), old = PQX.task[id], sd = seed[s.k] || {};
+        var t = old || {id:id, at:Date.now(), dept:'dien', src:'ROUTE', route:1, ord:i, title:s.t, orderId:o.id, code:o.code||'', team:'', start:'', prio:'', note:''};
+        t.title = s.t; t.date = rtDate(o, s);
+        if (!old){ t.who = sd.who || rtWho(o, s); t.status = sd.status || 'Chưa bắt đầu'; if (sd.note) t.note = sd.note; if (t.status==='Xong') t.doneAt = Date.now(); }
+        tkSave(t);
+      });
+      renderAll(); toast('Đã tạo 7 việc cho đơn '+(o.code||'')+(Object.keys(seed).length ? ' (lấy tiến độ hiện có từ sheet PCCV).' : '.'), 4500);
+    });
+  }
+  function rtCfg(oid){
+    var o = STATE.orders[oid]; if (!o || !o.route) return;
+    var r = o.route; closeAnyOpenModal();
+    var bd = document.createElement('div'); bd.className = 'modal-backdrop';
+    var rowsH = RT_STEPS.map(function(s, i){
+      return '<tr><td style="padding:3px 4px;">'+(i+1)+'. '+esc(s.t)+'</td><td style="padding:3px 4px;"><input data-rtw="'+s.k+'" value="'+esc(rtWho(o, s))+'" style="width:84px;"></td><td style="padding:3px 4px;"><input data-rtn="'+s.k+'" type="number" min="0" value="'+rtN(o, s)+'" style="width:60px;"> <span class="pqd-cap">'+esc(s.lab)+'</span></td></tr>';
+    }).join('');
+    bd.innerHTML = '<div class="modal" style="max-width:600px;"><h3>Lộ trình đơn '+esc(o.code||'')+' — số ngày từng việc</h3>'+
+      '<div class="pqd-cap" style="margin-bottom:8px;">Giao '+esc(fmtDate(pqdHeadDate(o)))+'. Đơn loại 1 (đến 30 ngày): cổng 7 ngày; loại 2 (30–60 ngày): cổng 10 ngày.</div>'+
+      '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px;"><label class="pqd-cap">Ngày nhận đơn<br><input id="rtRecv" type="date" value="'+esc(r.recv)+'"></label><label class="pqd-cap">Thời gian giao theo hợp đồng (ngày)<br><input id="rtDays" type="number" min="1" value="'+r.days+'" style="width:90px;"></label></div>'+
+      '<table style="width:100%;font-size:13px;"><thead><tr><th style="text-align:left;">Việc</th><th style="text-align:left;">Người</th><th style="text-align:left;">Số ngày</th></tr></thead><tbody>'+rowsH+'</tbody></table>'+
+      '<div class="modal-actions"><button class="btn btn-ghost" id="rtNo">Huỷ</button><button class="btn btn-primary" id="rtYes">Lưu</button></div></div>';
+    document.body.appendChild(bd);
+    bd.addEventListener('click', function(e){ if (e.target===bd) bd.remove(); });
+    document.getElementById('rtNo').onclick = function(){ bd.remove(); };
+    document.getElementById('rtYes').onclick = function(){
+      var recv = document.getElementById('rtRecv').value, days = parseInt(document.getElementById('rtDays').value, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(recv) || !(days>0)) return toast('Cần nhập ngày nhận đơn và số ngày giao hợp lệ.', 3500);
+      var nr = {recv:recv, days:days, kind:rtKind(days), gate:r.gate, d:{}, who:{}};
+      var gIn = parseInt(bd.querySelector('[data-rtn="bv"]').value, 10);
+      nr.gate = (days!==r.days && gIn===+r.gate) ? rtGateDays(days) : (gIn>=0 ? gIn : r.gate);
+      RT_STEPS.forEach(function(s){
+        var w = bd.querySelector('[data-rtw="'+s.k+'"]').value.trim(), n = parseInt(bd.querySelector('[data-rtn="'+s.k+'"]').value, 10);
+        nr.who[s.k] = w; if (s.k!=='bv' && n>=0) nr.d[s.k] = n;
+      });
+      bd.remove();
+      patchOrder(o.id, {route:nr});
+      RT_STEPS.forEach(function(s){
+        var t = PQX.task[rtTaskId(o, s.k)]; if (!t) return;
+        t.date = rtDate(o, s);
+        if (t.status!=='Xong') t.who = nr.who[s.k];
+        tkSave(t);
+      });
+      renderAll(); toast('Đã cập nhật lộ trình đơn '+(o.code||'')+'.', 3000);
+    };
+  }
+  function rtImportNgoai(){
+    if (!db) return toast('Chưa kết nối kho dữ liệu nên chưa đọc được Sheet Điện.', 3600);
+    db.collection('electric_meta').doc('d').get().then(function(s){
+      var names = (s && s.exists && s.data() && s.data().names) || [], idx = -1;
+      names.forEach(function(n, i){ if (norm(n)==='cong viec ngoai don hang') idx = i; });
+      if (idx<0) throw new Error('no-sheet');
+      return db.collection('electric_s'+idx).doc('d').get();
+    }).then(function(s){
+      var grid = (s && s.exists && s.data() && s.data().grid) || [], hi = -1;
+      for (var r=0;r<Math.min(grid.length,30);r++){ if ((grid[r]||[]).some(function(c){ return norm(c)==='nhiem vu'; })){ hi = r; break; } }
+      if (hi<0) throw new Error('no-header');
+      var H = grid[hi].map(norm), col = function(n){ for (var i=0;i<H.length;i++){ if (H[i].indexOf(n)===0) return i; } return -1; };
+      var C = {no:col('cau truc'), task:col('nhiem vu'), who:col('nguoi'), st:col('trang thai'), done:col('hoan thanh'), note:col('ghi chu'), fb:col('phan hoi')};
+      var docs = {}, n = 0;
+      for (var r2=hi+1; r2<grid.length; r2++){
+        var row = grid[r2]||[], title = row[C.task]==null ? '' : String(row[C.task]).replace(/\s*\n\s*/g, ' / ').trim();
+        if (!title) continue;
+        var no = row[C.no]==null ? String(r2) : String(row[C.no]).trim(), stN = norm(C.st>=0 ? row[C.st] : '');
+        var dn = rtBool(C.done>=0 ? row[C.done] : '') || stN.indexOf('da hoan thien')===0;
+        var id = 'PC-N-'+pcHash(no+'|'+title.slice(0, 50));
+        var nt = [C.note>=0 ? row[C.note] : '', C.fb>=0 ? row[C.fb] : ''].filter(function(x){ return x!=null && String(x).trim(); }).map(function(x){ return String(x).trim(); }).join(' — ');
+        docs[id] = {id:id, dept:'dien', at:Date.now(), ord:n++, src:'NGOAI', grp:RT_NGOAI, title:title, orderId:'', code:'', who:(C.who>=0 && row[C.who]) ? String(row[C.who]).trim() : '', team:'', prio:'', start:'', date:'',
+          status:dn ? 'Xong' : (stN.indexOf('dang trien khai')===0 ? 'Đang làm' : (stN.indexOf('tam ngung')===0 ? 'Tạm dừng' : 'Chưa bắt đầu')), note:nt};
+      }
+      pcImportApply(docs, 'sheet Công việc ngoài đơn hàng');
+    }).catch(function(e){
+      toast(e && e.message==='no-sheet' ? 'Chưa thấy sheet "CÔNG VIỆC NGOÀI ĐƠN HÀNG" trong Sheet Điện. Bấm Đồng bộ Sheet (bộ phận Điện) trước.' : 'Chưa đọc được sheet công việc ngoài đơn hàng.', 4500);
+    });
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-rt]'); if (!b) return;
+    var a = b.getAttribute('data-rt'), oid = b.getAttribute('data-o');
+    if (a==='make') return rtMake(oid);
+    if (a==='cfg') return rtCfg(oid);
+    if (a==='ngoai') return rtImportNgoai();
+  });
 
   document.addEventListener('click', function(e){
     var t = e.target.closest && e.target.closest('[data-pq]'); if (!t) return;
@@ -11349,6 +11580,7 @@ function stockMatch(name, spec, rows) {
     var wait = open.filter(function(t){ return t.status==='Đang chờ' || t.status==='Tạm dừng'; });
     var h = '<div class="pqd-head"><div><h1>Cảnh báo công việc — bộ phận '+(STATE.dept==='dien'?'Điện':'Cơ khí')+'</h1><div class="pqd-sub">Việc quá hạn, đến hạn hôm nay và trong 7 ngày tới. Bấm vào một dòng để mở đơn tương ứng.</div></div></div>';
     h += '<div class="stat-grid">'+statCard('Việc đang mở', open.length, '')+statCard('Quá hạn', late.length, 'accent-bad')+statCard('Đến hạn hôm nay', t0.length, 'accent-warn')+statCard('Trong 7 ngày tới', soon.length, 'accent-info')+statCard('Chưa có người làm', noWho.length, 'accent-warn')+statCard('Đang chờ / tạm dừng', wait.length, '')+'</div>';
+    h += rtAlertPanel();
     h += cvRemindPanel();
     h += '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2 style="color:var(--bad,#c0362c);">Việc QUÁ HẠN ('+late.length+')</h2></div><div class="panel-body" style="padding:6px 12px;">'+cvTable(late.slice(0,60), 'Không có việc nào quá hạn 👍')+(late.length>60 ? '<div class="pqd-cap">… và '+(late.length-60)+' việc nữa (xem trong "Phân công công việc").</div>' : '')+'</div></div>';
     h += '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2>Đến hạn hôm nay &amp; 7 ngày tới ('+(t0.length+soon.length)+')</h2></div><div class="panel-body" style="padding:6px 12px;">'+cvTable(t0.concat(soon).slice(0,60), 'Chưa có việc nào đến hạn trong 7 ngày tới.')+'</div></div>';
