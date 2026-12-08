@@ -229,4 +229,46 @@ function dashboardPng(D) {
   return out.png();
 }
 
-module.exports = { buildData: buildData, messages: messages, dashboardPng: dashboardPng, addDays: addDays };
+/* ---------- báo cáo tuần riêng cho Điện (Bot sản xuất điện, nhóm Thiết bị Điện) ---------- */
+// Đơn Điện chưa giao, không tạm dừng; nội dung = các bước công việc (tdSteps) trễ hạn / đến hạn trong tuần / đang làm. Không có vật tư.
+function buildDien(orders, baseIso) {
+  const wEnd = addDays(baseIso, 6), out = []; let held = 0;
+  Object.keys(orders || {}).forEach(function (id) {
+    const o = orders[id]; if (!o || o.legacy || o.dept !== 'dien') return;
+    const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
+    if (!its.length || its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
+    if (o.hold && o.hold.since) { held++; return; }
+    let due = isoOf(o.sched && o.sched.ship), pct = null;
+    (o.progressSnapshots || []).forEach(function (s) { const d = isoOf(s && s.deliveryDate); if (!isoOf(o.sched && o.sched.ship) && d && (!due || d < due)) due = d; if (s && typeof s.tien === 'number') pct = s.tien; });
+    const steps = (o.tdSteps || []).filter(function (t) { return t && String(t.t || '').trim(); });
+    const open = steps.filter(function (t) { return !t.done && t.res !== 'Xong'; });
+    const late = [], week = [], doing = [];
+    open.forEach(function (t) {
+      const d = isoOf(t.due), r = { t: String(t.t).replace(/\s+/g, ' ').trim().slice(0, 60), due: d, who: String(t.who || '').trim(), res: String(t.res || '') };
+      if (d && d < baseIso) { r.lateDays = diffDays(baseIso, d); late.push(r); } else if (d && d <= wEnd) week.push(r); else if (r.res === 'Đang làm') doing.push(r);
+    });
+    const name = String(its[0].name || '').replace(/\s+/g, ' ').trim().replace(/[:：]\s*$/, '').slice(0, 60) + (its.length > 1 ? ' (+' + (its.length - 1) + ' hạng mục)' : '');
+    out.push({ code: o.code || o.id, cust: shortCust(o.customerInfo), name: name, due: due, late: !!due && due < baseIso, lateDays: due && due < baseIso ? diffDays(baseIso, due) : 0,
+      pct: pct, nSteps: steps.length, nDone: steps.length - open.length, sLate: late, sWeek: week, sDoing: doing });
+  });
+  out.sort(function (a, b) { return (b.sLate.length ? 1 : 0) - (a.sLate.length ? 1 : 0) || ((a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : (a.code < b.code ? -1 : 1)); });
+  return { base: baseIso, end: wEnd, P: out, held: held };
+}
+function dienMessage(D) {
+  const L = ['BÁO CÁO CÔNG VIỆC ĐIỆN TUẦN ' + dm(D.base) + ' (' + dm(D.base) + ' – ' + dm(D.end) + ')'];
+  if (!D.P.length) { L.push('Không có đơn Điện nào đang làm.'); return L.join('\n'); }
+  const nLate = D.P.reduce(function (s, p) { return s + p.sLate.length; }, 0), nWeek = D.P.reduce(function (s, p) { return s + p.sWeek.length; }, 0);
+  L.push(D.P.length + ' đơn Điện đang làm · ' + nLate + ' việc trễ hạn · ' + nWeek + ' việc đến hạn trong tuần' + (D.held ? ' · ' + D.held + ' đơn tạm dừng' : '') + '.');
+  const fmt = function (r, tag) { return '   - ' + r.t + (r.who ? ' (' + r.who + ')' : '') + ': ' + tag; };
+  D.P.forEach(function (p) {
+    L.push('', '• [' + p.code + '] ' + (p.cust ? p.cust + ' – ' : '') + p.name);
+    L.push('   Giao ' + (p.due ? dm(p.due) + (p.late ? ' (trễ ' + p.lateDays + ' ngày)' : '') : 'chưa có ngày') + (p.nSteps ? ' · xong ' + p.nDone + '/' + p.nSteps + ' bước' : '') + (p.pct != null ? ' · tiến độ ' + Math.round(p.pct * 100) + '%' : ''));
+    p.sLate.forEach(function (r) { L.push(fmt(r, '⚠ trễ ' + r.lateDays + ' ngày (hạn ' + dm(r.due) + ')')); });
+    p.sWeek.forEach(function (r) { L.push(fmt(r, 'hạn ' + WD[dow(r.due)] + ' ' + dm(r.due))); });
+    p.sDoing.forEach(function (r) { L.push(fmt(r, 'đang làm' + (r.due ? ', hạn ' + dm(r.due) : ''))); });
+    if (!p.nSteps) L.push('   (chưa lập các bước công việc trên web)');
+    else if (!p.sLate.length && !p.sWeek.length && !p.sDoing.length) L.push('   Tuần này chưa có bước nào đến hạn.');
+  });
+  return L.join('\n');
+}
+module.exports = { buildData: buildData, messages: messages, dashboardPng: dashboardPng, addDays: addDays, buildDien: buildDien, dienMessage: dienMessage };

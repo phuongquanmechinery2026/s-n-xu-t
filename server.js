@@ -518,6 +518,12 @@ const server = http.createServer(function (req, res) {
       // Xem truoc bao cao tuan (thu Hai toi) de Javis lam demo cho chu duyet
       if (p === '/api/ext/week/preview' && method === 'GET') return sendJson(res, 200, zalo.ext.weekPreview());
       if (p === '/api/ext/week/preview.png' && method === 'GET') return sendBytes(res, 200, 'image/png', zalo.ext.weekPng());
+      // Bao cao cong viec Dien (Bot san xuat dien): xem truoc / bat-tat / dang ky webhook / gui thu
+      if (p === '/api/ext/dien/status' && method === 'GET') return sendJson(res, 200, zalo.ext.dien.status());
+      if (p === '/api/ext/dien/preview' && method === 'GET') return sendJson(res, 200, zalo.ext.dien.preview());
+      if (p === '/api/ext/dien/register' && method === 'POST') { try { return sendJson(res, 200, await zalo.ext.dien.register()); } catch (e) { return sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); } }
+      if (p === '/api/ext/dien/set' && method === 'POST') { let b = {}; try { b = JSON.parse((await readBody(req)) || '{}'); } catch (e) {} try { return sendJson(res, 200, Object.assign({ ok: true }, zalo.ext.dien.set(b.on, b.chatId))); } catch (e) { return sendJson(res, 400, { ok: false, error: String((e && e.message) || e) }); } }
+      if (p === '/api/ext/dien/send' && method === 'POST') { let b = {}; try { b = JSON.parse((await readBody(req)) || '{}'); } catch (e) {} try { return sendJson(res, 200, Object.assign({ ok: true }, await zalo.ext.dien.send(b.chatId))); } catch (e) { return sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); } }
       if (p === '/api/ext/notify' && method === 'POST') {
         const b = JSON.parse((await readBody(req)) || '{}');
         if (!b.chatId || !b.text) return sendJson(res, 400, { error: 'thieu chatId/text' });
