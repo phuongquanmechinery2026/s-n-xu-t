@@ -1233,10 +1233,11 @@ module.exports = function (ctx) {
     ctx.saveColl('zalo_meta', M); return isNew;
   }
   function dienBuild(base) { if (!REPORT || !REPORT.buildDien) throw new Error('Thieu report.js (buildDien)'); const D = REPORT.buildDien(ctx.loadColl('orders'), base || vnToday()); return { D: D, text: REPORT.dienMessage(D) }; }
+  const DIEN_TAG = process.env.ZALO_BOT2_TAG != null ? process.env.ZALO_BOT2_TAG : '(BẢN NHÁP - đang chạy thử) ';
   async function dienSend(chatId, resume) {
     const B = dienBuild(), d = dienCfg(), day = vnToday();
     let dl = d.delivery;
-    if (!resume || !dl || dl.day !== day || dl.chatId !== chatId) dl = { day: day, chatId: chatId, parts: 0, texts: reportChunks(B.text) };
+    if (!resume || !dl || dl.day !== day || dl.chatId !== chatId) dl = { day: day, chatId: chatId, parts: 0, texts: reportChunks(DIEN_TAG + B.text) };
     const checkpoint = function () { if (resume) { const cur = dienCfg(); cur.delivery = dl; dienSave(cur); } };
     checkpoint();
     for (let i = dl.parts; i < dl.texts.length; i++) {
