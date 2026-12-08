@@ -1660,7 +1660,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-08d-rt';
+  var BUILD_ID = '2026-12-08e-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -9696,11 +9696,52 @@
     if (STATE.dept!=='dien') return '';
     var rows = [];
     matOrders().forEach(function(o){ if (orderDept(o)!=='dien' || isDlCode(o.code) || !o.route) return; var V = rtVoTu(o); if (V.alarm || V.early) rows.push({o:o, V:V}); });
-    var h = votuPanel();
+    var h = votuPanel() + dienPanel();
     if (!rows.length) return h;
     return h + '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2 style="color:var(--bad,#c0362c);">🚨 Đơn Điện chưa đặt vỏ tủ ('+rows.length+')</h2></div><div class="panel-body" style="padding:6px 12px;"><div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th style="width:90px;">Đơn</th><th>Tình trạng vỏ tủ</th><th style="width:120px;">Nhận đơn</th><th style="width:130px;">Đã qua</th></tr></thead><tbody>'+
       rows.map(function(r){ return '<tr data-goto-vt="'+esc(r.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(r.o.code||'')+'</td><td><b>'+esc(orderTitle(r.o))+'</b><div class="pqd-cap">'+(r.V.n ? 'Có '+r.V.n+' dòng vỏ tủ nhưng chưa "Yêu cầu đặt"' : 'Vật tư chưa có dòng vỏ tủ')+'</div></td><td>'+esc(fmtDate(r.o.route.recv))+'</td><td><span class="pill pill-bad">'+r.V.since+' ngày</span>'+(r.V.alarm ? '' : '<div class="pqd-cap">quá hạn thiết kế '+r.V.late1+' ngày</div>')+'</td></tr>'; }).join('')+'</tbody></table></div></div></div>';
   }
+  /* 08e: BOT SAN XUAT DIEN — bao cao cong viec Dien thu Hai 7:00 (chon nhom, bat/tat, xem truoc) */
+  var DZ = {d:null, busy:false};
+  function dienLoad(){ if (DZ.busy) return; DZ.busy = true; auApi('/api/zalo/remind/dien').then(function(j){ DZ.busy = false; DZ.d = j && j.ok ? j : {err:(j&&j.error)||'Không tải được'}; if (typeof render==='function') render(); }, function(){ DZ.busy = false; DZ.d = {err:'Không tải được'}; }); }
+  function dienPanel(){
+    if (!(window.NMSX_AUTH && window.NMSX_AUTH.on) || !auOwner()) return '';
+    if (!DZ.d){ dienLoad(); return ''; }
+    var y = DZ.d, chats = y.chats || [], cur = y.chatId || '';
+    var opts = '<option value="">— chọn nhóm Zalo nhận báo cáo —</option>'+chats.map(function(c){ return '<option value="'+esc(c.id)+'"'+(c.id===cur?' selected':'')+'>'+esc((c.name ? '✅ '+c.name : (c.type==='GROUP'?'Nhóm Zalo':'Chat riêng')+' · tin gần nhất của '+(c.last||'?'))+' · …'+String(c.id).slice(-5))+'</option>'; }).join('');
+    var st = y.err ? '<b style="color:var(--bad,#c0362c);">'+esc(y.err)+'</b>' : !y.tokenSet ? '<b style="color:var(--bad,#c0362c);">Chưa có mã bot (ZALO_BOT2_TOKEN) trên máy chủ</b>' : (y.on ? '<b style="color:var(--good,#1f8a4c);">ĐANG BẬT</b> — 7:00 sáng thứ Hai mỗi tuần' : '<b>ĐANG TẮT</b>');
+    return '<div id="dzBox" style="border:1px solid var(--border,#dde1dd);border-radius:10px;padding:10px 14px;margin:0 0 12px;"><div style="font-weight:700;margin-bottom:4px;">🤖 Bot sản xuất điện — báo cáo công việc Điện hằng tuần</div>'+
+      '<div class="pqd-cap" style="margin-bottom:8px;">'+st+(y.lastDate ? ' · lần gửi gần nhất '+esc(y.lastDate) : '')+(y.lastError ? '<br><span style="color:var(--bad,#c0362c);">Lỗi lần trước: '+esc(y.lastError)+'</span>' : '')+
+      '<br>Gồm: mỗi đơn Điện đang làm — hạn giao, số hạng mục xong, vật tư đã có; hạng mục trễ / đến hạn trong tuần / chưa có người.'+(chats.length ? '' : '<br><b>Chưa thấy nhóm nào:</b> vào nhóm Zalo cần nhận, nhắn tag <b>@Bot sản xuất điện</b> 1 lần rồi bấm "Tải lại".')+'</div>'+
+      '<div class="pqd-bar" style="padding:0;flex-wrap:wrap;gap:10px;"><select id="dzChat" class="pqd-inp" style="width:auto;max-width:100%;">'+opts+'</select>'+
+      '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="dzOn"'+(y.on?' checked':'')+'> Tự gửi 7:00 sáng thứ Hai</label>'+
+      '<button class="btn btn-primary btn-sm" id="dzSave" type="button">Lưu</button><button class="btn btn-sm" id="dzPrev" type="button">Xem trước</button><button class="btn btn-sm" id="dzReload" type="button">Tải lại</button><button class="btn btn-sm" id="dzNow" type="button">Gửi ngay</button></div><div class="pqd-cap" id="dzMsg" style="min-height:18px;margin-top:6px;"></div></div>';
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('#dzSave,#dzPrev,#dzNow,#dzReload') : null; if (!b) return;
+    var $ = function(id){ return document.getElementById(id); };
+    var msg = function(t, bad){ var m = $('dzMsg'); if (m){ m.style.color = bad ? 'var(--bad,#c0362c)' : 'var(--good,#1f8a4c)'; m.textContent = t; } };
+    var body = {on:$('dzOn').checked, chatId:$('dzChat').value};
+    if (b.id==='dzReload'){ DZ.d = null; return dienLoad(); }
+    if (b.id==='dzPrev'){
+      msg('Đang lập báo cáo…');
+      return auApi('/api/zalo/remind/dien/preview').then(function(j){
+        if (!j.ok) return msg(j.error||'Không xem được.', true);
+        msg('');
+        var bd = auModal('<h3>Báo cáo Điện — nếu gửi thứ Hai tới</h3><div class="pqd-cap">'+(j.parts||[]).length+' tin Zalo · '+(j.count||0)+' đơn.</div><pre style="white-space:pre-wrap;font:inherit;font-size:13px;max-height:60vh;overflow:auto;background:var(--surface-2,#f1f3f4);padding:10px 12px;border-radius:8px;">'+esc((j.parts||[]).join('\n\n— — — (tin tiếp) — — —\n\n'))+'</pre><div style="text-align:right;margin-top:8px;"><button class="btn btn-sm" id="dzPrevX" type="button">Đóng</button></div>');
+        $('dzPrevX').onclick = function(){ bd.remove(); };
+      });
+    }
+    if (b.id==='dzSave'){
+      if (body.on && !body.chatId) return msg('Chọn nhóm Zalo trước khi bật.', true);
+      return auPost('/api/zalo/remind/dien', body).then(function(j){ if (j.ok){ DZ.d = null; dienLoad(); msg('Đã lưu.'); } else msg(j.error||'Không lưu được.', true); });
+    }
+    if (!body.chatId) return msg('Chọn nhóm Zalo trước.', true);
+    var name = $('dzChat').options[$('dzChat').selectedIndex].text;
+    if (!window.confirm('Gửi NGAY báo cáo công việc Điện vào: '+name+' ?')) return;
+    b.disabled = true; msg('Đang gửi…');
+    auPost('/api/zalo/remind/dien/now', {chatId:body.chatId}).then(function(j){ b.disabled = false; msg(j.ok ? 'Đã gửi vào nhóm.' : (j.error||'Không gửi được.'), !j.ok); });
+  });
   function votuPanel(){
     if (!(window.NMSX_AUTH && window.NMSX_AUTH.on) || !auOwner()) return '';
     if (!HM.d){ holdLoad(); return ''; }

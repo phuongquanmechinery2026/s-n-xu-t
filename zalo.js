@@ -1248,7 +1248,7 @@ module.exports = function (ctx) {
     ctx.saveColl('zalo_meta', M); return isNew;
   }
   function dienBuild(base) { if (!REPORT || !REPORT.buildDien) throw new Error('Thieu report.js (buildDien)'); const D = REPORT.buildDien(ctx.loadColl('orders'), base || vnToday()); return { D: D, text: REPORT.dienMessage(D) }; }
-  const DIEN_TAG = process.env.ZALO_BOT2_TAG != null ? process.env.ZALO_BOT2_TAG : '(BẢN NHÁP - đang chạy thử) ';
+  const DIEN_TAG = process.env.ZALO_BOT2_TAG != null ? process.env.ZALO_BOT2_TAG : '';   // 08e: anh Quoc duyet -> bo chu BAN NHAP
   async function dienSend(chatId, resume) {
     const B = dienBuild(), d = dienCfg(), day = vnToday();
     let dl = d.delivery;
@@ -1312,7 +1312,7 @@ module.exports = function (ctx) {
         const x = extract(body);
         if (!x.chatId || (x.event && !/message/i.test(x.event))) return true;
         const isNew = dienNote(x);
-        if (isNew && /@\s*bot\s+s[aả]n\s+xu[aấ]t\s+[dđ]i[eệ]n/i.test(x.text || '')) sendText2(x.chatId, '(Thử nghiệm) Bot sản xuất điện đã ghi nhận nhóm này. Báo cáo công việc Điện sẽ gửi 7:00 sáng thứ Hai khi được bật trên web.');
+        if (isNew && /@\s*bot\s+s[aả]n\s+xu[aấ]t\s+[dđ]i[eệ]n/i.test(x.text || '')) sendText2(x.chatId, 'Bot sản xuất điện đã ghi nhận nhóm này. Báo cáo công việc Điện sẽ gửi 7:00 sáng thứ Hai khi được bật trên web.');
       } catch (e) {}
       return true;
     }
