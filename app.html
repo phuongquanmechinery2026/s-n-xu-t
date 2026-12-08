@@ -1660,7 +1660,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-08b-rt';
+  var BUILD_ID = '2026-12-08c-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -11855,22 +11855,53 @@ function stockMatch(name, spec, rows) {
         '<label class="btn btn-sm" style="margin-top:6px;cursor:pointer;">Nạp lại từ Excel…<input type="file" accept=".xlsx,.xls" style="display:none;" data-kho-up="'+w[0]+'"></label></div>';
     });
     h += '</div><div class="pqd-cap" id="khoMsg" style="min-height:18px;"></div>';
-    h += '<input class="pqd-inp" id="khoQ" style="width:100%;max-width:420px;" placeholder="Tra nhanh: gõ tên / mã vật tư (VD: bi 22214, MCCB, biến tần…)" value="'+esc(KHOD.q||'')+'"><div id="khoRes" style="margin-top:8px;">'+khoResults(KHOD.q||'')+'</div></div></div>';
+    h += '<input class="pqd-inp" id="khoQ" style="width:100%;max-width:420px;" placeholder="Lọc nhanh: gõ tên / mã vật tư (VD: bi 22214, MCCB, biến tần…)" value="'+esc(KHOD.q||'')+'"><div id="khoRes" style="margin-top:8px;">'+khoResults(KHOD.q||'')+'</div></div></div>';
     return h;
+  }
+  /* 08c: DANH SÁCH TỒN KHO ĐẦY ĐỦ — luôn hiện mọi dòng; nút lọc theo kho, ☐ chỉ còn tồn, ô lọc, bấm tiêu đề để xếp, chép Excel */
+  function khoWhShort(w){ return String(w||'').replace(/^\s*Kho\s*/i,''); }
+  function khoList(q){
+    var w = KHOM.words(q||''), wf = KHOD.wh||'', out = [];
+    for (var i=0;i<KHOD.rows.length;i++){
+      var r = KHOD.rows[i]; if (!r._w) { r._w = KHOM.words((r.c||'')+' '+(r.n||'')); r._s = r._w.join(''); }
+      if (wf && r.wh!==wf) continue;
+      if (KHOD.have && !(r.q>0)) continue;
+      if (w.length && !w.every(function(x){ return r._s.indexOf(x) >= 0; })) continue;
+      out.push(r);
+    }
+    var so = KHOD.sort||'', dir = KHOD.sdir||1;
+    if (so) out = out.slice().sort(function(a, b){
+      var x = so==='q' ? (+a.q||0) - (+b.q||0) : String(so==='wh' ? a.wh : (a[so]||'')).localeCompare(String(so==='wh' ? b.wh : (b[so]||'')), 'vi');
+      return x * dir;
+    });
+    return out;
   }
   function khoResults(q){
     if (!khoHas()) return '<div class="empty-note">Chưa có dữ liệu kho.</div>';
-    var w = KHOM.words(q); if (!w.length) return '<div class="pqd-cap">Gõ vào ô trên để tra tồn kho.</div>';
-    var out = [];
-    for (var i=0;i<KHOD.rows.length && out.length<60;i++){
-      var r = KHOD.rows[i]; if (!r._w) { r._w = KHOM.words((r.c||'')+' '+(r.n||'')); r._s = r._w.join(''); }
-      var ok = w.every(function(x){ return r._s.indexOf(x) >= 0; });
-      if (ok) out.push(r);
-    }
-    if (!out.length) return '<div class="empty-note">Không thấy mặt hàng nào khớp.</div>';
-    return '<div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th>Kho</th><th>Mã</th><th>Tên hàng</th><th>ĐVT</th><th class="r">Tồn</th></tr></thead><tbody>'+
-      out.map(function(r){ return '<tr><td class="pqd-cap">'+esc(String(r.wh||'').replace(/^Kho\s*/i,''))+'</td><td class="num">'+esc(r.c||'')+'</td><td>'+esc(r.n||'')+'</td><td>'+esc(r.u||'')+'</td><td class="r"><b style="color:var('+(r.q>0?'--good,#1f8a4c':'--bad,#c0362c')+');">'+esc(String(r.q))+'</b></td></tr>'; }).join('')+'</tbody></table></div>';
+    var cnt = {}, whs = [];
+    KHOD.rows.forEach(function(r){ if (!(r.wh in cnt)){ cnt[r.wh] = 0; whs.push(r.wh); } cnt[r.wh]++; });
+    var wf = KHOD.wh||'', list = khoList(q), so = KHOD.sort||'', dir = KHOD.sdir||1;
+    var h = '<div class="pqd-bar" style="padding:0 0 8px;flex-wrap:wrap;gap:6px;">'+
+      '<button class="btn btn-sm'+(!wf?' btn-primary':'')+'" type="button" data-kho-wh="">Tất cả '+KHOD.rows.length+'</button>'+
+      whs.map(function(x){ return '<button class="btn btn-sm'+(wf===x?' btn-primary':'')+'" type="button" data-kho-wh="'+esc(x)+'">'+esc(khoWhShort(x))+' '+cnt[x]+'</button>'; }).join('')+
+      '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;margin-left:8px;"><input type="checkbox" id="khoHave"'+(KHOD.have?' checked':'')+'> Chỉ hiện dòng còn tồn</label>'+
+      '<span style="flex:1"></span><span class="pqd-cap">Đang hiện <b>'+list.length+'</b> dòng</span><button class="btn btn-sm" type="button" data-kho-copy="1" title="Chép các dòng đang hiện, dán vào Excel">Chép ra Excel</button></div>';
+    if (!list.length) return h + '<div class="empty-note">Không có dòng nào khớp.</div>';
+    var th = function(k, t, cls){ return '<th'+(cls?' class="'+cls+'"':'')+' data-kho-sort="'+k+'" style="cursor:pointer;background:#fff;box-shadow:0 1px 0 var(--border,#dde1dd);" title="Bấm để xếp">'+t+(so===k ? (dir>0?' ▲':' ▼') : '')+'</th>'; };
+    return h + '<div class="table-wrap" style="border:1px solid var(--border,#dde1dd);border-radius:8px;max-height:calc(100vh - 260px);overflow:auto;"><table class="mrp-table pqd-table"><thead style="top:0;position:sticky;z-index:2;"><tr><th style="width:44px;background:#fff;box-shadow:0 1px 0 var(--border,#dde1dd);">#</th>'+th('wh','Kho')+th('c','Mã')+th('n','Tên hàng')+th('u','ĐVT')+th('q','Tồn','r')+'</tr></thead><tbody>'+
+      list.map(function(r, i){ var z = !(r.q>0); return '<tr'+(z?' style="background:rgba(192,54,44,.06);"':'')+'><td class="pqd-cap">'+(i+1)+'</td><td class="pqd-cap">'+esc(khoWhShort(r.wh))+'</td><td class="num">'+esc(r.c||'')+'</td><td>'+esc(r.n||'')+'</td><td>'+esc(r.u||'')+'</td><td class="r"><b style="color:var('+(z?'--bad,#c0362c':'--good,#1f8a4c')+');">'+esc(fmtNum(r.q)||String(r.q))+'</b></td></tr>'; }).join('')+'</tbody></table></div>';
   }
+  function khoRedraw(){ var r = document.getElementById('khoRes'); if (r) r.innerHTML = khoResults(KHOD.q||''); }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('[data-kho-wh],[data-kho-sort],[data-kho-copy]') : null; if (!b) return;
+    if (b.hasAttribute('data-kho-wh')){ KHOD.wh = b.getAttribute('data-kho-wh'); return khoRedraw(); }
+    if (b.hasAttribute('data-kho-sort')){ var k = b.getAttribute('data-kho-sort'); if (KHOD.sort===k) KHOD.sdir = -(KHOD.sdir||1); else { KHOD.sort = k; KHOD.sdir = k==='q' ? -1 : 1; } return khoRedraw(); }
+    var t = 'Kho\tMã\tTên hàng\tĐVT\tTồn\n' + khoList(KHOD.q||'').map(function(r){ return [khoWhShort(r.wh), r.c||'', r.n||'', r.u||'', r.q].join('\t'); }).join('\n');
+    var done = function(){ toast('Đã chép '+khoList(KHOD.q||'').length+' dòng — dán vào Excel', 2500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function(){ window.prompt('Chép thủ công:', t); });
+    else window.prompt('Chép thủ công:', t);
+  });
+  document.addEventListener('change', function(e){ if (e.target && e.target.id==='khoHave'){ KHOD.have = e.target.checked; khoRedraw(); } });
   function khoUpload(key, file){
     var msg = function(t, bad){ var m = document.getElementById('khoMsg'); if (m){ m.style.color = bad ? 'var(--bad,#c0362c)' : 'var(--good,#1f8a4c)'; m.textContent = t; } };
     msg('Đang đọc file…');
