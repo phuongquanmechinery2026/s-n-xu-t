@@ -1660,7 +1660,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-08a-rt';
+  var BUILD_ID = '2026-12-08b-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -11812,7 +11812,7 @@ function stockMatch(name, spec, rows) {
     ['cokhi','dien'].forEach(function(k){
       var d = (KHOD.docs||{})[k]; if (!d || !d.rows) return;
       var wh = d.name || (k==='dien' ? 'Kho Tổ Điện' : 'Kho Cơ Khí');
-      d.rows.forEach(function(r){ rows.push({c:r.c, n:r.n, u:r.u, q:r.q, wh:wh}); });
+      d.rows.forEach(function(r){ rows.push({c:r.c, n:r.n, u:r.u, q:r.q, wh:r.wh || wh}); });
     });
     KHOD.rows = rows; KHOD.cache = {};
   }
@@ -11849,8 +11849,9 @@ function stockMatch(name, spec, rows) {
     var docs = KHOD.docs||{}, h = '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2>Tồn kho thực tế — để so sánh có / không</h2><span class="pqd-cap">Dùng cho yêu cầu mua / xuất từ Zalo: mặt hàng nào kho đã có thì báo ngay</span></div><div class="panel-body" style="padding:12px 16px;">';
     h += '<div class="pqd-bar" style="padding:0 0 10px;flex-wrap:wrap;gap:18px;">';
     [['cokhi','Kho Cơ Khí'],['dien','Kho Tổ Điện']].forEach(function(w){
-      var d = docs[w[0]], n = d && d.rows ? d.rows.length : 0, have = d && d.rows ? d.rows.filter(function(r){ return r.q>0; }).length : 0;
-      h += '<div style="min-width:260px;"><b>'+w[1]+'</b><div class="pqd-cap">'+(n ? n+' mặt hàng · còn tồn '+have+' · nạp '+esc(d.at||'')+'<br>'+esc(d.period||'') : 'Chưa nạp dữ liệu')+'</div>'+
+      var d = docs[w[0]], rs = d && d.rows ? d.rows : [], xs = rs.filter(function(r){ return r.wh; }), mn = rs.filter(function(r){ return !r.wh; }), n = mn.length, have = mn.filter(function(r){ return r.q>0; }).length;
+      var xw = {}; xs.forEach(function(r){ xw[r.wh] = (xw[r.wh]||0) + 1; });
+      h += '<div style="min-width:260px;"><b>'+w[1]+'</b><div class="pqd-cap">'+(n ? n+' mặt hàng · còn tồn '+have+' · nạp '+esc(d.at||'')+'<br>'+esc(d.period||'') : 'Chưa nạp dữ liệu')+(xs.length ? '<br>Kèm kho khác: '+Object.keys(xw).map(function(k){ return esc(k)+' '+xw[k]+' dòng'; }).join(', ') : '')+'</div>'+
         '<label class="btn btn-sm" style="margin-top:6px;cursor:pointer;">Nạp lại từ Excel…<input type="file" accept=".xlsx,.xls" style="display:none;" data-kho-up="'+w[0]+'"></label></div>';
     });
     h += '</div><div class="pqd-cap" id="khoMsg" style="min-height:18px;"></div>';

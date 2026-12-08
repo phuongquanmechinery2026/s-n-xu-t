@@ -25,8 +25,21 @@ function khoCodes(words, loose) { // ma ky hieu: co chu so, dai >= 4 (23228, h23
 }
 // rows: [{c,n,u,q,wh}] ; tra ve toi da 3 dong gan nhat: [{c,n,u,q,wh,score}]
 function khoNumsOf(t) { var s = stripD(t).replace(/(?:\bx\s*)?\b\d+\s*(?:cai|chiec|o|cay|bo|soi|cuon|tam|con|cap|doi|qua|bao|thung|lo|chai)\b/g, ' '); return (s.match(/\d+/g) || []).map(function (v) { return String(parseInt(v, 10)); }); }
+// 08/12 (chi Hoi nhanh): ten ngan ("Con lăn phi 60") -> moi chu cua TEN HANG deu co trong cau hoi + so khop
+function khoCover(q, rows) {
+  var qw = khoWords(q), qn = khoNumsOf(q), out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i], w = khoWords(r.n || ''), rt = w.filter(function (x) { return !/\d/.test(x) && x.length >= 3 && !KHO_STOP[x]; });
+    if (!rt.length || !rt.every(function (x) { return qw.indexOf(x) >= 0; })) continue;
+    var rn = khoNumsOf(r.n || '');
+    if (rn.length && qn.length && !rn.some(function (v) { return qn.indexOf(v) >= 0; })) continue;
+    out.push({ c: r.c, n: r.n, u: r.u, q: r.q, wh: r.wh, score: rt.length + (rn.length && qn.length ? 1 : 0) });
+  }
+  out.sort(function (x, y) { return y.score - x.score || y.q - x.q; });
+  return out.slice(0, 5);
+}
 function stockMatch(name, spec, rows, loose) {
-  if (loose) { var st0 = stockMatch(name, spec, rows); if (st0.length) return st0; }
+  if (loose === true) { var st0 = stockMatch(name, spec, rows); if (st0.length) return st0; var st1 = stockMatch(name, spec, rows, 2); if (st1.length || loose === 2) return st1; return khoCover(name, rows); }
   var qw = khoWords(String(name || '') + ' ' + String(spec || ''));
   if (!qw.length || !rows || !rows.length) return [];
   var qcodes = khoCodes(qw, loose);

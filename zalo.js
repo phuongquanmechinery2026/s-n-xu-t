@@ -536,7 +536,7 @@ module.exports = function (ctx) {
   /* ---------------- Ton kho (so sanh co / khong) ---------------- */
   function khoRows() {
     const K = ctx.loadColl('kho'); let rows = [];
-    ['cokhi', 'dien'].forEach(function (k) { const d = K[k]; if (d && d.rows) { const wh = d.name || (k === 'dien' ? 'Kho Tổ Điện' : 'Kho Cơ Khí'); d.rows.forEach(function (r) { rows.push({ c: r.c, n: r.n, u: r.u, q: r.q, wh: wh }); }); } });
+    ['cokhi', 'dien'].forEach(function (k) { const d = K[k]; if (d && d.rows) { const wh = d.name || (k === 'dien' ? 'Kho Tổ Điện' : 'Kho Cơ Khí'); d.rows.forEach(function (r) { rows.push({ c: r.c, n: r.n, u: r.u, q: r.q, wh: r.wh || wh }); }); } });
     return rows;
   }
   function stockFor(it, rows) {
