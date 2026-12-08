@@ -13,15 +13,23 @@ function khoWords(s) {
   var t = stripD(s).replace(/[^a-z0-9]+/g, ' ').trim();
   return t ? t.split(' ') : [];
 }
-function khoCodes(words) { // ma ky hieu: co chu so, dai >= 4 (23228, h2328, kcly550...)
-  return words.filter(function (w) { return /\d/.test(w) && w.length >= 4; });
+function khoCodes(words, loose) { // ma ky hieu: co chu so, dai >= 4 (23228, h2328, kcly550...)
+  var out = words.filter(function (w) { return /\d/.test(w) && w.length >= 4; });
+  if (!loose) return out;
+  // 08/12 (chi Hoi nhanh, loose): "UCP 212" go tach -> ghep "ucp212" de khop ma kho BI.UCP212
+  for (var i = 0; i + 1 < words.length; i++) {
+    var a = words[i], b = words[i + 1];
+    if (/^[a-z]{2,5}$/.test(a) && !KHO_STOP[a] && /^\d{2,}[a-z]*$/.test(b) && out.indexOf(a + b) < 0) out.push(a + b);
+  }
+  return out;
 }
 // rows: [{c,n,u,q,wh}] ; tra ve toi da 3 dong gan nhat: [{c,n,u,q,wh,score}]
 function khoNumsOf(t) { var s = stripD(t).replace(/(?:\bx\s*)?\b\d+\s*(?:cai|chiec|o|cay|bo|soi|cuon|tam|con|cap|doi|qua|bao|thung|lo|chai)\b/g, ' '); return (s.match(/\d+/g) || []).map(function (v) { return String(parseInt(v, 10)); }); }
-function stockMatch(name, spec, rows) {
+function stockMatch(name, spec, rows, loose) {
+  if (loose) { var st0 = stockMatch(name, spec, rows); if (st0.length) return st0; }
   var qw = khoWords(String(name || '') + ' ' + String(spec || ''));
   if (!qw.length || !rows || !rows.length) return [];
-  var qcodes = khoCodes(qw);
+  var qcodes = khoCodes(qw, loose);
   var qtext = qw.filter(function (w) { return !/\d/.test(w) && w.length >= 3 && !KHO_STOP[w]; });
   var out = [], qn = khoNumsOf(String(name || '') + ' ' + String(spec || ''));
   for (var i = 0; i < rows.length; i++) {
@@ -30,7 +38,7 @@ function stockMatch(name, spec, rows) {
     var rw = r._w, score = 0, tw = 0;
     if (qcodes.length) {
       var hit = 0;
-      for (var a = 0; a < qcodes.length; a++) { if (rw.indexOf(qcodes[a]) >= 0 || (/^\d+$/.test(qcodes[a]) && r._s.indexOf(qcodes[a]) >= 0)) hit++; }
+      for (var a = 0; a < qcodes.length; a++) { if (rw.indexOf(qcodes[a]) >= 0 || ((/^\d+$/.test(qcodes[a]) || (loose && /^[a-z]{2,5}\d/.test(qcodes[a]))) && r._s.indexOf(qcodes[a]) >= 0)) hit++; }
       if (hit === 0) continue;
       score = 2 + hit / qcodes.length;
       for (var b = 0; b < qtext.length; b++) { if (rw.indexOf(qtext[b]) >= 0) tw++; }

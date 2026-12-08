@@ -1660,7 +1660,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-07m-rt';
+  var BUILD_ID = '2026-12-08a-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3359,7 +3359,7 @@
     var plain = stripDiacritics(raw);
     if (/^tien\s*do/.test(plain)) return true;
     if (/^cum\s*\d*$/.test(plain)) return true;
-    if (/\d\s*%\s*\)?\s*$/.test(raw)) return true;                       // "…100%)"
+    if (/\d\s*%\s*\)?\s*$/.test(raw) && !/[\(\[]/.test(raw) && (/\)\s*$/.test(raw) || raw.length < 25)) return true; // mảnh "…100%)" (tên thật có mở ngoặc thì giữ)
     if (/[\)\]]\s*$/.test(raw) && !/[\(\[]/.test(raw) && raw.length < 30) return true; // "Loan)"
     if (/^[\d\s%().,\-–—:+]+$/.test(raw)) return true;                   // chỉ số / ký hiệu
     if (plain.replace(/[^a-z]/gi,'').length < 3) return true;            // quá ít chữ cái

@@ -437,9 +437,13 @@ module.exports = function (ctx) {
     const tasks = [];
     Object.keys(T).forEach(function (id) { const x = T[id]; if (x && x.status !== 'Xong' && tasks.length < 120) tasks.push((x.code || '') + ': ' + String(x.title || '').slice(0, 70) + ' | ' + (x.who || 'chưa có người') + (x.team ? ' (' + x.team + ')' : '') + (x.date ? ' | hạn ' + x.date : '') + ' | ' + (x.status || '')); });
     const prs = Object.keys(P).sort().slice(-15).map(function (id) { const x = P[id]; return id + ' | ' + (x.status || '') + ' | ' + (x.date || '') + ' | ' + ((x.lines || []).length) + ' dòng | ' + (x.by || ''); });
-    let stock = [];
-    try { stock = RULES.stockMatch(q, '', khoRows()).slice(0, 6).map(function (x) { return x.n + ' | tồn ' + x.q + ' ' + (x.u || '') + ' | ' + x.wh; }); } catch (e) {}
-    return 'ĐƠN ĐANG LÀM (' + ord.length + '):\n' + ord.join('\n') + '\n\nVẬT TƯ CẦN MUA / CHƯA CÓ (' + mats.length + ' dòng đầu):\n' + mats.join('\n') + '\n\nVIỆC ĐANG MỞ (' + tasks.length + '):\n' + tasks.join('\n') + '\n\nPHIẾU ĐỀ NGHỊ MUA GẦN ĐÂY:\n' + prs.join('\n') + (stock.length ? '\n\nTỒN KHO LIÊN QUAN ĐẾN CÂU HỎI:\n' + stock.join('\n') : '');
+    let stock = [], kinfo = '';
+    try {
+      const K = ctx.loadColl('kho'), kr = khoRows();
+      kinfo = ['cokhi', 'dien'].map(function (k) { const d = K[k]; return d && d.rows ? (d.name || k) + ' ' + d.rows.length + ' dòng, cập nhật ' + (d.at || '?') : ''; }).filter(Boolean).join('; ');
+      stock = RULES.stockMatch(q, '', kr, true).map(function (x) { return (x.c ? x.c + ' · ' : '') + x.n + ' | tồn ' + x.q + ' ' + (x.u || '') + ' | ' + x.wh; });
+    } catch (e) {}
+    return 'ĐƠN ĐANG LÀM (' + ord.length + '):\n' + ord.join('\n') + '\n\nVẬT TƯ CẦN MUA / CHƯA CÓ (' + mats.length + ' dòng đầu):\n' + mats.join('\n') + '\n\nVIỆC ĐANG MỞ (' + tasks.length + '):\n' + tasks.join('\n') + '\n\nPHIẾU ĐỀ NGHỊ MUA GẦN ĐÂY:\n' + prs.join('\n') + '\n\nTỒN KHO (MISA: ' + (kinfo || 'chưa có dữ liệu kho') + ') — dòng khớp câu hỏi:\n' + (stock.length ? stock.join('\n') : '(máy tra không thấy dòng nào khớp tên/mã trong câu hỏi)');
   }
   function aiAsk(q, history) {
     const c = cfg();
@@ -455,7 +459,7 @@ module.exports = function (ctx) {
     });
     if (msgs.length && msgs[msgs.length - 1].role === 'user') msgs.pop();
     msgs.push({ role: 'user', content: q });
-    const sys = 'Bạn là trợ lý hỏi đáp của Nhà máy Phương Quân (cơ khí và điện), trả lời cho anh Quốc (chủ) và nhân viên. Hôm nay là ' + vnToday() + '. Chỉ dựa vào DỮ LIỆU NHÀ MÁY bên dưới; không bịa; nếu dữ liệu không có thì nói rõ "không có trong dữ liệu". Trả lời tiếng Việt, ngắn gọn, đi thẳng vào ý, dạng gạch đầu dòng nếu có nhiều mục, kèm số liệu. Khi nhắc đơn thì viết mã dạng 2026-187. Không dùng bảng markdown.';
+    const sys = 'Bạn là trợ lý hỏi đáp của Nhà máy Phương Quân (cơ khí và điện), trả lời cho anh Quốc (chủ) và nhân viên. Hôm nay là ' + vnToday() + '. Chỉ dựa vào DỮ LIỆU NHÀ MÁY bên dưới; không bịa; nếu dữ liệu không có thì nói rõ "không có trong dữ liệu". Hỏi kho còn/không: chỉ dựa vào mục TỒN KHO; có dòng khớp thì nêu mã, tên, số tồn, kho; không có dòng khớp thì nói "máy tra kho không thấy" (KHÔNG khẳng định kho không có) và nhắc ghi rõ mã (ví dụ UCP212) hoặc nhờ thủ kho kiểm. Trả lời tiếng Việt, ngắn gọn, đi thẳng vào ý, dạng gạch đầu dòng nếu có nhiều mục, kèm số liệu. Khi nhắc đơn thì viết mã dạng 2026-187. Không dùng bảng markdown.';
     const payload = { model: c.model, max_tokens: 900, system: [{ type: 'text', text: sys }, { type: 'text', text: 'DỮ LIỆU NHÀ MÁY (lúc này):\n' + askSnapshot(q).slice(0, 60000), cache_control: { type: 'ephemeral' } }], messages: msgs };
     return request(c.aiBase + '/v1/messages', { method: 'POST', timeout: 60000, headers: { 'content-type': 'application/json', 'x-api-key': c.aiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(payload) }).then(function (r) {
       const j = jsonOf(r);
@@ -946,7 +950,7 @@ module.exports = function (ctx) {
     if (buyIsSection(m)) return false;
     const raw = String(m.name).trim(), n = noDau(raw);
     if (/van\s*chuyen|lap\s*dat|chuyen\s*giao\s*cong\s*nghe/.test(n)) return false;
-    if (/^tien\s*do/.test(n) || /^cum\s*\d*$/.test(n) || /\d\s*%\s*\)?\s*$/.test(raw) || (/[\)\]]\s*$/.test(raw) && !/[\(\[]/.test(raw) && raw.length < 30) || /^[\d\s%().,\-\u2013\u2014:+]+$/.test(raw) || n.replace(/[^a-z]/g, '').length < 3) return false;
+    if (/^tien\s*do/.test(n) || /^cum\s*\d*$/.test(n) || (/\d\s*%\s*\)?\s*$/.test(raw) && !/[\(\[]/.test(raw) && (/\)\s*$/.test(raw) || raw.length < 25)) || (/[\)\]]\s*$/.test(raw) && !/[\(\[]/.test(raw) && raw.length < 30) || /^[\d\s%().,\-\u2013\u2014:+]+$/.test(raw) || n.replace(/[^a-z]/g, '').length < 3) return false;
     return true;
   }
   function buyOrderOpen(o) {
