@@ -441,7 +441,8 @@ module.exports = function (ctx) {
     try {
       const K = ctx.loadColl('kho'), kr = khoRows();
       kinfo = ['cokhi', 'dien'].map(function (k) { const d = K[k]; return d && d.rows ? (d.name || k) + ' ' + d.rows.length + ' dòng, cập nhật ' + (d.at || '?') : ''; }).filter(Boolean).join('; ');
-      stock = RULES.stockMatch(q, '', kr, true).map(function (x) { return (x.c ? x.c + ' · ' : '') + x.n + ' | tồn ' + x.q + ' ' + (x.u || '') + ' | ' + x.wh; });
+      const kx = {}; kr.forEach(function (r) { kx[r.wh + '|' + r.c] = r; });
+      stock = RULES.stockMatch(q, '', kr, true).map(function (x) { const r = kx[x.wh + '|' + x.c] || x; return (x.c ? x.c + ' · ' : '') + x.n + ' | còn dùng được ' + x.q + ' ' + (x.u || '') + (r.h ? ' (tồn MISA ' + r.q0 + ', đã giữ ' + r.h + ' cho đơn chưa giao)' : '') + ' | ' + x.wh; });
     } catch (e) {}
     return 'ĐƠN ĐANG LÀM (' + ord.length + '):\n' + ord.join('\n') + '\n\nVẬT TƯ CẦN MUA / CHƯA CÓ (' + mats.length + ' dòng đầu):\n' + mats.join('\n') + '\n\nVIỆC ĐANG MỞ (' + tasks.length + '):\n' + tasks.join('\n') + '\n\nPHIẾU ĐỀ NGHỊ MUA GẦN ĐÂY:\n' + prs.join('\n') + '\n\nTỒN KHO (MISA: ' + (kinfo || 'chưa có dữ liệu kho') + ') — dòng khớp câu hỏi:\n' + (stock.length ? stock.join('\n') : '(máy tra không thấy dòng nào khớp tên/mã trong câu hỏi)');
   }
@@ -534,9 +535,23 @@ module.exports = function (ctx) {
   }
 
   /* ---------------- Ton kho (so sanh co / khong) ---------------- */
+  // 08d: so luong da giu cho don chua giao (m.khoHold do app ghi; bo dong da bam Da xuat kho)
+  function khoHeldMap() {
+    const O = ctx.loadColl('orders'), h = {};
+    Object.keys(O).forEach(function (id) {
+      const o = O[id]; if (!o || o.legacy || o.shop) return;
+      const its = (o.items || []).filter(function (i) { return i && i.status; });
+      if (its.length && its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
+      (o.materials || []).forEach(function (m) {
+        const k = m && m.khoHold; if (!k || m.khoOut || !/^(da co|co tai kho)/.test(stripD(m.status || '').trim())) return;
+        const key = String(k.wh || '') + '|' + String(k.c || ''); h[key] = (h[key] || 0) + (Number(k.q) || 0);
+      });
+    });
+    return h;
+  }
   function khoRows() {
-    const K = ctx.loadColl('kho'); let rows = [];
-    ['cokhi', 'dien'].forEach(function (k) { const d = K[k]; if (d && d.rows) { const wh = d.name || (k === 'dien' ? 'Kho Tổ Điện' : 'Kho Cơ Khí'); d.rows.forEach(function (r) { rows.push({ c: r.c, n: r.n, u: r.u, q: r.q, wh: r.wh || wh }); }); } });
+    const K = ctx.loadColl('kho'); let rows = []; const H = khoHeldMap();
+    ['cokhi', 'dien'].forEach(function (k) { const d = K[k]; if (d && d.rows) { const wh = d.name || (k === 'dien' ? 'Kho Tổ Điện' : 'Kho Cơ Khí'); d.rows.forEach(function (r) { const w2 = r.wh || wh, hq = H[w2 + '|' + (r.c || '')] || 0; rows.push({ c: r.c, n: r.n, u: r.u, q: (Number(r.q) || 0) - hq, q0: r.q, h: hq, wh: w2 }); }); } });
     return rows;
   }
   function stockFor(it, rows) {

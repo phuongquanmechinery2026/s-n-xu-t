@@ -1660,7 +1660,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-08c-rt';
+  var BUILD_ID = '2026-12-08d-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -11825,12 +11825,31 @@ function stockMatch(name, spec, rows) {
       .catch(function(e){ KHOD.docs = KHOD.docs||{}; KHOD.err = (e && e.message) || 'lỗi'; })
       .then(function(){ KHOD.loading = false; KHOD.at = Date.now(); if ((STATE.view==='xuat' || STATE.view==='kho') && !pqxTyping() && !document.querySelector('.modal-backdrop')) renderAll(); });
   }
+  /* 08d: GIỮ KHO — dòng VT "Đã có / Có tại kho" khớp CHẮC 1 mã kho thì app NHỚ vào m.khoHold {c,wh,n,q,at}.
+     Còn dùng = tồn MISA − đã giữ (đơn CHƯA GIAO, dòng chưa bấm "Đã xuất kho"). Đơn giao xong → tự thôi giữ. */
+  function khoHoldKey(c, wh){ return String(wh||'')+'|'+String(c||''); }
+  function khoHoldSt(x){ return /^(da co|co tai kho)/.test(stripDiacritics(String(x.status||'').trim())); }
+  function khoHoldOrders(){ return activeOrders().filter(function(o){ return !o.shop && rollupStatus(o)!=='ĐÃ GIAO'; }); }
+  function khoHeld(force){
+    if (!force && KHOD.hm && Date.now()-KHOD.hmAt < 1500) return KHOD.hm;
+    var m = {};
+    khoHoldOrders().forEach(function(o){ (o.materials||[]).forEach(function(x, i){
+      var h = x && x.khoHold; if (!h || x.khoOut || !khoHoldSt(x)) return;
+      var k = khoHoldKey(h.c, h.wh); if (!m[k]) m[k] = {q:0, list:[]};
+      m[k].q += (+h.q||0); m[k].list.push({o:o, i:i, q:(+h.q||0)});
+    }); });
+    KHOD.hm = m; KHOD.hmAt = Date.now(); KHOD.cache = {}; return m;
+  }
+  function khoHoldAdd(o, i, x){ var m = khoHeld(), h = x.khoHold, k = khoHoldKey(h.c, h.wh); if (!m[k]) m[k] = {q:0, list:[]}; m[k].q += (+h.q||0); m[k].list.push({o:o, i:i, q:(+h.q||0)}); KHOD.hmAt = Date.now(); }
+  function khoHeldOf(r){ var h = khoHeld()[khoHoldKey(r.c, r.wh)]; return h ? h.q : 0; }
+  function khoAvail(r){ return (+r.q||0) - khoHeldOf(r); }
   function khoFor(it){
     if (!khoHas() || !(it && String(it.name||'').trim())) return null;
     var key = (it.name||'')+'|'+(it.spec||'');
+    khoHeld();
     if (KHOD.cache[key]) return KHOD.cache[key];
     var c = KHOM.match(it.name, it.spec, KHOD.rows);
-    var have = c.filter(function(x){ return x.q > 0; });
+    var have = c.filter(function(x){ return khoAvail(x) > 0; });
     return KHOD.cache[key] = {st: have.length ? 'co' : (c.length ? 'het' : 'khong'), c: c.slice(0,2)};
   }
   function khoBadge(it){
@@ -11838,11 +11857,11 @@ function stockMatch(name, spec, rows) {
     if (!f) return '<span class="pqd-cap">'+(KHOD.at ? 'chưa có dữ liệu kho' : '…')+'</span>';
     var tip = f.c.map(function(x){ return x.n+' — '+x.q+' '+(x.u||'')+' ('+String(x.wh||'').replace(/^Kho\s*/i,'')+')'; }).join('\n');
     if (f.st==='khong') return '<span class="drw-b" title="Không thấy mặt hàng giống trong 2 kho">Không thấy trong kho</span>';
-    var b = f.c.filter(function(x){ return x.q>0; })[0] || f.c[0];
+    var b = f.c.filter(function(x){ return khoAvail(x)>0; })[0] || f.c[0], bh = khoHeldOf(b);
     var short = esc((b.n||'').slice(0,34))+(String(b.n||'').length>34?'…':'');
     return f.st==='co'
-      ? '<span class="drw-b ok" title="'+esc(tip)+'">Kho CÓ '+esc(String(b.q))+' '+esc(b.u||'')+'</span><div class="pqd-cap" style="font-size:11px;">'+short+' · '+esc(String(b.wh||'').replace(/^Kho\s*/i,''))+'</div>'
-      : '<span class="drw-b warn" title="'+esc(tip)+'">Kho hết (0)</span><div class="pqd-cap" style="font-size:11px;">'+short+'</div>';
+      ? '<span class="drw-b ok" title="'+esc(tip)+'">Kho CÓ '+esc(String(khoAvail(b)))+' '+esc(b.u||'')+(bh ? ' (MISA '+esc(String(b.q))+', đã giữ '+esc(String(bh))+')' : '')+'</span><div class="pqd-cap" style="font-size:11px;">'+short+' · '+esc(String(b.wh||'').replace(/^Kho\s*/i,''))+'</div>'
+      : '<span class="drw-b warn" title="'+esc(tip)+'">'+(bh ? 'Kho hết — '+esc(String(bh))+' đã giữ cho đơn khác' : 'Kho hết (0)')+'</span><div class="pqd-cap" style="font-size:11px;">'+short+'</div>';
   }
   function khoPanel(){
     khoLoad(false);
@@ -11865,13 +11884,13 @@ function stockMatch(name, spec, rows) {
     for (var i=0;i<KHOD.rows.length;i++){
       var r = KHOD.rows[i]; if (!r._w) { r._w = KHOM.words((r.c||'')+' '+(r.n||'')); r._s = r._w.join(''); }
       if (wf && r.wh!==wf) continue;
-      if (KHOD.have && !(r.q>0)) continue;
+      if (KHOD.have && !(khoAvail(r)>0)) continue;
       if (w.length && !w.every(function(x){ return r._s.indexOf(x) >= 0; })) continue;
       out.push(r);
     }
     var so = KHOD.sort||'', dir = KHOD.sdir||1;
     if (so) out = out.slice().sort(function(a, b){
-      var x = so==='q' ? (+a.q||0) - (+b.q||0) : String(so==='wh' ? a.wh : (a[so]||'')).localeCompare(String(so==='wh' ? b.wh : (b[so]||'')), 'vi');
+      var x = so==='q' ? (+a.q||0) - (+b.q||0) : so==='a' ? khoAvail(a) - khoAvail(b) : so==='h' ? khoHeldOf(a) - khoHeldOf(b) : String(so==='wh' ? a.wh : (a[so]||'')).localeCompare(String(so==='wh' ? b.wh : (b[so]||'')), 'vi');
       return x * dir;
     });
     return out;
@@ -11884,19 +11903,35 @@ function stockMatch(name, spec, rows) {
     var h = '<div class="pqd-bar" style="padding:0 0 8px;flex-wrap:wrap;gap:6px;">'+
       '<button class="btn btn-sm'+(!wf?' btn-primary':'')+'" type="button" data-kho-wh="">Tất cả '+KHOD.rows.length+'</button>'+
       whs.map(function(x){ return '<button class="btn btn-sm'+(wf===x?' btn-primary':'')+'" type="button" data-kho-wh="'+esc(x)+'">'+esc(khoWhShort(x))+' '+cnt[x]+'</button>'; }).join('')+
-      '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;margin-left:8px;"><input type="checkbox" id="khoHave"'+(KHOD.have?' checked':'')+'> Chỉ hiện dòng còn tồn</label>'+
+      '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;margin-left:8px;"><input type="checkbox" id="khoHave"'+(KHOD.have?' checked':'')+'> Chỉ hiện dòng còn dùng được</label>'+
       '<span style="flex:1"></span><span class="pqd-cap">Đang hiện <b>'+list.length+'</b> dòng</span><button class="btn btn-sm" type="button" data-kho-copy="1" title="Chép các dòng đang hiện, dán vào Excel">Chép ra Excel</button></div>';
     if (!list.length) return h + '<div class="empty-note">Không có dòng nào khớp.</div>';
     var th = function(k, t, cls){ return '<th'+(cls?' class="'+cls+'"':'')+' data-kho-sort="'+k+'" style="cursor:pointer;background:#fff;box-shadow:0 1px 0 var(--border,#dde1dd);" title="Bấm để xếp">'+t+(so===k ? (dir>0?' ▲':' ▼') : '')+'</th>'; };
-    return h + '<div class="table-wrap" style="border:1px solid var(--border,#dde1dd);border-radius:8px;max-height:calc(100vh - 260px);overflow:auto;"><table class="mrp-table pqd-table"><thead style="top:0;position:sticky;z-index:2;"><tr><th style="width:44px;background:#fff;box-shadow:0 1px 0 var(--border,#dde1dd);">#</th>'+th('wh','Kho')+th('c','Mã')+th('n','Tên hàng')+th('u','ĐVT')+th('q','Tồn','r')+'</tr></thead><tbody>'+
-      list.map(function(r, i){ var z = !(r.q>0); return '<tr'+(z?' style="background:rgba(192,54,44,.06);"':'')+'><td class="pqd-cap">'+(i+1)+'</td><td class="pqd-cap">'+esc(khoWhShort(r.wh))+'</td><td class="num">'+esc(r.c||'')+'</td><td>'+esc(r.n||'')+'</td><td>'+esc(r.u||'')+'</td><td class="r"><b style="color:var('+(z?'--bad,#c0362c':'--good,#1f8a4c')+');">'+esc(fmtNum(r.q)||String(r.q))+'</b></td></tr>'; }).join('')+'</tbody></table></div>';
+    return h + '<div class="table-wrap" style="border:1px solid var(--border,#dde1dd);border-radius:8px;max-height:calc(100vh - 260px);overflow:auto;"><table class="mrp-table pqd-table"><thead style="top:0;position:sticky;z-index:2;"><tr><th style="width:44px;background:#fff;box-shadow:0 1px 0 var(--border,#dde1dd);">#</th>'+th('wh','Kho')+th('c','Mã')+th('n','Tên hàng')+th('u','ĐVT')+th('q','Tồn MISA','r')+th('h','Đã giữ cho đơn','r')+th('a','Còn dùng','r')+'</tr></thead><tbody>'+
+      list.map(function(r, i){
+        var hk = khoHoldKey(r.c, r.wh), hd = khoHeld()[hk], hq = hd ? hd.q : 0, av = (+r.q||0) - hq, z = !(av>0);
+        var tr = '<tr'+(z?' style="background:rgba(192,54,44,.06);"':'')+'><td class="pqd-cap">'+(i+1)+'</td><td class="pqd-cap">'+esc(khoWhShort(r.wh))+'</td><td class="num">'+esc(r.c||'')+'</td><td>'+esc(r.n||'')+'</td><td>'+esc(r.u||'')+'</td><td class="r">'+esc(fmtNum(r.q)||String(r.q))+'</td>'+
+          '<td class="r">'+(hq ? '<button class="lnk2" type="button" data-kho-held="'+esc(hk)+'" title="Xem đơn nào đang giữ">'+esc(fmtNum(hq)||String(hq))+' '+((KHOD.open||{})[hk]?'▴':'▾')+'</button>' : '<span class="pqd-cap">—</span>')+'</td>'+
+          '<td class="r"><b style="color:var('+(z?'--bad,#c0362c':'--good,#1f8a4c')+');">'+esc(fmtNum(av)||String(av))+'</b></td></tr>';
+        if (hd && (KHOD.open||{})[hk]) tr += '<tr><td></td><td colspan="7" style="background:var(--surface-2,#f4f6f5);padding:6px 10px;">'+hd.list.map(function(L){ var m = L.o.materials[L.i]||{};
+          return '<div style="display:flex;gap:10px;align-items:center;padding:2px 0;"><button class="lnk2" type="button" data-goto-vt="'+esc(L.o.id)+'">'+esc(L.o.code||L.o.id)+'</button><span>'+esc(String(m.name||'').slice(0,70))+'</span><b>'+esc(String(L.q))+' '+esc(m.unit||'')+'</b><span class="pqd-cap">'+esc(m.status||'')+(m.khoHold && m.khoHold.at ? ' · nhớ từ '+esc(fmtDate(m.khoHold.at)) : '')+'</span>'+
+            (khoCanEdit(L.o) ? '<button class="btn btn-sm" type="button" style="margin-left:auto;" data-kho-out="'+esc(L.o.id)+'|'+L.i+'" title="Kế toán đã làm phiếu xuất kho trên MISA cho dòng này → thôi giữ để khỏi trừ 2 lần">Đã xuất kho</button>' : '')+'</div>'; }).join('')+'</td></tr>';
+        return tr; }).join('')+'</tbody></table></div>';
   }
   function khoRedraw(){ var r = document.getElementById('khoRes'); if (r) r.innerHTML = khoResults(KHOD.q||''); }
   document.addEventListener('click', function(e){
-    var b = e.target.closest ? e.target.closest('[data-kho-wh],[data-kho-sort],[data-kho-copy]') : null; if (!b) return;
+    var b = e.target.closest ? e.target.closest('[data-kho-wh],[data-kho-sort],[data-kho-copy],[data-kho-held],[data-kho-out]') : null; if (!b) return;
+    if (b.hasAttribute('data-kho-held')){ KHOD.open = KHOD.open || {}; var hk = b.getAttribute('data-kho-held'); KHOD.open[hk] = !KHOD.open[hk]; return khoRedraw(); }
+    if (b.hasAttribute('data-kho-out')){
+      var p = b.getAttribute('data-kho-out').split('|'), oo = STATE.orders[p[0]], mm = oo && oo.materials && oo.materials[+p[1]];
+      if (!mm || !khoCanEdit(oo)) return;
+      if (!window.confirm('Dòng "'+mm.name+'" (đơn '+(oo.code||oo.id)+') đã XUẤT KHO trên MISA?\nWeb sẽ thôi giữ '+((mm.khoHold||{}).q||'')+' cho đơn này (MISA đã tự trừ).')) return;
+      mm.khoOut = pqxToday(); KHO_BUSY = true; try { patchOrder(oo.id, {materials:oo.materials}); } finally { KHO_BUSY = false; }
+      KHOD.hmAt = 0; return khoRedraw();
+    }
     if (b.hasAttribute('data-kho-wh')){ KHOD.wh = b.getAttribute('data-kho-wh'); return khoRedraw(); }
     if (b.hasAttribute('data-kho-sort')){ var k = b.getAttribute('data-kho-sort'); if (KHOD.sort===k) KHOD.sdir = -(KHOD.sdir||1); else { KHOD.sort = k; KHOD.sdir = k==='q' ? -1 : 1; } return khoRedraw(); }
-    var t = 'Kho\tMã\tTên hàng\tĐVT\tTồn\n' + khoList(KHOD.q||'').map(function(r){ return [khoWhShort(r.wh), r.c||'', r.n||'', r.u||'', r.q].join('\t'); }).join('\n');
+    var t = 'Kho\tMã\tTên hàng\tĐVT\tTồn MISA\tĐã giữ\tCòn dùng\n' + khoList(KHOD.q||'').map(function(r){ return [khoWhShort(r.wh), r.c||'', r.n||'', r.u||'', r.q, khoHeldOf(r), khoAvail(r)].join('\t'); }).join('\n');
     var done = function(){ toast('Đã chép '+khoList(KHOD.q||'').length+' dòng — dán vào Excel', 2500); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function(){ window.prompt('Chép thủ công:', t); });
     else window.prompt('Chép thủ công:', t);
@@ -13031,18 +13066,26 @@ function stockMatch(name, spec, rows) {
     var f = khoFor(m); if (!f || f.st!=='co') return null;
     var q = parseFloat(String(m.qty==null?'':m.qty).replace(',', '.')), mu = stripDiacritics(String(m.unit||'').trim()); var need = KHOM.words(String(m.name||'')+' '+String(m.spec||'')).filter(function(w){ return !/\d/.test(w) && w.length >= 3; }).length ? 3.5 : 3.0;
     for (var i = 0; i < f.c.length; i++){
-      var x = f.c[i]; if (!(x.q > 0)) continue;
+      var x = f.c[i], xa = khoAvail(x); if (!(xa > 0)) continue;
       if (!(x.score >= need || (x.score <= 1 && x.score >= 0.85))) continue;
       var xu = stripDiacritics(String(x.u||'').trim()); if (mu && xu && mu !== xu) continue;
-      if (!(q > 0) || x.q < q) continue;
+      if (!(q > 0) || xa < q) continue;
       var rn = khoNums(String(x.c||'')+' '+String(x.n||'')); if (!khoNums(String(m.name||'')+' '+String(m.spec||'')).every(function(v){ return rn.indexOf(v) >= 0; })) continue;
       return x;
     }
     return null;
   }
-  function khoAutoMark(o){
-    var done = [];
+  function khoAutoMark(o, holdOnly){
+    var done = [], held = 0;
     if (!o || !khoHas() || !khoCanEdit(o)) return done;
+    if (!o.shop && rollupStatus(o)!=='ĐÃ GIAO') (o.materials||[]).forEach(function(m, i){
+      if (!isRealMaterial(m) || m.khoHold || m.khoOut || !khoHoldSt(m) || String(m.supplier||'').trim()) return;
+      if (khoByDims(m)) return;
+      var x = khoSure(m); if (!x) return;
+      m.khoHold = {c:x.c||'', wh:x.wh||'', n:String(x.n||'').slice(0,80), q:parseFloat(String(m.qty).replace(',', '.'))||0, at:pqxToday(), auto:1};
+      khoHoldAdd(o, i, m); held++;
+    });
+    if (holdOnly){ if (held){ KHO_BUSY = true; try { patchOrder(o.id, {materials:o.materials}); } finally { KHO_BUSY = false; } } done.held = held; return done; }
     (o.materials||[]).forEach(function(m){
       if (!isRealMaterial(m)) return;
       var st = stripDiacritics(String(m.status||'').trim()); if (st && st !== 'chua xem' && st !== 'check') return;
@@ -13050,8 +13093,9 @@ function stockMatch(name, spec, rows) {
       var x = khoSure(m); if (!x) return;
       var tx = 'Kho còn '+fmtNum(x.q)+' '+(x.u||'')+' — '+String(x.n||'').slice(0,40)+' ('+String(x.wh||'').replace(/^Kho\s*/i,'')+')';
       m.status = KHO_TAG; m.note = m.note ? (String(m.note)+' · '+tx) : tx; done.push(m.name);
+      m.khoHold = {c:x.c||'', wh:x.wh||'', n:String(x.n||'').slice(0,80), q:parseFloat(String(m.qty).replace(',', '.'))||0, at:pqxToday()}; khoHoldAdd(o, o.materials.indexOf(m), m);
     });
-    if (done.length){ KHO_BUSY = true; try { patchOrder(o.id, {materials:o.materials}); } finally { KHO_BUSY = false; } }
+    if (done.length || held){ KHO_BUSY = true; try { patchOrder(o.id, {materials:o.materials}); } finally { KHO_BUSY = false; } }
     return done;
   }
   // gọi từ patchOrder khi có sửa vật tư: đợi gõ xong ~1 giây rồi kiểm kho 1 lần
@@ -13066,6 +13110,7 @@ function stockMatch(name, spec, rows) {
   function khoAutoAll(){
     if (!khoHas()) return 0; var n = 0;
     matOrders().forEach(function(o){ n += khoAutoMark(o).length; });
+    khoHoldOrders().forEach(function(o){ if (matOrders().indexOf(o) < 0) khoAutoMark(o, true); });
     if (n && !pqxTyping() && !document.querySelector('.modal-backdrop') && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))) renderAll();
     return n;
   }
