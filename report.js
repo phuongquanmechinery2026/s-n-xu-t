@@ -341,4 +341,49 @@ function designPng(list, base) {
   return g.png();
 }
 
-module.exports = { designPng: designPng, buildData: buildData, messages: messages, dashboardPng: dashboardPng, addDays: addDays, buildDien: buildDien, dienMessage: dienMessage };
+/* ---------- ảnh CƠ KHÍ CẦN SẢN XUẤT & LỊCH XUẤT HÀNG (tóm tắt, gửi nhóm công ty) ---------- */
+// list = [{code, title, due, total, dang, ngoai, chua}] mỗi đơn 1 dòng
+function prodPng(list, base) {
+  const W = 1400, X0 = 800, gw = W - 40 - X0, RH = 74;
+  let span = 14; list.forEach(function (o) { if (o.due) span = Math.max(span, diffDays(o.due, base) + 1); });
+  span = Math.min(70, Math.ceil(span / 7) * 7);
+  const cw = gw / span, top = 330, gh = 64 + list.length * RH + 14, H = top + gh + 80;
+  const g = new Canvas(W, H, [244, 247, 251]);
+  g.rect(0, 0, W, 140, NAVY);
+  g.text('CƠ KHÍ CẦN SẢN XUẤT & LỊCH XUẤT HÀNG', 40, 16, 46, [255, 255, 255], true);
+  g.text('Tính đến ' + dm(base) + '/' + base.slice(0, 4) + '  ·  ' + list.length + ' đơn', 40, 88, 28, [255, 214, 120], true);
+  const sum = function (k) { return list.reduce(function (s, o) { return s + o[k]; }, 0); };
+  [[sum('total'), 'máy/thiết bị cần sản xuất', NAVY], [sum('dang'), 'đang sản xuất', BLUE], [sum('ngoai'), 'gia công ngoài', ORG], [sum('chua'), 'chưa làm', MUTE]].forEach(function (t, i) {
+    const x = 40 + i * 335;
+    g.rrect(x, 160, 315, 120, 16, [255, 255, 255]); g.rrect(x, 160, 315, 120, 16, LINE, 2);
+    g.text(String(t[0]), x + 22, 164, 60, t[2], true); g.text(t[1], x + 22, 240, 24, MUTE, false);
+  });
+  g.text('Mỗi dòng một đơn  ·  thanh = thời gian còn lại đến ngày xuất hàng', 40, 294, 23, MUTE, false);
+  g.rrect(20, top, W - 40, gh, 16, [255, 255, 255]); g.rrect(20, top, W - 40, gh, 16, LINE, 2);
+  g.text('Đơn hàng', 40, top + 18, 23, MUTE, true);
+  g.text('Còn làm', X0 - 24, top + 18, 23, MUTE, true, 'r');
+  for (let i = 0; i < span; i += 7) { const x = X0 + i * cw; g.rect(x, top + 2, 1, gh - 4, LINE); g.text(dm(addDays(base, i)), x + 6, top + 20, 19, MUTE, false); }
+  let y = top + 64;
+  list.forEach(function (o, n) {
+    if (n % 2) g.rect(22, y, X0 - 24, RH - 4, [246, 249, 253]);
+    g.text(o.code, 40, y + 6, 27, BLUE, true);
+    g.text(g.fit(o.title || '', 20, false, 560), 40, y + 40, 20, INK, false);
+    g.text(String(o.total), X0 - 66, y + 4, 34, NAVY, true, 'r'); g.text('máy', X0 - 24, y + 16, 19, MUTE, false, 'r');
+    const parts = [o.dang ? o.dang + ' đang SX' : '', o.ngoai ? o.ngoai + ' GC ngoài' : '', o.chua ? o.chua + ' chưa làm' : ''].filter(Boolean).join(' · ');
+    g.text(parts, X0 - 24, y + 42, 18, MUTE, false, 'r');
+    if (!o.due) g.text('chưa có ngày xuất', X0 + 10, y + 20, 21, ORG, false);
+    else {
+      const d = diffDays(o.due, base), col = d < 0 ? RED : urgency(d)[0];
+      const label = d < 0 ? 'trễ ' + (-d) + ' ngày (' + dm(o.due) + ')' : 'xuất ' + dm(o.due) + ' · ' + d + ' ngày' + (d >= span ? ' →' : '');
+      const bw = d < 0 ? Math.max(cw, 8) : cw * Math.min(span, d + 1) - 6;
+      g.rrect(X0 + 3, y + 14, bw, 40, 8, col);
+      if (g.measure(label, 20, true) + 18 <= bw) g.text(label, X0 + 14, y + 20, 20, [255, 255, 255], true);
+      else g.text(label, X0 + bw + 14, y + 20, 20, col, true);
+    }
+    y += RH;
+  });
+  g.text('Nhà Máy Sản Xuất Phương Quân', 40, H - 52, 22, MUTE, false);
+  return g.png();
+}
+
+module.exports = { prodPng: prodPng, designPng: designPng, buildData: buildData, messages: messages, dashboardPng: dashboardPng, addDays: addDays, buildDien: buildDien, dienMessage: dienMessage };

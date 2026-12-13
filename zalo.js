@@ -1328,10 +1328,32 @@ module.exports = function (ctx) {
     const r = await (cfg3().token ? zaloCall3 : zaloCall)('sendPhoto', { chat_id: String(chatId), photo: url, caption: 'LỊCH THIẾT KẾ 2 TUẦN' });
     if (!sentOk(r)) throw new Error('Không gửi được biểu đồ thiết kế: ' + String((r && r.raw) || '').slice(0, 160));
   }
+  function sxChartPath() { return path.join(DATA_DIR, 'sx_chart.png'); }
+  function sxChart(today) {
+    today = today || vnToday();
+    const list = [];
+    xuongOrders().forEach(function (o) {
+      const rows = o.rows.filter(function (r) { return !r.done && r.st !== 'TẠM HOÃN'; }); if (!rows.length) return;
+      const c = function (f) { return rows.filter(f).length; };
+      const dang = c(function (r) { return r.st === 'ĐANG SẢN XUẤT'; }), ngoai = c(function (r) { return r.st === 'GIA CÔNG NGOÀI'; });
+      list.push({ code: o.code, title: o.name + (o.cust ? ' — ' + o.cust : ''), due: o.due, total: rows.length, dang: dang, ngoai: ngoai, chua: rows.length - dang - ngoai });
+    });
+    list.sort(function (a, b) { return String(a.due || '9999').localeCompare(String(b.due || '9999')) || a.code.localeCompare(b.code); });
+    return list.length ? REPORT.prodPng(list, today) : null;
+  }
+  async function sxSendChart(chatId) {
+    const png = sxChart(); if (!png) return;
+    fs.writeFileSync(sxChartPath(), png);
+    let token = xuongCfg('sx').token; if (!token) { token = crypto.randomBytes(12).toString('hex'); xuongPatch('sx', { token: token }); }
+    const url = cfg().publicUrl + '/api/zalo/week/img/sx-' + token + '.png?d=' + vnToday();
+    const r = await zaloCall('sendPhoto', { chat_id: String(chatId), photo: url, caption: 'CƠ KHÍ CẦN SẢN XUẤT & LỊCH XUẤT HÀNG' });
+    if (!sentOk(r)) throw new Error('Không gửi được biểu đồ cơ khí: ' + String((r && r.raw) || '').slice(0, 160));
+  }
   async function xuongSend(kind, chatId) {
     const B = xuongText(kind), parts = xuongParts(kind, B);
     for (let i = 0; i < parts.length; i++) { const r = await (kind === 'tk' && cfg3().token ? sendText3 : sendText)(chatId, parts[i]); if (!sentOk(r)) throw new Error('Zalo không nhận tin: ' + ((r && (r.error || r.raw)) || '').toString().slice(0, 160)); }
     if (kind === 'tk' && parts.length) { try { await tkSendChart(chatId); } catch (e) { console.error(String((e && e.message) || e)); xuongPatch('tk', { chartError: String((e && e.message) || e) }); } }
+    if (kind === 'sx' && parts.length) { try { await sxSendChart(chatId); } catch (e) { console.error(String((e && e.message) || e)); xuongPatch('sx', { chartError: String((e && e.message) || e) }); } }
     return parts.length;
   }
   let xuongBusy = false;
@@ -1632,6 +1654,17 @@ module.exports = function (ctx) {
       const c0 = aiCfg();
       if (!((c0.ownerHash || (ctx.authOn && ctx.authOn())) && ownerMode(req))) { ctx.sendJson(res, 403, { ok: false }); return true; }
       try { const png = tkChart(nextMon()); if (png) ctx.sendBytes(res, 200, 'image/png', png); else ctx.sendJson(res, 404, { ok: false, error: 'khong co muc cho thiet ke' }); } catch (e) { ctx.sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }); }
+      return true;
+    }
+    if (p.indexOf('/api/zalo/week/img/sx-') === 0 && method === 'GET') {
+      const tok = xuongCfg('sx').token, mm = /^\/api\/zalo\/week\/img\/sx-([a-f0-9]{24})\.png$/.exec(p);
+      if (mm && tok && mm[1] === tok) { try { ctx.sendBytes(res, 200, 'image/png', fs.readFileSync(sxChartPath())); } catch (e) { ctx.sendJson(res, 404, { error: 'no image' }); } } else ctx.sendJson(res, 404, { error: 'not found' });
+      return true;
+    }
+    if (p === '/api/zalo/remind/xuong/sx.png' && method === 'GET') {
+      const c0 = aiCfg();
+      if (!((c0.ownerHash || (ctx.authOn && ctx.authOn())) && ownerMode(req))) { ctx.sendJson(res, 403, { ok: false }); return true; }
+      try { const png = sxChart(nextMon()); if (png) ctx.sendBytes(res, 200, 'image/png', png); else ctx.sendJson(res, 404, { ok: false, error: 'khong co may can san xuat' }); } catch (e) { ctx.sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }); }
       return true;
     }
     // ---- Anh bao cao tuan (cong khai, theo ma ngau nhien — Zalo tai anh ve) ----
