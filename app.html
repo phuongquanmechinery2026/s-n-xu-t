@@ -183,6 +183,46 @@
   main{flex:1;padding:20px;max-width:1360px;width:100%;margin:0 auto;}
   /* Các màn hình nhiều dữ liệu (bảng đơn hàng, chi tiết đơn) — dùng gần hết bề
      ngang màn hình cho đỡ chật. */
+  /* 13d: trang Tiến độ cơ khí */
+  .tdck .tdnote{font-size:13.5px;margin:0 0 10px;}
+  .tdck .tdwrap{overflow-x:auto;}
+  .tdck table{border-collapse:collapse;width:100%;}
+  .tdck th{background:#e3ebf5;color:#14253a;text-align:left;font-size:12.5px;padding:8px 6px;white-space:nowrap;}
+  .tdck td{border-bottom:1px solid var(--border,#d5dee9);padding:6px 5px;vertical-align:middle;}
+  .tdck .tdall{min-width:900px;table-layout:fixed;}
+  .tdck .tdall th:first-child{width:250px;}
+  .tdck td.o span{display:block;font-size:13px;}
+  .tdck td.o .due{font-weight:700;font-size:14px;}
+  .tdck td.o .cnt{font-size:12px;color:var(--text-muted);}
+  .tdck .tdcode{background:none;border:0;padding:0;font-size:19px;font-weight:800;color:#1565c0;cursor:pointer;}
+  .tdck .tdc{display:block;width:100%;text-align:left;border:1.5px solid transparent;border-radius:8px;padding:6px 8px;background:#f1f5f9;color:#14253a;min-height:62px;cursor:pointer;font:inherit;}
+  .tdck .tdc u{display:block;text-decoration:none;font-size:12px;font-weight:700;min-height:16px;}
+  .tdck .tdc b{display:block;font-size:18px;}
+  .tdck i{font-style:normal;font-size:12px;font-weight:400;color:#5b6b7f;}
+  .tdck i.late{color:#c0392b;font-weight:700;}
+  .tdck em{font-style:normal;color:#c0392b;}
+  .tdck .tdc.y{background:#ffe9a3;} .tdck .tdc.g{background:#cdebd2;}
+  .tdck .tdc.lk{background:#fff;border:1.5px dashed #9aa7b6;color:#6b7889;}
+  @media (max-width:700px){ .tdck .tdall th:first-child{width:150px;} .tdck .tdall td.o span{font-size:12px;} .tdck .tdsum{grid-template-columns:repeat(2,1fr);} }
+  .tdck .tdbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:14px;}
+  .tdck .tdsum{display:grid;grid-template-columns:repeat(5,minmax(130px,1fr));gap:8px;margin:0 0 12px;overflow-x:auto;}
+  .tdck .tdsum span{display:block;font-size:12px;font-weight:700;margin:0 0 3px;}
+  .tdck .tdit{min-width:1080px;}
+  .tdck .tdit td{font-size:14px;color:#14253a;}
+  .tdck .tdit td.nm{font-weight:700;min-width:200px;}
+  .tdck .tdit .sep{border-left:3px solid #fff;}
+  .tdck .tdit td.tk{background:#f3f7ff;} .tdck .tdit td.gc{background:#fbf7ef;} .tdck .tdit td.lr{background:#f1f8f3;}
+  .tdck .tdsel{font:inherit;font-size:13px;border:1px solid #9aacc2;border-radius:6px;padding:4px 2px;background:#fff;color:#14253a;width:92px;}
+  .tdck .tdsel.q{color:#c0392b;border-style:dashed;}
+  .tdck .tdsel.st{width:132px;font-weight:700;}
+  .tdck .tdsel.st.y{background:#ffe9a3;} .tdck .tdsel.st.g{background:#cdebd2;}
+  .tdck .tddate{font:inherit;font-size:14px;background:none;border:1px dashed #b7c3d3;border-radius:6px;padding:3px 8px;cursor:pointer;color:#14253a;white-space:nowrap;}
+  .tdck .tddate.late{color:#c0392b;font-weight:700;}
+  .tdck .tdtag{display:inline-block;border:1px solid transparent;border-radius:12px;padding:3px 10px;font:inherit;font-size:12.5px;font-weight:700;white-space:nowrap;color:#14253a;}
+  .tdck button.tdtag{cursor:pointer;}
+  .tdck .tdtag.y{background:#ffe9a3;} .tdck .tdtag.g{background:#cdebd2;}
+  .tdck .tdtag.lk{border:1.5px dashed #9aa7b6;background:#fff;color:#6b7889;}
+  .tdck button:disabled,.tdck select:disabled{cursor:default;opacity:.85;}
   main.main-wide{max-width:2000px;}
 
   .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px;}
@@ -1574,6 +1614,7 @@
       <button type="button" class="pq-more" id="pqMore" aria-expanded="false" title="Hiện thêm mục: Công việc / Đọc kế hoạch (Cơ khí), Cấp phát vật tư, Kho">+ Mục khác</button>
       <div class="pq-navlbl">Kế hoạch</div>
       <div class="tab" data-view="plan" data-group="kehoach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>Kế hoạch</div>
+      <div class="tab" data-view="tdck" data-group="kehoach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M7 12h10M11 18h9"/></svg>Tiến độ cơ khí</div>
       <div class="tab" data-view="lich" data-group="kehoach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Lịch tháng</div>
       <div class="tab" data-view="tiendo" data-group="kehoach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Báo cáo tiến độ</div>
       <div class="tab" data-view="nhatky" data-group="kehoach" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 9h1M12 9h4M8 13h1M12 13h4M8 17h1M12 17h4"/></svg>Nhật ký ngày</div>
@@ -1677,7 +1718,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-13c-rt';
+  var BUILD_ID = '2026-12-13d-td';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2359,7 +2400,7 @@
     {key:'congviec', label:'Công việc', views:['tasks','kanban','alerts','donthuc','thumay','tcal']},
     {key:'donhang',  label:'Đơn hàng',  views:['current','yearly','dutoan','hoancong']},
     {key:'vattukho', label:'Vật tư & Kho', views:['mrp','reqdate','pr','xuat','issue','kho']},
-    {key:'kehoach',  label:'Kế hoạch', views:['plan','lich','tiendo','nhatky']},
+    {key:'kehoach',  label:'Kế hoạch', views:['plan','tdck','lich','tiendo','nhatky']},
     {key:'sheets',   label:'Sheets tham khảo', views:['electric']}
   ];
   function groupOfView(v){
@@ -2404,15 +2445,17 @@
   }
   function renderAll(){
     try { document.documentElement.classList.toggle('pq-dept-ck', STATE.dept!=='dien'); if (STATE.dept!=='dien' && !document.documentElement.classList.contains('pq-show-later') && ['tasks','kanban','alerts','tcal'].indexOf(STATE.view)>=0) STATE.view = 'dashboard'; if (STATE.dept!=='dien' && (STATE.view==='donthuc' || STATE.view==='thumay')) STATE.view = 'dashboard'; document.querySelectorAll('.tab[data-view="donthuc"],.tab[data-view="thumay"]').forEach(function(dtt){ dtt.style.setProperty('display', STATE.dept==='dien' ? '' : 'none', STATE.dept==='dien' ? '' : 'important'); }); } catch(e){}
+    if (STATE.dept==='dien' && STATE.view==='tdck') STATE.view = 'dashboard';
     try { applyPerms(); } catch(e){}
     updateNavUI(STATE.view);
+    var tdTab = document.querySelector('.tab[data-view="tdck"]'); if (tdTab && STATE.dept==='dien') tdTab.style.setProperty('display','none','important'); else if (tdTab && STATE.navGroup==='kehoach') tdTab.style.display = '';
     updateDeptUI();
     document.getElementById('countCurrent').textContent = currentWorkOrders().length;
     document.getElementById('countYearly').textContent = ordersList().length;
     try { var ca = document.getElementById('countAlert'); if (ca){ var nA = cvAlertCount(); ca.textContent = nA; ca.style.display = nA ? '' : 'none'; } } catch(e){}
     var main = document.getElementById('main');
     // Màn hình bảng/chi tiết -> rộng gần hết màn hình; Tổng quan/Kế hoạch -> vừa phải.
-    main.classList.toggle('main-wide', ['nhatky','dutoan','hoancong','current','yearly','order','mrp','reqdate','kho','electric','lich','tiendo','pr','issue','tasks','kanban','xuat','alerts','donthuc','thumay','tcal'].indexOf(STATE.view)>=0);
+    main.classList.toggle('main-wide', ['nhatky','dutoan','hoancong','current','yearly','order','mrp','reqdate','kho','electric','lich','tdck','tiendo','pr','issue','tasks','kanban','xuat','alerts','donthuc','thumay','tcal'].indexOf(STATE.view)>=0);
     if (STATE.view==='dashboard') main.innerHTML = renderDashboardPQ();
     else if (STATE.view==='current'){
       // Khi lọc "Đã giao": phải hiện được các đơn ĐÃ giao (không thì bấm chip
@@ -2427,6 +2470,7 @@
     else if (STATE.view==='mrp') main.innerHTML = renderMrp();
     else if (STATE.view==='reqdate') main.innerHTML = renderMatReqDate();
     else if (STATE.view==='plan') main.innerHTML = renderPlan();
+    else if (STATE.view==='tdck') main.innerHTML = renderTienDoCK();
     else if (STATE.view==='lich') main.innerHTML = renderLich();
     else if (STATE.view==='tiendo') main.innerHTML = renderTienDo();
     else if (STATE.view==='kho') main.innerHTML = renderKho();
@@ -2479,6 +2523,214 @@
     renderAll();
     window.scrollTo(0,0);
   }
+
+  /* ============ 13d: TIẾN ĐỘ CƠ KHÍ (Thiết kế → Vật tư → Gia công → Lắp ráp → Sơn) ============
+     Dữ liệu riêng o.tdx = {h:{tk|vt|gc|lr|son:{who,dl,st}}, it:{<tên hạng mục>:{tk:{who,dl,ok}, gc:{who,dl,st}, lr:{who,dl,st}}}}.
+     KHÔNG ghi vào tình trạng hạng mục (item.status) để không ảnh hưởng Sheet / các trang khác. */
+  var TDCK_STAGES = [['tk','Thiết kế'],['vt','Vật tư'],['gc','Gia công'],['lr','Lắp ráp'],['son','Sơn · chạy thử']];
+  function tdckCanEdit(){ var p = uPerm(); return !p || (deptCan('cokhi','edit') && can('edit_orders')); }
+  function tdckKeys(o){
+    var seen = {};
+    return (o.items||[]).filter(function(it){ return it && String(it.name||'').trim(); }).map(function(it){
+      var k = String(it.name).normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase();
+      seen[k] = (seen[k]||0) + 1;
+      return {it:it, key: seen[k]>1 ? k+'#'+seen[k] : k};
+    });
+  }
+  function tdckShip(o){ var s = headlineSnapshot(o); return String((s && s.deliveryDate) || '').slice(0,10); }
+  function tdckD(iso){ return iso ? iso.slice(8,10)+'/'+iso.slice(5,7) : ''; }
+  function tdckLeft(iso, done){
+    var n = daysRemaining(iso); if (n===null || done) return '';
+    return n<0 ? '<i class="late">trễ '+(-n)+' ngày</i>' : '<i>còn '+n+' ngày</i>';
+  }
+  // Tính tình trạng từng hạng mục
+  function tdckItems(o){
+    var x = o.tdx || {}, h = x.h || {}, all = x.it || {};
+    return tdckKeys(o).map(function(r){
+      var t = all[r.key] || {}, tk = t.tk || {}, gc = t.gc || {}, lr = t.lr || {}, sx = r.it.status || '';
+      var done = sx==='SẢN XUẤT XONG' || sx==='ĐÃ GIAO';
+      var tkOk = done || (tk.ok!=null ? !!tk.ok : (sx==='ĐANG SẢN XUẤT' || sx==='GIA CÔNG NGOÀI'));
+      var gcSt = done ? 'xong' : !tkOk ? 'lock' : (gc.st!=null ? gc.st : (sx==='ĐANG SẢN XUẤT' ? 'dang' : ''));
+      var lrSt = done ? 'xong' : !tkOk ? 'lock' : gcSt!=='xong' ? 'wait' : (lr.st || '');
+      function who(f, rec){ return rec.who!=null ? rec.who : ((h[f]||{}).who!=null ? h[f].who : (f==='tk' ? 'Minh' : '')); }
+      return {key:r.key, name:r.it.name, sx:sx, done:done, hold: sx==='TẠM HOÃN', ngoai: sx==='GIA CÔNG NGOÀI',
+        tk:{who:who('tk',tk), dl: tk.dl || (h.tk||{}).dl || '', ok:tkOk},
+        gc:{who:who('gc',gc), dl: gc.dl || (h.gc||{}).dl || '', st:gcSt},
+        lr:{who:who('lr',lr), dl: lr.dl || (h.lr||{}).dl || '', st:lrSt}};
+    });
+  }
+  // Tình trạng từng công đoạn của cả đơn
+  function tdckHead(o, f, items){
+    var h = ((o.tdx||{}).h||{})[f] || {}, its = items.filter(function(i){ return !i.hold; });
+    var who = h.who!=null ? h.who : (f==='tk' ? 'Minh' : ''), st = '';
+    var allDone = its.length && its.every(function(i){ return i.done; });
+    if (f==='vt' || f==='son') st = allDone ? 'xong' : (h.st || '');
+    else if (f==='tk'){
+      var n = its.filter(function(i){ return i.tk.ok; }).length;
+      st = its.length && n===its.length ? 'xong' : n ? 'dang' : '';
+    } else {
+      var list = its.map(function(i){ return i[f].st; });
+      if (list.length && list.every(function(v){ return v==='xong'; })) st = 'xong';
+      else if (list.length && list.every(function(v){ return v==='lock'; })) st = 'lock';
+      else if (list.some(function(v){ return v==='dang' || v==='xong'; })) st = 'dang';
+    }
+    return {who:who, dl:h.dl||'', st:st};
+  }
+  function tdckOrders(){
+    return currentWorkOrders().filter(function(o){ return orderDept(o)==='cokhi'; }).sort(function(a,b){
+      return (tdckShip(a)||'9999').localeCompare(tdckShip(b)||'9999') || String(a.code||'').localeCompare(String(b.code||''));
+    });
+  }
+  function tdckCounts(items){
+    var c = {dang:0, chua:0, xong:0};
+    items.forEach(function(i){ if (i.hold) return; if (i.done) c.xong++; else if (i.sx==='ĐANG SẢN XUẤT' || i.ngoai) c.dang++; else c.chua++; });
+    return [c.dang ? c.dang+' đang SX' : '', c.chua ? c.chua+' chưa làm' : '', c.xong ? c.xong+' xong' : ''].filter(Boolean).join(' · ');
+  }
+  function tdckBox(o, f, v){
+    var ed = tdckCanEdit(), cls = v.st==='xong' ? 'g' : v.st==='dang' ? 'y' : v.st==='lock' ? 'lk' : '';
+    var who = v.st==='lock' ? 'Chờ bản vẽ' : v.who ? esc(v.who) : (v.st==='xong' ? '' : '<em>? người</em>');
+    return '<button type="button" class="tdc '+cls+'"'+(ed ? ' data-td="head" data-id="'+esc(o.id)+'" data-f="'+f+'"' : ' disabled')+'>'+
+      '<u>'+who+'</u><b>'+(v.st==='xong' ? 'Xong' : (tdckD(v.dl) || '—'))+'</b>'+tdckLeft(v.dl, v.st==='xong')+'</button>';
+  }
+  function tdckNames(){
+    var seen = {}, out = ['Minh','Tính'];
+    out.forEach(function(n){ seen[n]=1; });
+    Object.keys(STATE.orders).forEach(function(id){
+      var x = STATE.orders[id].tdx; if (!x) return;
+      var recs = Object.values(x.h||{}); Object.values(x.it||{}).forEach(function(t){ recs = recs.concat(Object.values(t)); });
+      recs.forEach(function(r){ if (r && r.who && !seen[r.who]){ seen[r.who]=1; out.push(r.who); } });
+    });
+    return out;
+  }
+  function tdckWho(o, key, f, val){
+    var names = tdckNames(); if (val && names.indexOf(val)<0) names.push(val);
+    return '<select class="tdsel'+(val?'':' q')+'" data-tdch="who" data-id="'+esc(o.id)+'" data-key="'+esc(key)+'" data-f="'+f+'"'+(tdckCanEdit()?'':' disabled')+'>'+
+      '<option value="">Chọn</option>'+names.map(function(n){ return '<option'+(n===val?' selected':'')+'>'+esc(n)+'</option>'; }).join('')+
+      '<option value="__new">+ Thêm tên…</option></select>';
+  }
+  function tdckDate(o, key, f, val, done){
+    var late = !done && val && daysRemaining(val)<0;
+    return '<button type="button" class="tddate'+(late?' late':'')+'"'+(tdckCanEdit() ? ' data-td="dl" data-id="'+esc(o.id)+'" data-key="'+esc(key)+'" data-f="'+f+'"' : ' disabled')+'>'+(tdckD(val)||'—')+'</button>';
+  }
+  function tdckStep(o, i, f){
+    var st = i[f].st, id = ' data-id="'+esc(o.id)+'" data-key="'+esc(i.key)+'" data-f="'+f+'"';
+    if (i.done) return '<span class="tdtag g">Xong</span>';
+    if (st==='lock') return '<span class="tdtag lk">Chờ bản vẽ</span>';
+    if (st==='wait') return '<span class="tdtag lk">Chờ gia công</span>';
+    var dis = tdckCanEdit() ? '' : ' disabled';
+    return '<select class="tdsel st '+(st==='xong'?'g':st==='dang'?'y':'')+'" data-tdch="st"'+id+dis+'>'+
+      [['', f==='gc' && i.ngoai ? 'Gia công ngoài' : 'Làm được'],['dang','Đang làm'],['xong','Xong']].map(function(p){
+        return '<option value="'+p[0]+'"'+(p[0]===st?' selected':'')+'>'+p[1]+'</option>'; }).join('')+'</select>';
+  }
+  function renderTienDoCK(){
+    var o = STATE.tdSel && STATE.orders[STATE.tdSel];
+    return o ? renderTdckOrder(o) : renderTdckAll();
+  }
+  function renderTdckAll(){
+    var rows = tdckOrders().map(function(o){
+      var items = tdckItems(o), ship = tdckShip(o);
+      return '<tr><td class="o"><button type="button" class="tdcode" data-td="open" data-id="'+esc(o.id)+'">'+esc(o.code||'—')+'</button>'+
+        '<span>'+esc(orderTitle(o))+'</span><span class="due">Giao '+(tdckD(ship)||'—')+' '+tdckLeft(ship,false)+'</span><span class="cnt">'+tdckCounts(items)+'</span></td>'+
+        TDCK_STAGES.map(function(s){ return '<td>'+tdckBox(o, s[0], tdckHead(o, s[0], items))+'</td>'; }).join('')+'</tr>';
+    }).join('');
+    return '<div class="panel tdck"><div class="panel-head"><h2>Tiến độ cơ khí tại xưởng</h2></div><div class="panel-body">'+
+      '<p class="tdnote"><b>Có bản vẽ mới được gia công, lắp ráp.</b> Vàng = đang làm, xanh = xong, ô nét đứt = chờ bản vẽ. Bấm mã đơn để xem từng hạng mục, bấm ô để điền người và hạn.</p>'+
+      (rows ? '<div class="tdwrap"><table class="tdall"><thead><tr><th>Đơn hàng</th>'+TDCK_STAGES.map(function(s,n){ return '<th>'+(n+1)+'. '+s[1]+'</th>'; }).join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'
+            : '<div class="empty-note">Không có đơn cơ khí nào đang làm.</div>')+
+      '</div></div>';
+  }
+  function renderTdckOrder(o){
+    var items = tdckItems(o), ship = tdckShip(o), ed = tdckCanEdit();
+    var noDl = !TDCK_STAGES.some(function(s){ return tdckHead(o, s[0], items).dl; });
+    var rows = items.map(function(i, n){
+      var head = '<td>'+(n+1)+'</td><td class="nm">'+esc(i.name)+'</td>';
+      if (i.hold) return '<tr>'+head+'<td colspan="9"><span class="tdtag lk">Tạm hoãn</span></td></tr>';
+      var bv = i.done ? '<span class="tdtag g">Xong</span>' :
+        '<button type="button" class="tdtag '+(i.tk.ok?'g':'y')+'"'+(ed ? ' data-td="bv" data-id="'+esc(o.id)+'" data-key="'+esc(i.key)+'"' : ' disabled')+'>'+(i.tk.ok?'✓ Có bản vẽ':'Chưa có')+'</button>';
+      return '<tr>'+head+
+        '<td class="tk sep">'+tdckWho(o,i.key,'tk',i.tk.who)+'</td><td class="tk">'+tdckDate(o,i.key,'tk',i.tk.dl,i.tk.ok)+'</td><td class="tk">'+bv+'</td>'+
+        '<td class="gc sep">'+tdckWho(o,i.key,'gc',i.gc.who)+'</td><td class="gc">'+tdckDate(o,i.key,'gc',i.gc.dl,i.gc.st==='xong')+'</td><td class="gc">'+tdckStep(o,i,'gc')+'</td>'+
+        '<td class="lr sep">'+tdckWho(o,i.key,'lr',i.lr.who)+'</td><td class="lr">'+tdckDate(o,i.key,'lr',i.lr.dl,i.lr.st==='xong')+'</td><td class="lr">'+tdckStep(o,i,'lr')+'</td></tr>';
+    }).join('');
+    return '<div class="panel tdck"><div class="panel-head"><h2>'+esc(o.code||'')+' · '+esc(orderTitle(o))+'</h2></div><div class="panel-body">'+
+      '<div class="tdbar"><button type="button" class="btn btn-sm" data-td="back">← Toàn công ty</button>'+
+      '<span>'+esc(o.customerInfo||'')+' · <b>Giao '+(tdckD(ship)||'—')+'</b> '+tdckLeft(ship,false)+' · '+tdckCounts(items)+'</span>'+
+      (ed && noDl && ship ? '<button type="button" class="btn btn-sm btn-primary" data-td="split" data-id="'+esc(o.id)+'">⏱ Chia hạn từ hôm nay</button>' : '')+'</div>'+
+      '<div class="tdsum">'+TDCK_STAGES.map(function(s,n){ return '<div><span>'+(n+1)+'. '+s[1]+'</span>'+tdckBox(o, s[0], tdckHead(o, s[0], items))+'</div>'; }).join('')+'</div>'+
+      (rows ? '<div class="tdwrap"><table class="tdit"><thead><tr><th rowspan="2">#</th><th rowspan="2">Hạng mục</th><th colspan="3" class="tk sep">1. Thiết kế ›</th><th colspan="3" class="gc sep">2. Gia công ›</th><th colspan="3" class="lr sep">3. Lắp ráp</th></tr>'+
+        '<tr><th class="tk sep">Người</th><th class="tk">Hạn</th><th class="tk">Bản vẽ</th><th class="gc sep">Người</th><th class="gc">Hạn</th><th class="gc">Tình trạng</th><th class="lr sep">Người</th><th class="lr">Hạn</th><th class="lr">Tình trạng</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+        : '<div class="empty-note">Đơn chưa có hạng mục.</div>')+
+      '</div></div>';
+  }
+  // Ghi 1 ô: key='' là ô công đoạn của cả đơn
+  function tdckSet(id, key, f, patch){
+    var o = STATE.orders[id]; if (!o || !tdckCanEdit()) return;
+    var x = JSON.parse(JSON.stringify(o.tdx || {})); x.h = x.h || {}; x.it = x.it || {};
+    var bag = key ? (x.it[key] = x.it[key] || {}) : x.h;
+    bag[f] = Object.assign({}, bag[f], patch);
+    patchOrder(id, {tdx:x});
+    renderAll();
+  }
+  function tdckDateModal(title, value, extra, onSave){
+    closeAnyOpenModal();
+    var bd = document.createElement('div'); bd.className = 'modal-backdrop';
+    bd.innerHTML = '<div class="modal" style="max-width:380px;"><h3>'+esc(title)+'</h3>'+extra+
+      '<div class="field"><label>Hạn xong</label><input type="date" id="tdDl" value="'+esc(value||'')+'"></div>'+
+      '<div class="modal-actions"><button class="btn btn-ghost" id="tdNo" type="button">Huỷ</button><button class="btn btn-primary" id="tdOk" type="button">Lưu</button></div></div>';
+    document.body.appendChild(bd);
+    bd.addEventListener('click', function(e){ if (e.target===bd) bd.remove(); });
+    bd.querySelector('#tdNo').onclick = function(){ bd.remove(); };
+    bd.querySelector('#tdOk').onclick = function(){ var v = bd.querySelector('#tdDl').value; onSave(v, bd); bd.remove(); };
+  }
+  function tdckHeadModal(id, f){
+    var o = STATE.orders[id]; if (!o) return;
+    var v = tdckHead(o, f, tdckItems(o)), label = TDCK_STAGES.filter(function(s){ return s[0]===f; })[0][1];
+    var names = tdckNames();
+    var extra = '<div class="field"><label>Người phụ trách</label><input id="tdWho" list="tdNames" autocomplete="off" value="'+esc(v.who)+'" placeholder="chọn hoặc gõ tên mới"><datalist id="tdNames">'+names.map(function(n){ return '<option value="'+esc(n)+'">'; }).join('')+'</datalist></div>';
+    if (f==='vt' || f==='son') extra += '<div class="field"><label>Tình trạng</label><select id="tdSt">'+[['','Chưa làm'],['dang','Đang làm'],['xong','Xong']].map(function(p){ return '<option value="'+p[0]+'"'+(p[0]===v.st?' selected':'')+'>'+p[1]+'</option>'; }).join('')+'</select></div>';
+    tdckDateModal((o.code||'')+' · '+label, v.dl, extra, function(dl, bd){
+      var p = {dl:dl, who: bd.querySelector('#tdWho').value.trim()}, st = bd.querySelector('#tdSt');
+      if (st) p.st = st.value;
+      tdckSet(id, '', f, p);
+    });
+  }
+  // Đơn mới: chia hạn từ hôm nay tới ngày giao (đơn ~30 ngày: TK 7, VT 7, GC 10; đơn ~60 ngày: TK 10, VT 15, GC 20; còn lại lắp ráp)
+  function tdckSplit(id){
+    var o = STATE.orders[id]; if (!o) return;
+    var ship = tdckShip(o), total = daysRemaining(ship);
+    if (!total || total<5) return toast('Ngày giao quá gần, anh điền hạn từng công đoạn bằng tay.', 3600);
+    var r = total<=45 ? {tk:7/30, vt:14/30, gc:24/30, lr:28/30, son:29/30} : {tk:10/60, vt:25/60, gc:45/60, lr:58/60, son:59/60};
+    var x = JSON.parse(JSON.stringify(o.tdx || {})); x.h = x.h || {};
+    Object.keys(r).forEach(function(f){
+      var d = new Date(); d.setDate(d.getDate() + Math.max(1, Math.round(total*r[f])));
+      x.h[f] = Object.assign({}, x.h[f], {dl: pqxISO(d)});
+    });
+    patchOrder(id, {tdx:x}); renderAll();
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-td]'); if (!b) return;
+    var a = b.getAttribute('data-td'), id = b.getAttribute('data-id'), key = b.getAttribute('data-key') || '', f = b.getAttribute('data-f');
+    if (a==='open'){ STATE.tdSel = id; renderAll(); window.scrollTo(0,0); }
+    else if (a==='back'){ STATE.tdSel = null; renderAll(); window.scrollTo(0,0); }
+    else if (a==='head') tdckHeadModal(id, f);
+    else if (a==='split') tdckSplit(id);
+    else if (a==='bv'){
+      var i = tdckItems(STATE.orders[id]).filter(function(x){ return x.key===key; })[0];
+      if (i) tdckSet(id, key, 'tk', {ok: !i.tk.ok, okAt: !i.tk.ok ? pqxToday() : ''});
+    }
+    else if (a==='dl'){
+      var it = tdckItems(STATE.orders[id]).filter(function(x){ return x.key===key; })[0];
+      if (it) tdckDateModal(it.name, it[f].dl, '', function(v){ tdckSet(id, key, f, {dl:v}); });
+    }
+  });
+  document.addEventListener('change', function(e){
+    var s = e.target.closest && e.target.closest('[data-tdch]'); if (!s) return;
+    var id = s.getAttribute('data-id'), key = s.getAttribute('data-key'), f = s.getAttribute('data-f'), v = s.value;
+    if (s.getAttribute('data-tdch')==='st') return tdckSet(id, key, f, {st:v, at: v==='xong' ? pqxToday() : ''});
+    if (v!=='__new') return tdckSet(id, key, f, {who:v});
+    renderAll();
+    showPromptModal({title:'Thêm tên người phụ trách', label:'Tên'}, function(n){ if (n) tdckSet(id, key, f, {who:n}); });
+  });
 
   /* ============ DASHBOARD ============ */
   function renderDashboard(){
@@ -5666,10 +5918,10 @@
      Hoàn tác: chụp đơn NGAY TRƯỚC thao tác của người dùng (bấm / gõ / chọn), patchOrder ghi lại phần cũ.
      Chỉ ghi thao tác do người dùng (trong 2 giây sau khi bấm/gõ) — đồng bộ tự động không bị hoàn tác. */
   var NAV = {last:null, restoring:false};
-  function navKey(){ return [STATE.dept, STATE.view, STATE.currentOrderId||'', STATE.view==='order' ? (STATE.orderTab||'') : ''].join('|'); }
+  function navKey(){ return [STATE.dept, STATE.view, STATE.currentOrderId||'', STATE.view==='order' ? (STATE.orderTab||'') : '', STATE.view==='tdck' ? (STATE.tdSel||'') : ''].join('|'); }
   function navAfterRender(){
     var k = navKey(); if (k === NAV.last) return;
-    var st = {nmsxNav:{dept:STATE.dept, view:STATE.view, id:STATE.currentOrderId||null, tab:STATE.orderTab||null}};
+    var st = {nmsxNav:{dept:STATE.dept, view:STATE.view, id:STATE.currentOrderId||null, tab:STATE.orderTab||null, td:STATE.tdSel||null}};
     var url = ROUTE.pending ? '' : location.pathname + location.search + routeHash();
     try { if (NAV.last === null || NAV.restoring) history.replaceState(st, '', url || location.href); else history.pushState(st, '', url || location.href); } catch(e){}
     NAV.last = k;
@@ -5680,7 +5932,7 @@
     try {
       try { closeAnyOpenModal(); } catch(er){}
       if (n.dept && n.dept !== STATE.dept){ var b = document.querySelector('.dept-btn[data-dept="'+n.dept+'"]'); if (b) b.click(); }
-      STATE.view = n.view; STATE.currentOrderId = n.id; if (n.tab) STATE.orderTab = n.tab;
+      STATE.view = n.view; STATE.currentOrderId = n.id; STATE.tdSel = n.td||null; if (n.tab) STATE.orderTab = n.tab;
       renderAll(); window.scrollTo(0, 0);
     } finally { NAV.restoring = false; NAV.last = navKey(); }
   });
@@ -5696,6 +5948,7 @@
     var h = '#' + (STATE.dept==='dien' ? 'dien' : 'ck') + '/' + STATE.view;
     if (STATE.view==='order' && STATE.currentOrderId) h += '/' + encodeURIComponent(STATE.currentOrderId) + '/' + (STATE.orderTab||'vt');
     if (isHosoView(STATE.view)) h += '/' + HOSO.f[STATE.view];
+    if (STATE.view==='tdck' && STATE.tdSel) h += '/' + encodeURIComponent(STATE.tdSel);
     if (STATE.view==='nhatky' && NK.date && NK.date !== nkToday()) h += '/' + NK.date;
     return h;
   }
@@ -5706,6 +5959,7 @@
     else if (r.view==='hoso'){ if (a==='don') r.modal = b; r.view = (a||'').indexOf('hc')===0 ? 'hoancong' : 'dutoan'; }   // link kiểu cũ
     else if (isHosoView(r.view)) r.filter = a;
     else if (r.view==='nhatky') r.date = a;
+    else if (r.view==='tdck') r.sel = a;
     else if (!groupOfView(r.view)) return null;
     return r;
   }
@@ -5725,6 +5979,7 @@
       if (r.modal && r.view==='dutoan' && !showDt()) r.view = 'hoancong';
       if (r.filter && isHosoView(r.view)) HOSO.f[r.view] = r.filter;
       if (r.view==='nhatky') NK.date = /^\d{4}-\d{2}-\d{2}$/.test(r.date||'') ? r.date : nkToday();
+      if (r.view==='tdck') STATE.tdSel = r.sel || null;
       setView(r.view);
     }
     if (r.modal) openHoso(r.modal);
