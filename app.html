@@ -10214,7 +10214,7 @@
     return h + '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2 style="color:var(--bad,#c0362c);">🚨 Đơn Điện chưa đặt vỏ tủ ('+rows.length+')</h2></div><div class="panel-body" style="padding:6px 12px;"><div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th style="width:90px;">Đơn</th><th>Tình trạng vỏ tủ</th><th style="width:120px;">Nhận đơn</th><th style="width:130px;">Đã qua</th></tr></thead><tbody>'+
       rows.map(function(r){ return '<tr data-goto-vt="'+esc(r.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(r.o.code||'')+'</td><td><b>'+esc(orderTitle(r.o))+'</b><div class="pqd-cap">'+(r.V.n ? 'Có '+r.V.n+' dòng vỏ tủ nhưng chưa "Yêu cầu đặt"' : 'Vật tư chưa có dòng vỏ tủ')+'</div></td><td>'+esc(fmtDate(r.o.route.recv))+'</td><td><span class="pill pill-bad">'+r.V.since+' ngày</span>'+(r.V.alarm ? '' : '<div class="pqd-cap">quá hạn thiết kế '+r.V.late1+' ngày</div>')+'</td></tr>'; }).join('')+'</tbody></table></div></div></div>';
   }
-  /* 08e: BOT SAN XUAT DIEN — bao cao cong viec Dien thu Hai 7:00 (chon nhom, bat/tat, xem truoc) */
+  /* 08e: BOT SAN XUAT DIEN — bao cao cong viec Dien thu Hai 7:30 (chon nhom, bat/tat, xem truoc) */
   var DZ = {d:null, busy:false};
   function dienLoad(){ if (DZ.busy) return; DZ.busy = true; auApi('/api/zalo/remind/dien').then(function(j){ DZ.busy = false; DZ.d = j && j.ok ? j : {err:(j&&j.error)||'Không tải được'}; if (typeof render==='function') render(); }, function(){ DZ.busy = false; DZ.d = {err:'Không tải được'}; }); }
   function dienPanel(){
@@ -10227,7 +10227,7 @@
       '<div class="pqd-cap" style="margin-bottom:8px;">'+st+(y.lastDate ? ' · lần gửi gần nhất '+esc(y.lastDate) : '')+(y.lastError ? '<br><span style="color:var(--bad,#c0362c);">Lỗi lần trước: '+esc(y.lastError)+'</span>' : '')+
       '<br>Gồm: mỗi đơn Điện đang làm — hạn giao, số hạng mục xong, vật tư đã có; hạng mục trễ / đến hạn trong tuần / chưa có người.'+(chats.length ? '' : '<br><b>Chưa thấy nhóm nào:</b> vào nhóm Zalo cần nhận, nhắn tag <b>@Bot sản xuất điện</b> 1 lần rồi bấm "Tải lại".')+'</div>'+
       '<div class="pqd-bar" style="padding:0;flex-wrap:wrap;gap:10px;"><select id="dzChat" class="pqd-inp" style="width:auto;max-width:100%;">'+opts+'</select>'+
-      '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="dzOn"'+(y.on?' checked':'')+'> Tự gửi 7:00 sáng thứ Hai</label>'+
+      '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="dzOn"'+(y.on?' checked':'')+'> Tự gửi 7:30 sáng thứ Hai</label>'+
       '<button class="btn btn-primary btn-sm" id="dzSave" type="button">Lưu</button><button class="btn btn-sm" id="dzPrev" type="button">Xem trước</button><button class="btn btn-sm" id="dzReload" type="button">Tải lại</button><button class="btn btn-sm" id="dzNow" type="button">Gửi ngay</button></div><div class="pqd-cap" id="dzMsg" style="min-height:18px;margin-top:6px;"></div></div>';
   }
   document.addEventListener('click', function(e){
@@ -13577,8 +13577,8 @@ function stockMatch(name, spec, rows) {
     if (!HM.d) return '';
     var d = HM.d, w = d.week || {}, chats = d.chats || [], cur = w.chatId || '';
     var opts = '<option value="">— chọn nhóm Zalo nhận báo cáo —</option>'+chats.map(function(c){ return '<option value="'+esc(c.id)+'"'+(c.id===cur?' selected':'')+'>'+esc(c.name ? ('✅ '+c.name+' · …'+String(c.id).slice(-5)) : ((c.type==='GROUP'?'Nhóm Zalo':'Chat riêng')+' · tin gần nhất của '+(c.last||'?')+' · …'+String(c.id).slice(-5)))+'</option>'; }).join('');
-    return '<div class="panel" style="margin-top:14px;padding:12px 14px;"><div class="panel-head" style="padding:0 0 8px;border:none;"><h2>📊 Báo cáo tuần — đăng nhóm Zalo 7:00 sáng thứ Hai</h2></div>'+
-      '<div class="pqd-cap" style="margin-bottom:8px;">'+(w.on ? '<b style="color:var(--good,#1f8a4c);">ĐANG BẬT</b> — ' : '<b>ĐANG TẮT</b> — ')+'mỗi sáng thứ Hai 7:00 bot tự lấy dữ liệu và đăng lên nhóm: <b>ảnh dashboard tiến độ</b> + <b>1 tin tóm tắt lịch thử máy &amp; xuất hàng</b> (Cơ khí + Điện gộp chung) cho các công trình đến hạn trong 2 tuần tới. Đơn đã giao và đơn tạm dừng không đưa vào; ngày giao lấy theo lịch đã chốt ở "Đổi lịch". Bot chỉ thấy nhóm đã có người nhắn tên bot ít nhất 1 lần.</div>'+
+    return '<div class="panel" style="margin-top:14px;padding:12px 14px;"><div class="panel-head" style="padding:0 0 8px;border:none;"><h2>📊 Báo cáo tuần — đăng nhóm Zalo 7:30 sáng thứ Hai</h2></div>'+
+      '<div class="pqd-cap" style="margin-bottom:8px;">'+(w.on ? '<b style="color:var(--good,#1f8a4c);">ĐANG BẬT</b> — ' : '<b>ĐANG TẮT</b> — ')+'mỗi sáng thứ Hai 7:30 bot tự lấy dữ liệu và đăng lên nhóm: <b>ảnh dashboard tiến độ</b> + <b>1 tin tóm tắt lịch thử máy &amp; xuất hàng</b> (Cơ khí + Điện gộp chung) cho các công trình đến hạn trong 2 tuần tới. Đơn đã giao và đơn tạm dừng không đưa vào; ngày giao lấy theo lịch đã chốt ở "Đổi lịch". Bot chỉ thấy nhóm đã có người nhắn tên bot ít nhất 1 lần.</div>'+
       '<div class="pqd-bar" style="padding:0;flex-wrap:wrap;gap:10px;"><select id="wkChat" class="pqd-inp" style="width:auto;max-width:420px;">'+opts+'</select>'+
       '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="wkOn"'+(w.on?' checked':'')+'> Bật báo cáo tự động</label>'+
       '<button class="btn btn-primary btn-sm" id="wkSave" type="button">Lưu</button><button class="btn btn-sm" id="wkPrev" type="button">Xem trước báo cáo</button><button class="btn btn-sm" id="wkNow" type="button">Gửi thử ngay</button></div><div class="pqd-cap" id="wkMsg" style="min-height:18px;margin-top:6px;">'+esc(HM.wmsg||'')+'</div></div>';

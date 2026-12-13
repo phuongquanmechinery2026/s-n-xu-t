@@ -254,22 +254,23 @@ function buildDien(orders, baseIso) {
     const o = orders[id]; if (!o || o.legacy || o.dept !== 'dien') return;
     const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
     if (!its.length || its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
-    if (o.hold && o.hold.since) { held++; return; }
+    if ((o.hold && o.hold.since) || its.every(function (i) { return i.status === 'TẠM HOÃN' || i.status === 'ĐÃ GIAO'; })) { held++; return; }
     let due = isoOf(o.sched && o.sched.ship);
     (o.progressSnapshots || []).forEach(function (s) { const d = isoOf(s && s.deliveryDate); if (!isoOf(o.sched && o.sched.ship) && d && (!due || d < due)) due = d; });
     const name = String(its[0].name || '').replace(/\s+/g, ' ').trim().replace(/[:：]\s*$/, '').slice(0, 60) + (its.length > 1 ? ' (+' + (its.length - 1) + ' hạng mục)' : '');
     const steps = (o.tdSteps || []).filter(function (t) { return t && (RT_NAME[t.k] || String(t.t || '').trim()); });
-    if (!steps.length) { loose.push({ code: o.code || o.id, name: name, due: due }); return; }
-    const late = [], week = [], doing = [], noWho = [];
+    if (!steps.length) { loose.push({ code: o.code || o.id, name: name, due: due, doing: its.some(function (i) { return i.status === 'ĐANG SẢN XUẤT'; }) }); return; }
+    const late = [], week = [], doing = [], noWho = [], open = [];
     steps.forEach(function (t, i) {
       if (t.done) return;
       const d = isoOf(t.moved || t.due), r = { n: i + 1, t: (RT_NAME[t.k] || String(t.t)).replace(/\s+/g, ' ').trim().slice(0, 60), due: d, moved: !!t.moved, who: String(t.who || '').trim(), res: String(t.res || '') };
+      r.need = !!RT_WHO_NEED[t.k] && !r.who; open.push(r);
       if (RT_WHO_NEED[t.k] && !r.who) noWho.push(i + 1);
       if (d && d < baseIso) { r.lateDays = diffDays(baseIso, d); late.push(r); } else if (d && d <= wEnd) week.push(r); else if (r.res === 'Đang làm' || r.res === 'Đang thi công') doing.push(r);
     });
     const nDone = steps.filter(function (t) { return t.done; }).length;
     out.push({ code: o.code || o.id, cust: shortCust(o.customerInfo), name: name, due: due, late: !!due && due < baseIso, lateDays: due && due < baseIso ? diffDays(baseIso, due) : 0,
-      left: due && due >= baseIso ? diffDays(due, baseIso) : null, nSteps: steps.length, nDone: nDone, sLate: late, sWeek: week, sDoing: doing, noWho: noWho, mat: matCount(o) });
+      left: due && due >= baseIso ? diffDays(due, baseIso) : null, nSteps: steps.length, nDone: nDone, sLate: late, sWeek: week, sDoing: doing, noWho: noWho, sOpen: open, mat: matCount(o) });
   });
   out.sort(function (a, b) { return (b.sLate.length ? 1 : 0) - (a.sLate.length ? 1 : 0) || ((a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : (a.code < b.code ? -1 : 1)); });
   loose.sort(function (a, b) { return a.code < b.code ? -1 : 1; });
@@ -294,6 +295,8 @@ function dienMessage(D) {
     L.push('', 'VIỆC ĐƠN LẺ / CHƯA LẬP HẠNG MỤC (' + D.loose.length + '):');
     D.loose.forEach(function (x) { L.push('   - ' + String(x.code).replace(/^2026-/, '') + ' ' + x.name.slice(0, 55) + (x.due ? ' · giao ' + dm(x.due) : '')); });
   }
+  L.push('', '━━━━━━━━━━', 'TỔNG KẾT', '• Đơn đang làm theo hạng mục: ' + D.P.length + ' đơn, ' + D.P.reduce(function (s, p) { return s + p.sOpen.length; }, 0) + ' hạng mục chưa xong',
+    '• Trễ: ' + nLate + ' · đến hạn trong tuần: ' + nWeek + ' · chưa có người: ' + nNo, '• Việc đơn lẻ / chưa lập hạng mục: ' + D.loose.length, '• Tạm dừng (không tính): ' + D.held);
   return L.join('\n');
 }
 /* ---------- ảnh LỊCH THIẾT KẾ 2 TUẦN (gửi nhóm thiết kế) ---------- */
@@ -396,4 +399,72 @@ function prodPng(list, base) {
   return g.png();
 }
 
-module.exports = { prodPng: prodPng, designPng: designPng, buildData: buildData, messages: messages, dashboardPng: dashboardPng, addDays: addDays, buildDien: buildDien, dienMessage: dienMessage };
+/* ---------- ảnh CÔNG VIỆC ĐIỆN (liệt kê từng hạng mục theo đơn, gửi nhóm Thiết bị điện) ---------- */
+function dienPng(D) {
+  const base = D.base, W = 1400, X0 = 800, gw = W - 40 - X0, RH = 44, HH = 92;
+  let span = 28;
+  D.P.forEach(function (p) { p.sOpen.forEach(function (r) { if (r.due) span = Math.max(span, diffDays(r.due, base) + 1); }); });
+  span = Math.min(70, Math.ceil(span / 7) * 7);
+  const cw = gw / span, top = 330;
+  const nOpen = D.P.reduce(function (s, p) { return s + p.sOpen.length; }, 0), nLate = D.P.reduce(function (s, p) { return s + p.sLate.length; }, 0), nNo = D.P.reduce(function (s, p) { return s + p.noWho.length; }, 0);
+  const gh = 56 + D.P.length * HH + nOpen * RH + (D.loose.length ? 56 + D.loose.length * RH : 0) + 14, H = top + gh + 200;
+  const g = new Canvas(W, H, [244, 247, 251]);
+  g.rect(0, 0, W, 140, NAVY);
+  g.text('CÔNG VIỆC ĐIỆN', 40, 16, 46, [255, 255, 255], true);
+  g.text('Tuần ' + dm(base) + ' – ' + dm(D.end) + '  ·  ' + D.P.length + ' đơn theo hạng mục, ' + D.loose.length + ' việc đơn lẻ', 40, 88, 28, [255, 214, 120], true);
+  [[nOpen, 'hạng mục chưa xong', NAVY], [nLate, 'hạng mục trễ', RED], [nNo, 'chưa có người', ORG], [D.loose.length, 'việc đơn lẻ', MUTE]].forEach(function (t, i) {
+    const x = 40 + i * 335;
+    g.rrect(x, 160, 315, 120, 16, [255, 255, 255]); g.rrect(x, 160, 315, 120, 16, LINE, 2);
+    g.text(String(t[0]), x + 22, 164, 60, t[2], true); g.text(t[1], x + 22, 240, 24, MUTE, false);
+  });
+  g.text('Thanh = thời gian còn lại đến hạn của hạng mục  ·  đỏ = đã trễ', 40, 294, 23, MUTE, false);
+  g.rrect(20, top, W - 40, gh, 16, [255, 255, 255]); g.rrect(20, top, W - 40, gh, 16, LINE, 2);
+  g.text('Hạng mục', 40, top + 16, 23, MUTE, true);
+  g.text('Người làm', X0 - 20, top + 16, 23, MUTE, true, 'r');
+  for (let i = 0; i < span; i += 7) { const x = X0 + i * cw; g.rect(x, top + 2, 1, gh - 4, LINE); g.text(dm(addDays(base, i)), x + 6, top + 18, 19, MUTE, false); }
+  let y = top + 56;
+  const bar = function (due) {
+    if (!due) { g.text('chưa có hạn', X0 + 10, y + 9, 21, ORG, false); return; }
+    const d = diffDays(due, base), col = d < 0 ? RED : urgency(d)[0];
+    const label = d < 0 ? 'trễ ' + (-d) + ' ngày (hạn ' + dm(due) + ')' : 'hạn ' + dm(due) + (d >= span ? ' →' : '');
+    const bw = d < 0 ? Math.max(cw, 10) : cw * Math.min(span, d + 1) - 6;
+    g.rrect(X0 + 3, y + 8, bw, 28, 7, col);
+    if (g.measure(label, 19, true) + 18 <= bw) g.text(label, X0 + 13, y + 11, 19, [255, 255, 255], true);
+    else g.text(label, X0 + bw + 14, y + 11, 19, d < 0 ? RED : INK, true);
+  };
+  D.P.forEach(function (p) {
+    g.rect(22, y, W - 44, HH - 8, [228, 236, 248]);
+    g.text(p.code, 40, y + 8, 28, BLUE, true);
+    g.text(p.due ? 'giao ' + dm(p.due) + (p.late ? ' · trễ ' + p.lateDays + ' ngày' : ' · còn ' + p.left + ' ngày') : 'chưa có ngày giao', 240, y + 12, 23, p.late ? RED : INK, true);
+    g.text('xong ' + p.nDone + '/' + p.nSteps + (p.mat.n ? '  ·  vật tư ' + p.mat.have + '/' + p.mat.n : ''), W - 40, y + 12, 23, NAVY, true, 'r');
+    g.text(g.fit((p.cust ? p.cust + ' — ' : '') + p.name, 22, false, W - 90), 40, y + 48, 22, INK, false);
+    y += HH;
+    p.sOpen.forEach(function (r) {
+      g.text(r.n + '.', 76, y + 8, 20, MUTE, false, 'r');
+      g.text(g.fit(r.t, 22, false, X0 - 260), 90, y + 7, 22, INK, false);
+      g.text(g.fit(r.who || (r.need ? 'chưa có' : '—'), 20, true, 150), X0 - 20, y + 9, 20, r.need ? ORG : MUTE, true, 'r');
+      bar(r.due);
+      y += RH;
+    });
+  });
+  if (D.loose.length) {
+    g.rect(22, y, W - 44, 48, [228, 236, 248]);
+    g.text('VIỆC ĐƠN LẺ / CHƯA LẬP HẠNG MỤC (' + D.loose.length + ')', 40, y + 9, 25, BLUE, true);
+    y += 56;
+    D.loose.forEach(function (x) {
+      g.text(String(x.code).replace(/^2026-/, ''), 40, y + 7, 21, BLUE, true);
+      g.text(g.fit(x.name, 21, false, X0 - 290), 140, y + 7, 21, INK, false);
+      g.text(x.doing ? 'đang làm' : 'chưa làm', X0 - 20, y + 9, 20, x.doing ? BLUE : MUTE, true, 'r');
+      if (x.due) bar(x.due); else g.text('—', X0 + 10, y + 9, 21, MUTE, false);
+      y += RH;
+    });
+  }
+  const by = top + gh + 24;
+  g.rrect(20, by, W - 40, 100, 16, NAVY);
+  g.text('TỔNG KẾT: ' + nOpen + ' hạng mục chưa xong · ' + D.P.length + ' đơn  +  ' + D.loose.length + ' việc đơn lẻ', 44, by + 12, 32, [255, 255, 255], true);
+  g.text(nLate + ' trễ hạn · ' + nNo + ' chưa có người · ' + D.held + ' đơn tạm dừng (không tính)', 44, by + 58, 26, [255, 214, 120], true);
+  g.text('Nhà Máy Sản Xuất Phương Quân', 40, H - 52, 22, MUTE, false);
+  return g.png();
+}
+
+module.exports = { dienPng: dienPng, prodPng: prodPng, designPng: designPng, buildData: buildData, messages: messages, dashboardPng: dashboardPng, addDays: addDays, buildDien: buildDien, dienMessage: dienMessage };
