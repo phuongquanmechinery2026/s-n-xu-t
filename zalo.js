@@ -1077,7 +1077,7 @@ module.exports = function (ctx) {
     ds.sort(function (a, b) { return dayDiff(a, today) - dayDiff(b, today); });
     return ds[0];
   }
-  const RT_T = { vo: 'Thiết kế vỏ tủ và dự toán vật tư', bv: 'Thiết kế bản vẽ', tc: 'Lắp đặt - Thi công tủ điện', lt: 'Lập trình, test tủ, HDVH', hmi: 'Thiết kế giao diện HMI', hc: 'Hoàn công, in bản vẽ', rd: 'Ra dây, gá tủ, chạy vận hành, đóng gói' };
+  const RT_T = { vo: 'Thiết kế vỏ tủ và dự toán vật tư', bv: 'Thiết kế bản vẽ', tc: 'Lắp đặt - Thi công tủ điện', lt: 'Kiểm tra tủ', lap: 'Lập trình', hmi: 'Thiết kế giao diện HMI', hc: 'Hoàn công, in bản vẽ, HDVH', rd: 'Ra dây, gá tủ, chạy vận hành, đóng gói' };
   function rtLiveOrders() {
     const O = ctx.loadColl('orders'), out = [];
     Object.keys(O).forEach(function (id) {
@@ -1093,15 +1093,15 @@ module.exports = function (ctx) {
     rtLiveOrders().forEach(function (r) {
       const sh = rtShip(r.o, today), l = sh ? dayDiff(sh, today) : null; if (l === null || l < 0 || l > 14) return;
       if (sent && sent[r.id] === sh) return;
-      const open = r.o.tdSteps.map(function (x, i) { return x && !x.done ? (i + 1) : 0; }).filter(Boolean);
+      const open = r.o.tdSteps.map(function (x, i) { return x && !x.done && !x.na ? (i + 1) : 0; }).filter(Boolean);
       out.push({ id: r.id, code: r.o.code || r.id, name: r.name, sh: sh, l: l, open: open });
     });
     return out.sort(function (a, b) { return a.l - b.l; });
   }
   function rtWhoRows() {
-    const need = { vo: 1, bv: 1, lt: 1, hmi: 1 }, out = [];
+    const need = { vo: 1, bv: 1, lt: 1, lap: 1, hmi: 1 }, out = [];
     rtLiveOrders().forEach(function (r) {
-      const miss = []; r.o.tdSteps.forEach(function (x, i) { if (x && need[x.k] && !x.done && !String(x.who || '').trim()) miss.push((i + 1) + '. ' + (RT_T[x.k] || x.t || '')); });
+      const miss = []; r.o.tdSteps.forEach(function (x, i) { if (x && need[x.k] && !x.done && !x.na && !String(x.who || '').trim()) miss.push((i + 1) + '. ' + (RT_T[x.k] || x.t || '')); });
       if (miss.length) out.push({ code: r.o.code || r.id, name: r.name, miss: miss });
     });
     return out;

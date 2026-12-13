@@ -234,8 +234,8 @@ function dashboardPng(D) {
 // Đơn Điện chưa giao, không tạm dừng; nội dung = các bước công việc (tdSteps) trễ hạn / đến hạn trong tuần / đang làm. Không có vật tư.
 // 08e: Bao cao Dien theo dung 7 hang muc tab TD: ten hang muc hien tai, han = lich doi (moved) neu co, tien do = so hang muc xong,
 // bao hang muc chua co nguoi + vat tu da co; don/viec chua lap hang muc gom 1 danh sach ngan o cuoi.
-const RT_NAME = { vo: 'Thiết kế vỏ tủ và dự toán vật tư', bv: 'Thiết kế bản vẽ', tc: 'Lắp đặt - Thi công tủ điện', lt: 'Lập trình, test tủ, HDVH', hmi: 'Thiết kế giao diện HMI', hc: 'Hoàn công, in bản vẽ', rd: 'Ra dây, gá tủ, chạy vận hành, đóng gói' };
-const RT_WHO_NEED = { vo: 1, bv: 1, lt: 1, hmi: 1 };
+const RT_NAME = { vo: 'Thiết kế vỏ tủ và dự toán vật tư', bv: 'Thiết kế bản vẽ', tc: 'Lắp đặt - Thi công tủ điện', lt: 'Kiểm tra tủ', lap: 'Lập trình', hmi: 'Thiết kế giao diện HMI', hc: 'Hoàn công, in bản vẽ, HDVH', rd: 'Ra dây, gá tủ, chạy vận hành, đóng gói' };
+const RT_WHO_NEED = { vo: 1, bv: 1, lt: 1, lap: 1, hmi: 1 };
 function noDauR(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u0111/gi, 'd').toLowerCase(); }
 function matCount(o) {
   let n = 0, have = 0;
@@ -263,17 +263,19 @@ function buildDien(orders, baseIso) {
     const steps = (o.tdSteps || []).filter(function (t) { return t && (RT_NAME[t.k] || String(t.t || '').trim()); });
     if (!steps.length) { loose.push({ code: o.code || o.id, name: name, due: due, doing: its.some(function (i) { return i.status === 'ĐANG SẢN XUẤT'; }) }); return; }
     const late = [], week = [], doing = [], noWho = [], open = [];
+    const tcOn = steps.some(function (y) { return y.k === 'tc' && (y.done || y.res === 'Đang làm' || y.res === 'Đang thi công'); });
     steps.forEach(function (t, i) {
-      if (t.done) return;
-      let d = isoOf(t.moved || t.due); if (d && !t.moved && shift && { tc: 1, lt: 1, hmi: 1, hc: 1, rd: 1 }[t.k]) d = addDays(d, shift);
+      if (t.done || t.na) return;
+      let d = isoOf(t.moved || t.due); if (d && !t.moved && shift && { tc: 1, lt: 1, lap: 1, hmi: 1, hc: 1, rd: 1 }[t.k]) d = addDays(d, shift);
       const r = { n: i + 1, t: (RT_NAME[t.k] || String(t.t)).replace(/\s+/g, ' ').trim().slice(0, 60), due: d, moved: !!t.moved, who: String(t.who || '').trim(), res: String(t.res || '') };
-      r.need = !!RT_WHO_NEED[t.k] && !r.who; open.push(r);
-      if (RT_WHO_NEED[t.k] && !r.who) noWho.push(i + 1);
+      const hide = tcOn && (t.k === 'vo' || t.k === 'bv'); if (hide) r.who = '';
+      r.need = !!RT_WHO_NEED[t.k] && !r.who && !hide; open.push(r);
+      if (r.need) noWho.push(i + 1);
       if (d && d < baseIso) { r.lateDays = diffDays(baseIso, d); late.push(r); } else if (d && d <= wEnd) week.push(r); else if (r.res === 'Đang làm' || r.res === 'Đang thi công') doing.push(r);
     });
-    const nDone = steps.filter(function (t) { return t.done; }).length;
+    const nDone = steps.filter(function (t) { return t.done && !t.na; }).length;
     out.push({ code: o.code || o.id, cust: shortCust(o.customerInfo), name: name, due: due, late: !!due && due < baseIso, lateDays: due && due < baseIso ? diffDays(baseIso, due) : 0,
-      left: due && due >= baseIso ? diffDays(due, baseIso) : null, nSteps: steps.length, nDone: nDone, sLate: late, sWeek: week, sDoing: doing, noWho: noWho, sOpen: open, mat: matCount(o) });
+      left: due && due >= baseIso ? diffDays(due, baseIso) : null, nSteps: steps.filter(function (t) { return !t.na; }).length, nDone: nDone, sLate: late, sWeek: week, sDoing: doing, noWho: noWho, sOpen: open, mat: matCount(o) });
   });
   out.sort(function (a, b) { return (b.sLate.length ? 1 : 0) - (a.sLate.length ? 1 : 0) || ((a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : (a.code < b.code ? -1 : 1)); });
   loose.sort(function (a, b) { return a.code < b.code ? -1 : 1; });
@@ -284,7 +286,7 @@ function dienMessage(D) {
   if (!D.P.length && !D.loose.length) { L.push('Không có đơn Điện nào đang làm.'); return L.join('\n'); }
   const nLate = D.P.reduce(function (s, p) { return s + p.sLate.length; }, 0), nWeek = D.P.reduce(function (s, p) { return s + p.sWeek.length; }, 0), nNo = D.P.reduce(function (s, p) { return s + p.noWho.length; }, 0);
   L.push(D.P.length + ' đơn Điện đang làm · ' + nLate + ' hạng mục trễ · ' + nWeek + ' hạng mục đến hạn trong tuần' + (nNo ? ' · ' + nNo + ' hạng mục chưa có người' : '') + (D.held ? ' · ' + D.held + ' đơn tạm dừng' : '') + '.');
-  const fmt = function (r, tag) { return '   - ' + r.n + '. ' + r.t + ' (' + (r.who || 'chưa có người') + '): ' + tag; };
+  const fmt = function (r, tag) { return '   - ' + r.n + '. ' + r.t + (r.who ? ' (' + r.who + ')' : (r.need ? ' (chưa có người)' : '')) + ': ' + tag; };
   D.P.forEach(function (p) {
     L.push('', '• [' + p.code + '] ' + (p.cust ? p.cust + ' – ' : '') + p.name);
     L.push('   Giao ' + (p.due ? dm(p.due) + (p.late ? ' (TRỄ ' + p.lateDays + ' ngày)' : ' (còn ' + p.left + ' ngày)') : 'chưa có ngày') + ' · xong ' + p.nDone + '/' + p.nSteps + ' hạng mục' + (p.mat.n ? ' · vật tư đã có ' + p.mat.have + '/' + p.mat.n : ''));
