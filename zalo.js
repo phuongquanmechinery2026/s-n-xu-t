@@ -1248,7 +1248,7 @@ module.exports = function (ctx) {
     ctx.saveColl('zalo_meta', M); return isNew;
   }
   function dienBuild(base) { if (!REPORT || !REPORT.buildDien) throw new Error('Thieu report.js (buildDien)'); const D = REPORT.buildDien(ctx.loadColl('orders'), base || vnToday()); return { D: D, text: REPORT.dienMessage(D) }; }
-  const DIEN_TAG = process.env.ZALO_BOT2_TAG != null ? process.env.ZALO_BOT2_TAG : '[DEMO] ';   // 08e: anh Quoc duyet -> bo chu BAN NHAP
+  const DIEN_TAG = process.env.ZALO_BOT2_TAG != null ? process.env.ZALO_BOT2_TAG : '';   // chu da duyet: ban chinh thuc, khong nhan DEMO
   async function dienSend(chatId, resume) {
     const B = dienBuild(), d = dienCfg(), day = vnToday();
     let dl = d.delivery;
