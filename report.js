@@ -225,7 +225,7 @@ function dashboardPng(D) {
   g.rect(gx0 + 0.5 * cw - 1, y + 36, 3, 30 + rows * 96, RED); g.text('hôm nay', gx0 + 0.5 * cw, yy + 8, 16, RED, true, 'c');
   y = yy + 50;
   g.text('Đang tạm dừng: ' + D.held + ' đơn   ·   Quá hạn chưa giao: ' + D.over + ' đơn', 48, y, 24, MUTE, true);
-  g.text('Cơ khí + Điện tính chung 1 công trình · bot tự đăng 7:00 sáng thứ Hai.', 48, y + 38, 22, [130, 145, 165], false);
+  g.text('Cơ khí + Điện tính chung 1 công trình · bot tự đăng 7:30 sáng thứ Hai.', 48, y + 38, 22, [130, 145, 165], false);
   const out = new Canvas(W, Math.min(H, y + 90), [244, 247, 251]); g.d.copy(out.d, 0, 0, out.w * out.h * 3);
   return out.png();
 }
