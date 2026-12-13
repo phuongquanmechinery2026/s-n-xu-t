@@ -1768,7 +1768,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-13h-dien';
+  var BUILD_ID = '2026-12-13i-nk';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -10376,6 +10376,16 @@
       '.tm-table tr.tm-grp td{background:#dfe8f2!important;border-top:2px solid #8fa1b3;border-bottom:1px solid #b9c4cf;}'+
       '.tm-dense .tm-table textarea,.tm-dense .tm-table input,.tm-dense .tm-table select{padding:2px 5px!important;min-height:26px;font-size:13px;}'+
       '.tm-dense .tm-table .tm-num{padding:5px 2px!important;}.tm-dense .tm-table .tm-kb{padding:3px 0;}'+
+      // 13i: mau moi (anh Quoc duyet): tieu de cot theo nhom, cot # va thanh don moi don mot mau
+      '.tm-table thead th{color:#fff!important;border-right:1px solid #fff!important;border-bottom:0!important;background:#475569!important;}'+
+      '.tm-table thead th.tm-hn{background:#1f3a5f!important;}.tm-table thead th.tm-hp{background:#7c3aed!important;}.tm-table thead th.tm-hi{background:#0369a1!important;}.tm-table thead th.tm-hm{background:#0f766e!important;}'+
+      '.tm-table,.tm-table textarea,.tm-table input,.tm-table select{font-size:14px!important;}'+
+      '.tm-table tbody tr.tm-r td.tm-num{background:var(--tmc,#2563eb)!important;color:#fff;font-weight:800;font-size:15px;vertical-align:middle;}'+
+      '.tm-table tbody tr.tm-r td.tm-miss,.tm-table tbody tr.tm-r td:has(> .tm-miss){background:#fff3c4!important;}.tm-table .tm-miss{background:transparent!important;}'+
+      '.tm-table textarea[data-tm-f="item"]{font-weight:700;}'+
+      '.tm-table tbody tr.tm-grp td{background:var(--tmbg,#dbeafe)!important;border-top:3px solid #fff;border-bottom:1px solid var(--tmc,#2563eb);border-left:8px solid var(--tmc,#2563eb)!important;color:#10233d;}'+
+      '.tm-table .tm-tag{display:inline-block;background:var(--tmc,#2563eb);color:#fff;border-radius:6px;padding:2px 10px;font-size:15px;}.tm-table .tm-tag a{color:#fff!important;}'+
+      '.tm-table tr.tm-grp .btn{background:#fff;border:1.5px solid var(--tmc,#2563eb);color:var(--tmc,#2563eb);font-weight:700;}'+
       '#tmMenu{position:fixed;z-index:9999;background:#fff;border:1px solid #b9c4cf;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:4px 0;min-width:200px;font-size:14px;}'+
       '#tmMenu button{display:block;width:100%;text-align:left;border:none;background:none;padding:8px 14px;cursor:pointer;font:inherit;color:#1f2d3a;}#tmMenu button:hover{background:#eef3f8;}'+
       '</style>';
@@ -10384,17 +10394,19 @@
       (groups ? '<button class="btn btn-sm" type="button" data-tm-showcode="1">'+(showCode ? 'Ẩn cột mã đơn' : 'Hiện cột mã đơn')+'</button>' : '')+
       '<button class="btn btn-sm" type="button" data-tm-resetw="1" title="Đưa độ rộng các cột về mặc định">Cột mặc định</button>'+
       '<span class="pqd-cap" style="margin-left:auto;">Kéo mép tiêu đề cột để đổi độ rộng · bấm ⋮ cuối dòng để thêm dòng trên/dưới</span></div>';
-    h += '<div class="tm-wrap'+(dense ? ' tm-dense' : '')+'"><table class="tm-table" style="width:'+tw+'px;"><thead><tr><th style="width:34px;">#</th>'+
-      cols.map(function(c){ return '<th style="width:'+tmColW(c)+'px;" title="'+esc(c[1])+'">'+esc(c[3]||c[1])+'<span class="tm-rz" data-tm-rz="'+c[0]+'"></span></th>'; }).join('')+
+    h += '<div class="tm-wrap'+(dense ? ' tm-dense' : '')+'"><table class="tm-table" style="width:'+tw+'px;"><thead><tr><th class="tm-hn" style="width:34px;">#</th>'+
+      cols.map(function(c){ var hc = {date:'n',code:'n',order:'n',item:'n',kw:'p'}[c[0]] || (/^(who|note)$/.test(c[0]) ? 'g' : (/^(rpm|hop|buli|nhiet|phut|temp|gear|pul|min)/i.test(c[0]) ? 'm' : 'i')); return '<th class="tm-h'+hc+'" style="width:'+tmColW(c)+'px;" title="'+esc(c[1])+'">'+esc(c[3]||c[1])+'<span class="tm-rz" data-tm-rz="'+c[0]+'"></span></th>'; }).join('')+
       '<th style="width:34px;"></th></tr></thead><tbody>';
+    var TMC = [['#2563eb','#dbeafe'],['#ea580c','#ffedd5'],['#15803d','#dcfce7'],['#9333ea','#f3e8ff'],['#be123c','#ffe4e6'],['#0e7490','#cffafe']];
     var ncol = cols.length + 2;
-    (groups || [{code:null, rows:rows}]).forEach(function(G){
+    (groups || [{code:null, rows:rows}]).forEach(function(G, gi){
+      var tc = TMC[gi % TMC.length], tcv = ' style="--tmc:'+tc[0]+';--tmbg:'+tc[1]+';"';
       if (G.code!==null){
         var go = tmOrderOf(G.code), nm = G.code ? (go ? orderTitle(go) : (G.rows[0].order||'')) : 'Chưa có mã đơn — bấm "Hiện cột mã đơn" rồi điền mã';
-        h += '<tr class="tm-grp"><td colspan="'+ncol+'" style="padding:7px 10px!important;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;left:10px;max-width:calc(100vw - 340px);min-width:min(300px, calc(100vw - 60px));"><b style="font-size:15px;">'+(G.code ? (go ? '<a href="#" data-goto-td="'+esc(go.id)+'">'+esc(G.code)+'</a>' : esc(G.code)) : '⚠')+'</b><span style="font-weight:600;">'+esc(String(nm).slice(0,90))+'</span><span class="pqd-cap">'+G.rows.length+' dòng</span>'+(G.code ? '<button class="btn btn-sm" type="button" data-tm-add="'+esc(go ? go.id : '')+'" data-tm-code="'+esc(G.code)+'" data-tm-order="'+esc(String(nm).slice(0,80))+'">+ Thêm dòng vào đơn này</button>' : '')+'</div></td></tr>';
+        h += '<tr class="tm-grp"'+tcv+'><td colspan="'+ncol+'" style="padding:7px 10px!important;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;left:10px;max-width:calc(100vw - 340px);min-width:min(300px, calc(100vw - 60px));"><b class="tm-tag">'+(G.code ? (go ? '<a href="#" data-goto-td="'+esc(go.id)+'">'+esc(G.code)+'</a>' : esc(G.code)) : '⚠')+'</b><span style="font-weight:600;">'+esc(String(nm).slice(0,90))+'</span><span class="pqd-cap">'+G.rows.length+' dòng</span>'+(G.code ? '<button class="btn btn-sm" type="button" data-tm-add="'+esc(go ? go.id : '')+'" data-tm-code="'+esc(G.code)+'" data-tm-order="'+esc(String(nm).slice(0,80))+'">+ Thêm dòng vào đơn này</button>' : '')+'</div></td></tr>';
       }
       G.rows.forEach(function(r, i){
-        h += '<tr class="tm-r"><td class="tm-num">'+(i+1)+'</td>'+cols.map(function(c){
+        h += '<tr class="tm-r"'+tcv+'><td class="tm-num">'+(i+1)+'</td>'+cols.map(function(c){
           var f = c[0], v = r[f]||'', miss = (f==='code' || f==='date' || f==='who') && !v, cls = miss ? ' class="tm-miss"' : '';
           var at = ' data-tm-id="'+esc(r.id)+'" data-tm-f="'+f+'"';
           if (f==='date') return '<td><input type="date"'+at+cls+' value="'+esc(v)+'"></td>';
