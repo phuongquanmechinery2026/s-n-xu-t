@@ -295,4 +295,49 @@ function dienMessage(D) {
   }
   return L.join('\n');
 }
-module.exports = { buildData: buildData, messages: messages, dashboardPng: dashboardPng, addDays: addDays, buildDien: buildDien, dienMessage: dienMessage };
+/* ---------- ảnh LỊCH THIẾT KẾ 2 TUẦN (gửi nhóm thiết kế) ---------- */
+// list = [{code, due, rows:[{name, who, dl}]}] chỉ gồm hạng mục chưa có bản vẽ
+function designPng(list, base) {
+  const W = 1400, X0 = 560, gw = W - 40 - X0, cw = gw / 14, RH = 46, HH = 58;
+  const nRow = list.reduce(function (s, o) { return s + o.rows.length; }, 0);
+  const top = 200, gh = 56 + list.length * HH + nRow * RH + 16, H = top + gh + 90;
+  const g = new Canvas(W, H, [244, 247, 251]);
+  g.rect(0, 0, W, 150, NAVY);
+  g.text('LỊCH THIẾT KẾ 2 TUẦN', 40, 18, 52, [255, 255, 255], true);
+  g.text(dm(base) + ' – ' + dm(addDays(base, 13)) + '  ·  ' + list.length + ' đơn, ' + nRow + ' hạng mục chưa có bản vẽ', 40, 96, 28, [255, 214, 120], true);
+  g.text('Thanh màu = thời gian còn lại để vẽ  ·  ô đỏ đậm = ngày giao hàng', 40, 162, 24, MUTE, false);
+  g.rrect(20, top, W - 40, gh, 16, [255, 255, 255]); g.rrect(20, top, W - 40, gh, 16, LINE, 2);
+  for (let i = 0; i < 14; i++) {
+    const day = addDays(base, i), x = X0 + i * cw;
+    if (dow(day) === 0) g.rect(x, top + 2, cw, gh - 4, [238, 242, 248]);
+    g.rect(x, top + 2, 1, gh - 4, LINE);
+    g.text(dm(day), x + cw / 2, top + 14, 19, i === 0 ? RED : MUTE, i === 0, 'c');
+  }
+  let y = top + 56;
+  list.forEach(function (o) {
+    g.rect(22, y, W - 44, HH - 8, [228, 236, 248]);
+    g.text(o.code, 40, y + 8, 27, BLUE, true);
+    const n = o.due ? diffDays(o.due, base) : null;
+    g.text(o.due ? 'giao ' + dm(o.due) + (n < 0 ? ' · trễ ' + (-n) + ' ngày' : ' · còn ' + n + ' ngày') : 'chưa có ngày giao', 230, y + 11, 22, n != null && n <= 7 ? RED : INK, false);
+    if (n != null && n >= 0 && n < 14) g.rect(X0 + n * cw + 3, y + 8, cw - 6, HH - 24, RED);
+    y += HH;
+    o.rows.forEach(function (it) {
+      g.text(g.fit(it.name, 22, false, 400), 40, y + 9, 22, INK, false);
+      g.text(g.fit(it.who || '?', 20, true, 90), X0 - 16, y + 10, 20, it.who ? MUTE : RED, true, 'r');
+      if (!it.dl) g.text('chưa có hạn vẽ', X0 + 10, y + 9, 21, ORG, false);
+      else {
+        const d = diffDays(it.dl, base), col = urgency(Math.max(d, 0))[0];
+        const label = d < 0 ? 'trễ ' + (-d) + ' ngày (hạn ' + dm(it.dl) + ')' : 'hạn ' + dm(it.dl) + (d >= 14 ? ' →' : '');
+        const bw = cw * Math.max(1, Math.min(14, d + 1)) - 6;
+        g.rrect(X0 + 3, y + 7, bw, RH - 16, 8, d < 0 ? RED : col);
+        if (g.measure(label, 19, true) + 16 <= bw) g.text(label, X0 + 13, y + 10, 19, [255, 255, 255], true);
+        else g.text(label, X0 + bw + 14, y + 10, 19, INK, true);
+      }
+      y += RH;
+    });
+  });
+  g.text('Nhà Máy Sản Xuất Phương Quân', 40, H - 56, 22, MUTE, false);
+  return g.png();
+}
+
+module.exports = { designPng: designPng, buildData: buildData, messages: messages, dashboardPng: dashboardPng, addDays: addDays, buildDien: buildDien, dienMessage: dienMessage };

@@ -1193,7 +1193,7 @@ module.exports = function (ctx) {
 
   /* ---------------- 13/12: NHAC TIEN DO CO KHI — thu Hai 7:30 (tk = nhom thiet ke, sx = nhom san xuat). Mac dinh TAT ---------------- */
   const XUONG_KINDS = ['tk', 'sx'];
-  function xuongCfg(k) { const M = ctx.loadColl('zalo_meta'); const c = (M.xuong || {})[k] || {}; return { on: !!c.on, chatId: String(c.chatId || ''), lastDate: String(c.lastDate || ''), lastError: String(c.lastError || ''), retryAfter: Number(c.retryAfter) || 0 }; }
+  function xuongCfg(k) { const M = ctx.loadColl('zalo_meta'); const c = (M.xuong || {})[k] || {}; return { on: !!c.on, chatId: String(c.chatId || ''), lastDate: String(c.lastDate || ''), lastError: String(c.lastError || ''), retryAfter: Number(c.retryAfter) || 0, token: String(c.token || '') }; }
   function xuongPatch(k, p) { const M = ctx.loadColl('zalo_meta'); const all = M.xuong || {}; const c = all[k] || {}; Object.keys(p).forEach(function (x) { c[x] = p[x]; }); all[k] = c; M.xuong = all; ctx.saveColl('zalo_meta', M); }
   function xuongOrders(src) {
     const O = src || ctx.loadColl('orders'), out = [];
@@ -1294,9 +1294,25 @@ module.exports = function (ctx) {
   }
   function tienDoParts(today) { try { return reportChunks(tienDoText(today)); } catch (e) { console.error('Tien do co khi loi:', String((e && e.message) || e)); return []; } }
 
+  function xuongParts(kind, B, day) { return reportChunks(B.text).concat(kind === 'sx' ? tienDoParts(day) : []); }
+  function tkChartPath() { return path.join(DATA_DIR, 'tk_chart.png'); }
+  function tkChart(today) {
+    today = today || vnToday();
+    const list = xuongOrders().map(function (o) { return { code: o.code, due: o.due, rows: o.rows.filter(function (r) { return !r.ok && r.st !== 'TẠM HOÃN'; }) }; }).filter(function (o) { return o.rows.length; });
+    return list.length ? REPORT.designPng(list, today) : null;
+  }
+  async function tkSendChart(chatId) {
+    const png = tkChart(); if (!png) return;
+    fs.writeFileSync(tkChartPath(), png);
+    let token = xuongCfg('tk').token; if (!token) { token = crypto.randomBytes(12).toString('hex'); xuongPatch('tk', { token: token }); }
+    const url = cfg().publicUrl + '/api/zalo/week/img/tk-' + token + '.png?d=' + vnToday();
+    const r = await (cfg3().token ? zaloCall3 : zaloCall)('sendPhoto', { chat_id: String(chatId), photo: url, caption: 'LỊCH THIẾT KẾ 2 TUẦN' });
+    if (!sentOk(r)) throw new Error('Không gửi được biểu đồ thiết kế: ' + String((r && r.raw) || '').slice(0, 160));
+  }
   async function xuongSend(kind, chatId) {
-    const B = xuongText(kind), parts = reportChunks(B.text);
+    const B = xuongText(kind), parts = xuongParts(kind, B);
     for (let i = 0; i < parts.length; i++) { const r = await (kind === 'tk' && cfg3().token ? sendText3 : sendText)(chatId, parts[i]); if (!sentOk(r)) throw new Error('Zalo không nhận tin: ' + ((r && (r.error || r.raw)) || '').toString().slice(0, 160)); }
+    if (kind === 'tk' && parts.length) { try { await tkSendChart(chatId); } catch (e) { console.error(String((e && e.message) || e)); xuongPatch('tk', { chartError: String((e && e.message) || e) }); } }
     return parts.length;
   }
   let xuongBusy = false;
@@ -1358,7 +1374,7 @@ module.exports = function (ctx) {
   async function weekTick() {
     if (weekBusy) return; const r = remindCfg(), w = r.week || {}; if (!w.on || !w.chatId || (w.retryAfter && w.retryAfter > Date.now())) return;
     const n = vnNow(), today = vnToday(); if (n.getUTCDay() !== 1 || w.lastDate === today) return;
-    if (n.getUTCHours() * 60 + n.getUTCMinutes() < 7 * 60) return;
+    if (n.getUTCHours() * 60 + n.getUTCMinutes() < 7 * 60 + 30) return;
     weekBusy = true;
     try {
       await weekSend(w.chatId, true);
@@ -1588,6 +1604,17 @@ module.exports = function (ctx) {
       aiCfgSave(c); ctx.sendJson(res, 200, { ok: true }); return true;
     }
 
+    if (p.indexOf('/api/zalo/week/img/tk-') === 0 && method === 'GET') {
+      const tok = xuongCfg('tk').token, mm = /^\/api\/zalo\/week\/img\/tk-([a-f0-9]{24})\.png$/.exec(p);
+      if (mm && tok && mm[1] === tok) { try { ctx.sendBytes(res, 200, 'image/png', fs.readFileSync(tkChartPath())); } catch (e) { ctx.sendJson(res, 404, { error: 'no image' }); } } else ctx.sendJson(res, 404, { error: 'not found' });
+      return true;
+    }
+    if (p === '/api/zalo/remind/xuong/chart.png' && method === 'GET') {
+      const c0 = aiCfg();
+      if (!((c0.ownerHash || (ctx.authOn && ctx.authOn())) && ownerMode(req))) { ctx.sendJson(res, 403, { ok: false }); return true; }
+      try { const png = tkChart(nextMon()); if (png) ctx.sendBytes(res, 200, 'image/png', png); else ctx.sendJson(res, 404, { ok: false, error: 'khong co muc cho thiet ke' }); } catch (e) { ctx.sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }); }
+      return true;
+    }
     // ---- Anh bao cao tuan (cong khai, theo ma ngau nhien — Zalo tai anh ve) ----
     if (p.indexOf('/api/zalo/week/img/') === 0 && method === 'GET') {
       const tk = (remindCfg().week || {}).token || '', mm = /^\/api\/zalo\/week\/img\/([a-f0-9]{24})\.png$/.exec(p);
@@ -1624,7 +1651,7 @@ module.exports = function (ctx) {
         let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {}
         const r = remindCfg(), w = r.week || {}; w.on = !!b.on; w.chatId = String(b.chatId || '').replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 80);
         if (w.on && !w.chatId) { ctx.sendJson(res, 400, { ok: false, error: 'Chưa chọn nhóm nhận báo cáo' }); return true; }
-        const n0 = vnNow(); if (w.on && n0.getUTCDay() === 1 && n0.getUTCHours() * 60 + n0.getUTCMinutes() >= 7 * 60 && !w.lastDate) w.lastDate = vnToday();   // bat sau 7h thu Hai: de tuan sau, khong gui bu
+        const n0 = vnNow(); if (w.on && n0.getUTCDay() === 1 && n0.getUTCHours() * 60 + n0.getUTCMinutes() >= 7 * 60 + 30 && !w.lastDate) w.lastDate = vnToday();   // bat sau 7h thu Hai: de tuan sau, khong gui bu
         r.week = w; remindSave(r); ctx.sendJson(res, 200, { ok: true }); return true;
       }
       if (p === '/api/zalo/remind/week/now' && method === 'POST') {
@@ -1669,7 +1696,7 @@ module.exports = function (ctx) {
         return true;
       }
       if (p === '/api/zalo/remind/xuong' && method === 'GET') {
-        const out = { ok: true, tkToken: !!cfg3().token, tkChats: chats3() }; XUONG_KINDS.forEach(function (k) { const B = xuongText(k, nextMon()); out[k] = Object.assign(xuongCfg(k), { parts: reportChunks(B.text), orders: B.orders, items: B.items }); });
+        const out = { ok: true, tkToken: !!cfg3().token, tkChats: chats3() }; XUONG_KINDS.forEach(function (k) { const B = xuongText(k, nextMon()); out[k] = Object.assign(xuongCfg(k), { parts: xuongParts(k, B, nextMon()), orders: B.orders, items: B.items }); });
         ctx.sendJson(res, 200, out); return true;
       }
       if (p === '/api/zalo/remind/xuong' && method === 'POST') {
