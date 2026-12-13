@@ -1222,23 +1222,22 @@ module.exports = function (ctx) {
   function xuongText(kind, today) {
     today = today || vnToday();
     const O = xuongOrders(), L = []; let nOrd = 0, nItem = 0, dlHead = false;
+    const days = function (iso) { const n = dayDiff(iso, today); return n < 0 ? 'trễ ' + (-n) + ' ngày' : 'còn ' + n + ' ngày'; };
     O.forEach(function (o) {
-      const rows = o.rows.filter(function (r) { return kind === 'tk' ? (!r.ok && r.st !== 'TẠM HOÃN') : !r.done; });
+      const rows = o.rows.filter(function (r) { return r.st !== 'TẠM HOÃN' && (kind === 'tk' ? !r.ok : !r.done); });
       if (!rows.length) return;
       nOrd++; nItem += rows.length;
       if (o.dl && !dlHead) { dlHead = true; L.push('', '— ĐƠN DL —'); }
-      L.push('', '• ' + o.code + ' — ' + dueText(o.due, today));
-      if (kind === 'tk') rows.forEach(function (r) { L.push('   - ' + r.name + ' · ' + (r.who || 'chưa có người') + (r.dl ? ' · hạn vẽ ' + dm(r.dl) : '')); });
-      else {
-        const c = function (f) { return rows.filter(f).length; };
-        const dang = c(function (r) { return r.st === 'ĐANG SẢN XUẤT'; }), ngoai = c(function (r) { return r.st === 'GIA CÔNG NGOÀI'; }), hoan = c(function (r) { return r.st === 'TẠM HOÃN'; }), veCho = c(function (r) { return !r.ok && r.st !== 'TẠM HOÃN'; });
-        const chua = rows.length - dang - ngoai - hoan;
-        const part = [dang ? dang + ' đang SX' : '', ngoai ? ngoai + ' gia công ngoài' : '', chua ? chua + ' chưa làm' : '', hoan ? hoan + ' tạm hoãn' : '', veCho ? veCho + ' chờ bản vẽ' : ''].filter(Boolean).join(', ');
-        L.push('   ' + o.name); L.push('   Còn ' + rows.length + '/' + o.rows.length + ' hạng mục: ' + part);
-      }
+      const ship = o.due ? 'giao ' + dm(o.due) + ' (' + days(o.due) + ')' : 'chưa có ngày giao';
+      L.push('', '• ' + o.code + ' — ' + ship);
+      if (kind === 'tk') {
+        const all = o.rows.filter(function (r) { return r.st !== 'TẠM HOÃN'; });
+        L.push('   Đã thiết kế ' + (all.length - rows.length) + '/' + all.length + ', còn chưa thiết kế:');
+        rows.forEach(function (r) { L.push('   - ' + r.name + ' · ' + (r.who || 'chưa có người') + (r.dl ? ' · hạn vẽ ' + dm(r.dl) + ' (' + days(r.dl) + ')' : '')); });
+      } else rows.forEach(function (r) { L.push('   - ' + r.name); });
     });
     if (!nOrd) return { text: '', orders: 0, items: 0 };
-    const head = (kind === 'tk' ? 'VIỆC CẦN THIẾT KẾ' : 'ĐƠN CƠ KHÍ CÒN PHẢI LÀM') + ' — ' + dm(today) + '\n' + nOrd + ' đơn, ' + nItem + ' hạng mục' + (kind === 'tk' ? ' chưa có bản vẽ' : ' chưa xong');
+    const head = (kind === 'tk' ? 'CHƯA THIẾT KẾ' : 'ĐƠN CƠ KHÍ CẦN LÀM') + ' — ' + dm(today) + '\n' + nOrd + ' đơn, ' + nItem + (kind === 'tk' ? ' hạng mục chưa có bản vẽ' : ' thiết bị chưa xong');
     return { text: head + '\n' + L.join('\n'), orders: nOrd, items: nItem };
   }
   /* 13/12: tong may con phai gia cong, so voi 2 tuan truoc (dung lich su chinh sua de dung lai tinh trang cu) */
@@ -1334,7 +1333,7 @@ module.exports = function (ctx) {
     const B = weekBuild(), r = remindCfg(), w = r.week || {}, res = { photo: null, parts: 0, projects: B.D.P.length };
     const day = vnToday();
     let delivery = w.delivery;
-    if (!resume || !delivery || delivery.day !== day || delivery.chatId !== chatId) delivery = { day: day, chatId: chatId, photo: false, parts: 0, texts: reportChunks(B.M.tin1).concat(reportChunks(B.M.tin2)).concat(tienDoParts()) };
+    if (!resume || !delivery || delivery.day !== day || delivery.chatId !== chatId) delivery = { day: day, chatId: chatId, photo: false, parts: 0, texts: reportChunks(B.M.tin1).concat(reportChunks(B.M.tin2)) };
     const checkpoint = function () { if (resume) { w.delivery = delivery; const cur = remindCfg(); cur.week = w; remindSave(cur); } };
     checkpoint();
     if ((B.D.pending || B.D.P).length && !delivery.photo) {
@@ -1619,7 +1618,7 @@ module.exports = function (ctx) {
         return true;
       }
       if (p === '/api/zalo/remind' && method === 'GET') { const r = remindCfg(); ctx.sendJson(res, 200, { ok: true, votu: votuCfg(), on: r.on, hour: r.hour, minute: r.minute, chatId: r.chatId, lastDate: r.lastDate, hold: { on: !!(r.hold && r.hold.on), chatId: String((r.hold && r.hold.chatId) || ''), lastDate: String((r.hold && r.hold.lastDate) || '') }, week: { on: !!(r.week && r.week.on), chatId: String((r.week && r.week.chatId) || ''), lastDate: String((r.week && r.week.lastDate) || '') }, buy: { on: !!r.buy.on, chatId: String(r.buy.chatId || ''), lastDate: String(r.buy.lastDate || ''), lastError: String(r.buy.lastError || '') }, chats: seenChats() }); return true; }
-      if (p === '/api/zalo/remind/week/preview' && method === 'GET') { try { const B = weekBuild(nextMon()); ctx.sendJson(res, 200, { ok: true, parts: [B.M.tin1, B.M.tin2].filter(Boolean).concat(tienDoParts(B.D.base)), count: B.D.P.length, base: B.D.base }); } catch (e) { ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); } return true; }
+      if (p === '/api/zalo/remind/week/preview' && method === 'GET') { try { const B = weekBuild(nextMon()); ctx.sendJson(res, 200, { ok: true, parts: [B.M.tin1, B.M.tin2].filter(Boolean), count: B.D.P.length, base: B.D.base }); } catch (e) { ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); } return true; }
       if (p === '/api/zalo/remind/week/preview.png' && method === 'GET') { try { const B = weekBuild(nextMon()); ctx.sendBytes(res, 200, 'image/png', REPORT.dashboardPng(B.D)); } catch (e) { ctx.sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }); } return true; }
       if (p === '/api/zalo/remind/week' && method === 'POST') {
         let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {}
