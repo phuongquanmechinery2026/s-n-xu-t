@@ -973,6 +973,7 @@ module.exports = function (ctx) {
     if (o.shop === true) return true;
     if (o.hold && o.hold.since) return false;
     const its = o.items || [], st = its.map(function (i) { return i && i.status; }).filter(Boolean);
+    if (st.length && st.every(function (s) { return s === 'T\u1ea0M HO\u00c3N'; })) return false;
     if (st.length && st.every(function (s) { return s === '\u0110\u00c3 GIAO'; })) return false;
     const named = its.filter(function (i) { return i && String(i.name || '').trim(); });
     return !(named.length && named.every(function (i) { return i.status === 'S\u1ea2N XU\u1ea4T XONG' || i.status === '\u0110\u00c3 GIAO'; }));
@@ -1248,7 +1249,7 @@ module.exports = function (ctx) {
     ctx.saveColl('zalo_meta', M); return isNew;
   }
   function dienBuild(base) { if (!REPORT || !REPORT.buildDien) throw new Error('Thieu report.js (buildDien)'); const D = REPORT.buildDien(ctx.loadColl('orders'), base || vnToday()); return { D: D, text: REPORT.dienMessage(D) }; }
-  const DIEN_TAG = process.env.ZALO_BOT2_TAG != null ? process.env.ZALO_BOT2_TAG : '';   // chu da duyet: ban chinh thuc, khong nhan DEMO
+  const DIEN_TAG = process.env.ZALO_BOT2_TAG != null ? process.env.ZALO_BOT2_TAG : '[DEMO] ';   // 08e: anh Quoc duyet -> bo chu BAN NHAP
   async function dienSend(chatId, resume) {
     const B = dienBuild(), d = dienCfg(), day = vnToday();
     let dl = d.delivery;

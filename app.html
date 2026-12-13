@@ -387,6 +387,7 @@
   table.esheet{min-width:1500px;}
   table.esheet tbody td{vertical-align:top;}
   table.esheet td.c-equip{min-width:230px;max-width:320px;white-space:normal;}
+  table.esheet td.c-equip textarea{field-sizing:content;height:auto !important;min-height:2.9em;max-height:none !important;overflow:hidden;}
   table.esheet td.c-customer{white-space:normal;}
   table.esheet td.c-ketqua{min-width:118px;width:118px;}
   table.esheet td.c-ketqua select.status-cell{width:100%;min-width:0;}
@@ -1660,7 +1661,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-08e-rt';
+  var BUILD_ID = '2026-12-13a-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2039,8 +2040,11 @@
   // CHỈ đến từ đúng 1 chỗ: parseLichTrinh() tự đánh dấu "ĐÃ GIAO" khi TOÀN BỘ
   // hạng mục của 1 đơn đã bị ẨN trên Sheet (ẩn cả cụm — không phải ẩn lẻ vài
   // dòng), lúc đó rollupStatus() ở đây tự nhiên trả về 'ĐÃ GIAO' rồi.
-  function heldItemCount(){ var n = 0; try { holdList().forEach(function(o){ n += (o.items||[]).filter(function(i){ return i && String(i.name||'').trim(); }).length; }); } catch(e){} return n; }
-  function currentWorkOrders(){ return activeOrders().filter(function(o){return !o.shop && rollupStatus(o)!=='ĐÃ GIAO' && !isHeld(o);}); }
+  function heldItemCount(){ var n = 0; try { pausedOrders().forEach(function(o){ n += (o.items||[]).filter(function(i){ return i && String(i.name||'').trim(); }).length; }); } catch(e){} return n; }
+  // 13a: đơn tạm hoãn = bấm nút Tạm hoãn HOẶC mọi hạng mục đều Tạm hoãn -> ẩn khỏi danh sách và vật tư (xem lại ở nút lọc Tạm hoãn)
+  function isPaused(o){ return isHeld(o) || rollupStatus(o)==='TẠM HOÃN'; }
+  function pausedOrders(){ return activeOrders().filter(function(o){ return !o.shop && rollupStatus(o)!=='ĐÃ GIAO' && isPaused(o); }); }
+  function currentWorkOrders(){ return activeOrders().filter(function(o){return !o.shop && rollupStatus(o)!=='ĐÃ GIAO' && !isPaused(o);}); }
   // Mã Nhà xưởng (NX): vật tư tiêu hao dùng chung — luôn có mặt ở các trang vật tư để kế toán biết mà mua
   function shopOrders(){ return activeOrders().filter(function(o){ return o.shop===true; }); }
   // Đơn đã SẢN XUẤT XONG toàn bộ hạng mục (chưa giao hoặc đã giao): vẫn nằm ở Kế hoạch / Đơn hàng để nhắc việc giao,
@@ -2396,7 +2400,7 @@
       // Khi lọc "Đã giao": phải hiện được các đơn ĐÃ giao (không thì bấm chip
       // "Đã giao" ra bảng trống — lỗi anh Quốc báo). Các lọc khác giữ nguyên
       // phạm vi "đơn chưa giao đang tồn ở xưởng".
-      var curList = (STATE.statusFilter==='ĐÃ GIAO') ? activeOrders() : currentWorkOrders();
+      var curList = (STATE.statusFilter==='ĐÃ GIAO') ? activeOrders() : (STATE.statusFilter==='TẠM HOÃN') ? pausedOrders() : currentWorkOrders();
       var curSub = (STATE.statusFilter==='ĐÃ GIAO') ? 'Đang xem các đơn ĐÃ GIAO trong năm.' : 'Công việc hiện tại — các đơn chưa giao, đang tồn tại ở xưởng.';
       main.innerHTML = renderCurrentWorkReport() + renderSheetView(curList, curSub, true);
     }
@@ -2681,6 +2685,7 @@
     var q = stripDiacritics(STATE.search.trim());
     return list.filter(function(o){
       var st = rollupStatus(o);
+      if (STATE.statusFilter==='TẠM HOÃN' && isHeld(o)) st = 'TẠM HOÃN';
       if (STATE.statusFilter==='OVERDUE'){
         var snap = headlineSnapshot(o);
         var d = snap ? daysRemaining(snap.deliveryDate) : null;
@@ -3556,7 +3561,7 @@
   }
   function renderPlan(){ return renderPlan0() + holdSection() + weekPanel(); }
   function renderPlan0(){
-    var act = activeOrders().filter(function(o){ return !o.shop && rollupStatus(o)!=='ĐÃ GIAO' && !isHeld(o); });
+    var act = activeOrders().filter(function(o){ return !o.shop && rollupStatus(o)!=='ĐÃ GIAO' && !isPaused(o); });
     // Đơn đã sản xuất xong, chờ giao: đưa xuống cuối trang, việc cần làm nằm trên.
     var waiting = act.filter(orderProdDone).map(function(o){ return {o:o, snap: headlineSnapshot(o)}; });
     waiting.sort(function(a,b){ var da = a.snap && a.snap.deliveryDate ? a.snap.deliveryDate : '9999', db2 = b.snap && b.snap.deliveryDate ? b.snap.deliveryDate : '9999'; return da<db2 ? -1 : (da>db2 ? 1 : 0); });
@@ -4728,7 +4733,10 @@
     d.innerHTML = '<button class="btn btn-sm" data-gx-act="addcol" data-tk="'+esc(T.tk)+'" title="Thêm 1 cột danh sách chọn vào bảng này">＋ Cột</button>';
     wrap.parentNode.insertBefore(d, wrap);
   }
+  // 13a: máy không hỗ trợ field-sizing (iPhone) -> tự giãn ô hạng mục theo nội dung
+  function fitEquip(){ if (window.CSS && CSS.supports && CSS.supports('field-sizing','content')) return; [].forEach.call(document.querySelectorAll('table.esheet td.c-equip textarea'), function(t){ if (t.scrollHeight) t.style.setProperty('height', t.scrollHeight+'px', 'important'); }); }
   function gxAfterRender(){
+    setTimeout(fitEquip, 0);
     gxInit();
     gxTables().forEach(function(T){
       if (T.el.getAttribute('data-gx-done')) return;
