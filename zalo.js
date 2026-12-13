@@ -1334,9 +1334,7 @@ module.exports = function (ctx) {
     const list = [];
     xuongOrders().forEach(function (o) {
       const rows = o.rows.filter(function (r) { return !r.done && r.st !== 'TẠM HOÃN'; }); if (!rows.length) return;
-      const c = function (f) { return rows.filter(f).length; };
-      const dang = c(function (r) { return r.st === 'ĐANG SẢN XUẤT'; }), ngoai = c(function (r) { return r.st === 'GIA CÔNG NGOÀI'; });
-      list.push({ code: o.code, title: o.name + (o.cust ? ' — ' + o.cust : ''), due: o.due, total: rows.length, dang: dang, ngoai: ngoai, chua: rows.length - dang - ngoai });
+      list.push({ code: o.code, title: o.name + (o.cust ? ' — ' + o.cust : ''), due: o.due, rows: rows });
     });
     list.sort(function (a, b) { return String(a.due || '9999').localeCompare(String(b.due || '9999')) || a.code.localeCompare(b.code); });
     return list.length ? REPORT.prodPng(list, today) : null;

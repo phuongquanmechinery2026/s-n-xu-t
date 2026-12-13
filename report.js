@@ -341,47 +341,56 @@ function designPng(list, base) {
   return g.png();
 }
 
-/* ---------- ảnh CƠ KHÍ CẦN SẢN XUẤT & LỊCH XUẤT HÀNG (tóm tắt, gửi nhóm công ty) ---------- */
-// list = [{code, title, due, total, dang, ngoai, chua}] mỗi đơn 1 dòng
+/* ---------- ảnh CƠ KHÍ CẦN SẢN XUẤT & LỊCH XUẤT HÀNG (liệt kê từng máy, gửi nhóm công ty) ---------- */
+// list = [{code, title, due, rows:[{name, st}]}] chỉ gồm máy chưa xong
 function prodPng(list, base) {
-  const W = 1400, X0 = 800, gw = W - 40 - X0, RH = 74;
+  const W = 1400, X0 = 830, gw = W - 40 - X0, RH = 42, HH = 92;
   let span = 14; list.forEach(function (o) { if (o.due) span = Math.max(span, diffDays(o.due, base) + 1); });
   span = Math.min(70, Math.ceil(span / 7) * 7);
-  const cw = gw / span, top = 330, gh = 64 + list.length * RH + 14, H = top + gh + 80;
+  const cw = gw / span, top = 330, nRow = list.reduce(function (s, o) { return s + o.rows.length; }, 0);
+  const gh = 56 + list.length * HH + nRow * RH + 14, H = top + gh + 200;
   const g = new Canvas(W, H, [244, 247, 251]);
+  const kind = function (st) { return st === 'ĐANG SẢN XUẤT' ? ['đang SX', BLUE] : st === 'GIA CÔNG NGOÀI' ? ['GC ngoài', ORG] : ['chưa làm', MUTE]; };
+  const count = function (rows, k) { return rows.filter(function (x) { return kind(x.st)[0] === k; }).length; };
+  const all = list.reduce(function (s, o) { return s.concat(o.rows); }, []);
   g.rect(0, 0, W, 140, NAVY);
   g.text('CƠ KHÍ CẦN SẢN XUẤT & LỊCH XUẤT HÀNG', 40, 16, 46, [255, 255, 255], true);
-  g.text('Tính đến ' + dm(base) + '/' + base.slice(0, 4) + '  ·  ' + list.length + ' đơn', 40, 88, 28, [255, 214, 120], true);
-  const sum = function (k) { return list.reduce(function (s, o) { return s + o[k]; }, 0); };
-  [[sum('total'), 'máy/thiết bị cần sản xuất', NAVY], [sum('dang'), 'đang sản xuất', BLUE], [sum('ngoai'), 'gia công ngoài', ORG], [sum('chua'), 'chưa làm', MUTE]].forEach(function (t, i) {
+  g.text('Tính đến ' + dm(base) + '/' + base.slice(0, 4) + '  ·  ' + list.length + ' đơn, ' + nRow + ' máy/thiết bị', 40, 88, 28, [255, 214, 120], true);
+  [[nRow, 'máy/thiết bị cần sản xuất', NAVY], [count(all, 'đang SX'), 'đang sản xuất', BLUE], [count(all, 'GC ngoài'), 'gia công ngoài', ORG], [count(all, 'chưa làm'), 'chưa làm', MUTE]].forEach(function (t, i) {
     const x = 40 + i * 335;
     g.rrect(x, 160, 315, 120, 16, [255, 255, 255]); g.rrect(x, 160, 315, 120, 16, LINE, 2);
     g.text(String(t[0]), x + 22, 164, 60, t[2], true); g.text(t[1], x + 22, 240, 24, MUTE, false);
   });
-  g.text('Mỗi dòng một đơn  ·  thanh = thời gian còn lại đến ngày xuất hàng', 40, 294, 23, MUTE, false);
+  g.text('Thanh = thời gian còn lại đến ngày xuất hàng của đơn', 40, 294, 23, MUTE, false);
   g.rrect(20, top, W - 40, gh, 16, [255, 255, 255]); g.rrect(20, top, W - 40, gh, 16, LINE, 2);
-  g.text('Đơn hàng', 40, top + 18, 23, MUTE, true);
-  g.text('Còn làm', X0 - 24, top + 18, 23, MUTE, true, 'r');
-  for (let i = 0; i < span; i += 7) { const x = X0 + i * cw; g.rect(x, top + 2, 1, gh - 4, LINE); g.text(dm(addDays(base, i)), x + 6, top + 20, 19, MUTE, false); }
-  let y = top + 64;
-  list.forEach(function (o, n) {
-    if (n % 2) g.rect(22, y, X0 - 24, RH - 4, [246, 249, 253]);
-    g.text(o.code, 40, y + 6, 27, BLUE, true);
-    g.text(g.fit(o.title || '', 20, false, 560), 40, y + 40, 20, INK, false);
-    g.text(String(o.total), X0 - 66, y + 4, 34, NAVY, true, 'r'); g.text('máy', X0 - 24, y + 16, 19, MUTE, false, 'r');
-    const parts = [o.dang ? o.dang + ' đang SX' : '', o.ngoai ? o.ngoai + ' GC ngoài' : '', o.chua ? o.chua + ' chưa làm' : ''].filter(Boolean).join(' · ');
-    g.text(parts, X0 - 24, y + 42, 18, MUTE, false, 'r');
-    if (!o.due) g.text('chưa có ngày xuất', X0 + 10, y + 20, 21, ORG, false);
-    else {
-      const d = diffDays(o.due, base), col = d < 0 ? RED : urgency(d)[0];
-      const label = d < 0 ? 'trễ ' + (-d) + ' ngày (' + dm(o.due) + ')' : 'xuất ' + dm(o.due) + ' · ' + d + ' ngày' + (d >= span ? ' →' : '');
-      const bw = d < 0 ? Math.max(cw, 8) : cw * Math.min(span, d + 1) - 6;
-      g.rrect(X0 + 3, y + 14, bw, 40, 8, col);
-      if (g.measure(label, 20, true) + 18 <= bw) g.text(label, X0 + 14, y + 20, 20, [255, 255, 255], true);
-      else g.text(label, X0 + bw + 14, y + 20, 20, col, true);
-    }
-    y += RH;
+  g.text('Máy / thiết bị', 40, top + 16, 23, MUTE, true);
+  g.text('Tình trạng', X0 - 20, top + 16, 23, MUTE, true, 'r');
+  for (let i = 0; i < span; i += 7) { const x = X0 + i * cw; g.rect(x, top + 2, 1, gh - 4, LINE); g.text(dm(addDays(base, i)), x + 6, top + 18, 19, MUTE, false); }
+  let y = top + 56;
+  list.forEach(function (o) {
+    const d = o.due ? diffDays(o.due, base) : null, col = d == null ? ORG : d < 0 ? RED : urgency(d)[0];
+    g.rect(22, y, W - 44, HH - 8, [228, 236, 248]);
+    g.text(o.code, 40, y + 8, 28, BLUE, true);
+    g.text(d == null ? 'chưa có ngày xuất' : 'xuất ' + dm(o.due) + (d < 0 ? ' · trễ ' + (-d) + ' ngày' : ' · còn ' + d + ' ngày'), 240, y + 12, 23, d != null && d < 0 ? RED : INK, true);
+    g.text(o.rows.length + ' máy', W - 40, y + 8, 30, NAVY, true, 'r');
+    g.text(g.fit(o.title || '', 22, false, W - 90), 40, y + 48, 22, INK, false);
+    y += HH;
+    o.rows.forEach(function (it, i) {
+      g.text((i + 1) + '.', 76, y + 7, 20, MUTE, false, 'r');
+      g.text(g.fit(it.name, 22, false, X0 - 230), 90, y + 6, 22, INK, false);
+      const k = kind(it.st);
+      g.text(k[0], X0 - 20, y + 8, 20, k[1], true, 'r');
+      if (d != null) {
+        const bw = d < 0 ? Math.max(cw, 8) : cw * Math.min(span, d + 1) - 6;
+        g.rrect(X0 + 3, y + 8, bw, 26, 7, col);
+      }
+      y += RH;
+    });
   });
+  const by = top + gh + 24;
+  g.rrect(20, by, W - 40, 100, 16, NAVY);
+  g.text('TỔNG KẾT: ' + nRow + ' máy/thiết bị cần sản xuất · ' + list.length + ' đơn', 44, by + 12, 34, [255, 255, 255], true);
+  g.text(count(all, 'đang SX') + ' đang sản xuất · ' + count(all, 'GC ngoài') + ' gia công ngoài · ' + count(all, 'chưa làm') + ' chưa làm', 44, by + 58, 26, [255, 214, 120], true);
   g.text('Nhà Máy Sản Xuất Phương Quân', 40, H - 52, 22, MUTE, false);
   return g.png();
 }
