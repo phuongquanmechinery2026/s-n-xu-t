@@ -1195,8 +1195,8 @@ module.exports = function (ctx) {
   const XUONG_KINDS = ['tk', 'sx'];
   function xuongCfg(k) { const M = ctx.loadColl('zalo_meta'); const c = (M.xuong || {})[k] || {}; return { on: !!c.on, chatId: String(c.chatId || ''), lastDate: String(c.lastDate || ''), lastError: String(c.lastError || ''), retryAfter: Number(c.retryAfter) || 0 }; }
   function xuongPatch(k, p) { const M = ctx.loadColl('zalo_meta'); const all = M.xuong || {}; const c = all[k] || {}; Object.keys(p).forEach(function (x) { c[x] = p[x]; }); all[k] = c; M.xuong = all; ctx.saveColl('zalo_meta', M); }
-  function xuongOrders() {
-    const O = ctx.loadColl('orders'), out = [];
+  function xuongOrders(src) {
+    const O = src || ctx.loadColl('orders'), out = [];
     Object.keys(O).forEach(function (id) {
       const o = O[id]; if (!o || o.dept === 'dien' || o.shop || o.legacy || (o.hold && o.hold.since)) return;
       const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
@@ -1241,6 +1241,60 @@ module.exports = function (ctx) {
     const head = (kind === 'tk' ? 'VIỆC CẦN THIẾT KẾ' : 'ĐƠN CƠ KHÍ CÒN PHẢI LÀM') + ' — ' + dm(today) + '\n' + nOrd + ' đơn, ' + nItem + ' hạng mục' + (kind === 'tk' ? ' chưa có bản vẽ' : ' chưa xong');
     return { text: head + '\n' + L.join('\n'), orders: nOrd, items: nItem };
   }
+  /* 13/12: tong may con phai gia cong, so voi 2 tuan truoc (dung lich su chinh sua de dung lai tinh trang cu) */
+  function ordersAt(cutMs) {
+    const O = JSON.parse(JSON.stringify(ctx.loadColl('orders')));
+    let files = [];
+    try { files = fs.readdirSync(DATA_DIR).filter(function (f) { return /^audit-\d{4}-\d{2}\.jsonl$/.test(f); }).sort().reverse(); } catch (e) {}
+    let oldest = Infinity;
+    for (let fi = 0; fi < files.length; fi++) {
+      const lines = fs.readFileSync(path.join(DATA_DIR, files[fi]), 'utf8').split('\n');
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (!lines[i]) continue;
+        let e; try { e = JSON.parse(lines[i]); } catch (er) { continue; }
+        if (e.t < oldest) oldest = e.t;
+        if (e.t <= cutMs || e.c !== 'orders') continue;
+        const o = O[e.id]; if (!o) continue;
+        if (e.op === 'tạo') { delete O[e.id]; continue; }
+        const ch = e.ch || [];
+        for (let k = ch.length - 1; k >= 0; k--) {
+          const m = /^Hạng mục "(.*)": (?:Trạng thái|Tình trạng): (.*) → (.*)$/.exec(ch[k]); if (!m) continue;
+          const norm = function (v) { v = String(v == null ? '' : v).trim(); return v === '(trống)' ? '' : v; };
+          const name = m[1].replace(/…$/, '').trim(), from = norm(m[2]), to = norm(m[3]);
+          const same = (o.items || []).filter(function (x) { return x && String(x.name || '').trim().indexOf(name) === 0; });
+          const it = same.filter(function (x) { return norm(x.status) === to; })[0] || same[0];
+          if (it) it.status = from || null;
+        }
+      }
+    }
+    return { orders: O, full: oldest <= cutMs };
+  }
+  function tienDoCount(list, day) {
+    const c = { don: 0, may: 0, chua: 0, dang: 0, ngoai: 0, donTre: 0, mayTre: 0, tre: [] };
+    list.forEach(function (o) {
+      const open = o.rows.filter(function (r) { return !r.done && r.st !== 'TẠM HOÃN'; });
+      if (!open.length) return;
+      c.don++; c.may += open.length;
+      open.forEach(function (r) { if (r.st === 'ĐANG SẢN XUẤT') c.dang++; else if (r.st === 'GIA CÔNG NGOÀI') c.ngoai++; else c.chua++; });
+      if (o.due && o.due < day) { c.donTre++; c.mayTre += open.length; c.tre.push({ code: o.code, late: -dayDiff(o.due, day), n: open.length }); }
+    });
+    return c;
+  }
+  function tienDoText(today) {
+    today = today || vnToday();
+    const cut = Date.parse(today + 'T07:00:00+07:00') - 14 * 86400000, day0 = new Date(cut + 7 * 3600000).toISOString().slice(0, 10);
+    const A = ordersAt(cut), now = tienDoCount(xuongOrders(), today), old = tienDoCount(xuongOrders(A.orders), day0);
+    const diff = function (a, b) { const d = a - b; return d > 0 ? 'tăng ' + d : d < 0 ? 'giảm ' + (-d) : 'không đổi'; };
+    const row = function (label, a, b) { return '• ' + label + ': ' + a + ' (' + dm(day0) + ': ' + b + ' → ' + diff(a, b) + ')'; };
+    const L = ['MÁY CÒN PHẢI GIA CÔNG (Cơ khí) — ' + dm(today), 'So với 2 tuần trước (' + dm(day0) + ')', '',
+      row('Đơn chưa xong', now.don, old.don), row('Máy/hạng mục chưa xong', now.may, old.may), row('  trong đó chưa làm', now.chua, old.chua),
+      row('  đang sản xuất', now.dang, old.dang), row('  gia công ngoài', now.ngoai, old.ngoai), row('Đơn trễ hẹn giao', now.donTre, old.donTre), row('Máy thuộc đơn trễ', now.mayTre, old.mayTre)];
+    if (now.tre.length) { L.push('', 'Đơn đang trễ:'); now.tre.sort(function (a, b) { return b.late - a.late; }).forEach(function (r) { L.push('• ' + r.code + ': trễ ' + r.late + ' ngày, còn ' + r.n + ' máy'); }); }
+    if (!A.full) L.push('', '(Lịch sử chưa đủ 2 tuần, số cũ chỉ mang tính tham khảo)');
+    return L.join('\n');
+  }
+  function tienDoParts(today) { try { return reportChunks(tienDoText(today)); } catch (e) { console.error('Tien do co khi loi:', String((e && e.message) || e)); return []; } }
+
   async function xuongSend(kind, chatId) {
     const B = xuongText(kind), parts = reportChunks(B.text);
     for (let i = 0; i < parts.length; i++) { const r = await (kind === 'tk' && cfg3().token ? sendText3 : sendText)(chatId, parts[i]); if (!sentOk(r)) throw new Error('Zalo không nhận tin: ' + ((r && (r.error || r.raw)) || '').toString().slice(0, 160)); }
@@ -1280,7 +1334,7 @@ module.exports = function (ctx) {
     const B = weekBuild(), r = remindCfg(), w = r.week || {}, res = { photo: null, parts: 0, projects: B.D.P.length };
     const day = vnToday();
     let delivery = w.delivery;
-    if (!resume || !delivery || delivery.day !== day || delivery.chatId !== chatId) delivery = { day: day, chatId: chatId, photo: false, parts: 0, texts: reportChunks(B.M.tin1).concat(reportChunks(B.M.tin2)) };
+    if (!resume || !delivery || delivery.day !== day || delivery.chatId !== chatId) delivery = { day: day, chatId: chatId, photo: false, parts: 0, texts: reportChunks(B.M.tin1).concat(reportChunks(B.M.tin2)).concat(tienDoParts()) };
     const checkpoint = function () { if (resume) { w.delivery = delivery; const cur = remindCfg(); cur.week = w; remindSave(cur); } };
     checkpoint();
     if ((B.D.pending || B.D.P).length && !delivery.photo) {
@@ -1428,7 +1482,9 @@ module.exports = function (ctx) {
       try {
         const x = extract(body);
         if (!x.chatId || (x.event && !/message/i.test(x.event))) return true;
-        if (note3(x)) sendText3(x.chatId, 'Bot thiết kế đã ghi nhận nhóm này. Nhắc việc vẽ sẽ gửi 7:30 sáng thứ Hai khi được bật.');
+        const isNew = note3(x), c = xuongCfg('tk');
+        if (/group/i.test(x.chatType || '') && !c.chatId && !c.on) { xuongPatch('tk', { on: true, chatId: x.chatId }); sendText3(x.chatId, 'Bot thiết kế đã nhận nhóm này. Mỗi 7:30 sáng thứ Hai bot sẽ báo số mục đang chờ thiết kế.'); }
+        else if (isNew) sendText3(x.chatId, 'Bot thiết kế đã ghi nhận nhóm này.');
       } catch (e) {}
       return true;
     }
@@ -1563,7 +1619,7 @@ module.exports = function (ctx) {
         return true;
       }
       if (p === '/api/zalo/remind' && method === 'GET') { const r = remindCfg(); ctx.sendJson(res, 200, { ok: true, votu: votuCfg(), on: r.on, hour: r.hour, minute: r.minute, chatId: r.chatId, lastDate: r.lastDate, hold: { on: !!(r.hold && r.hold.on), chatId: String((r.hold && r.hold.chatId) || ''), lastDate: String((r.hold && r.hold.lastDate) || '') }, week: { on: !!(r.week && r.week.on), chatId: String((r.week && r.week.chatId) || ''), lastDate: String((r.week && r.week.lastDate) || '') }, buy: { on: !!r.buy.on, chatId: String(r.buy.chatId || ''), lastDate: String(r.buy.lastDate || ''), lastError: String(r.buy.lastError || '') }, chats: seenChats() }); return true; }
-      if (p === '/api/zalo/remind/week/preview' && method === 'GET') { try { const B = weekBuild(nextMon()); ctx.sendJson(res, 200, { ok: true, parts: [B.M.tin1, B.M.tin2].filter(Boolean), count: B.D.P.length, base: B.D.base }); } catch (e) { ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); } return true; }
+      if (p === '/api/zalo/remind/week/preview' && method === 'GET') { try { const B = weekBuild(nextMon()); ctx.sendJson(res, 200, { ok: true, parts: [B.M.tin1, B.M.tin2].filter(Boolean).concat(tienDoParts(B.D.base)), count: B.D.P.length, base: B.D.base }); } catch (e) { ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); } return true; }
       if (p === '/api/zalo/remind/week/preview.png' && method === 'GET') { try { const B = weekBuild(nextMon()); ctx.sendBytes(res, 200, 'image/png', REPORT.dashboardPng(B.D)); } catch (e) { ctx.sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }); } return true; }
       if (p === '/api/zalo/remind/week' && method === 'POST') {
         let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {}
