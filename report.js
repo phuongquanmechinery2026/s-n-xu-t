@@ -30,7 +30,7 @@ function buildData(orders, tasks, baseIso) {
     if (!its.length) return;
     if (its.length && its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
     const code = o.code || o.id;
-    if (o.hold && o.hold.since) { if (!heldCodes[code]) { heldCodes[code] = 1; held++; } return; }
+    if ((o.hold && o.hold.since) || its.every(function (i) { return i.status === 'TẠM HOÃN' || i.status === 'ĐÃ GIAO'; })) { if (!heldCodes[code]) { heldCodes[code] = 1; held++; } return; }
     let sn = ''; (o.progressSnapshots || []).forEach(function (s) { const d = isoOf(s && s.deliveryDate); if (d && (!sn || d < sn)) sn = d; });
     const rec = { o: o, its: its, code: code, dien: o.dept === 'dien', eff: isoOf(o.sched && o.sched.ship) || sn, sn: sn };
     (G[code] = G[code] || []).push(rec);
