@@ -298,7 +298,7 @@ function dienMessage(D) {
 /* ---------- ảnh LỊCH THIẾT KẾ 2 TUẦN (gửi nhóm thiết kế) ---------- */
 // list = [{code, due, rows:[{name, who, dl}]}] chỉ gồm hạng mục chưa có bản vẽ
 function designPng(list, base) {
-  const W = 1400, X0 = 560, gw = W - 40 - X0, cw = gw / 14, RH = 46, HH = 58;
+  const W = 1400, X0 = 560, gw = W - 40 - X0, cw = gw / 14, RH = 46, HH = 92;
   const nRow = list.reduce(function (s, o) { return s + o.rows.length; }, 0);
   const top = 200, gh = 56 + list.length * HH + nRow * RH + 16, H = top + gh + 90;
   const g = new Canvas(W, H, [244, 247, 251]);
@@ -319,7 +319,8 @@ function designPng(list, base) {
     g.text(o.code, 40, y + 8, 27, BLUE, true);
     const n = o.due ? diffDays(o.due, base) : null;
     g.text(o.due ? 'giao ' + dm(o.due) + (n < 0 ? ' · trễ ' + (-n) + ' ngày' : ' · còn ' + n + ' ngày') : 'chưa có ngày giao', 230, y + 11, 22, n != null && n <= 7 ? RED : INK, false);
-    if (n != null && n >= 0 && n < 14) g.rect(X0 + n * cw + 3, y + 8, cw - 6, HH - 24, RED);
+    if (n != null && n >= 0 && n < 14) g.rect(X0 + n * cw + 3, y + 8, cw - 6, 34, RED);
+    g.text(g.fit(o.title || '', 24, true, W - 90), 40, y + 46, 24, INK, true);
     y += HH;
     o.rows.forEach(function (it) {
       g.text(g.fit(it.name, 22, false, 400), 40, y + 9, 22, INK, false);

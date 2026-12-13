@@ -1213,12 +1213,30 @@ module.exports = function (ctx) {
       let due = String((o.sched && o.sched.ship) || '').slice(0, 10);
       if (!due) (o.progressSnapshots || []).forEach(function (sn) { const d = sn && sn.deliveryDate ? String(sn.deliveryDate).slice(0, 10) : ''; if (d && (!due || d < due)) due = d; });
       const code = String(o.code || id);
-      out.push({ code: code, dl: /-DL/i.test(code), name: rows[0].name + (rows.length > 1 ? ' +' + (rows.length - 1) + ' hạng mục' : ''), due: due, rows: rows });
+      const nm = rows[0].name + (rows.length > 1 ? ' +' + (rows.length - 1) + ' hạng mục' : '');
+      const cust = String(o.customerInfo || '').split(/[\r\n]+/)[0].split(/\s[-–—]\s/)[0].trim().slice(0, 50);
+      out.push({ code: code, dl: /-DL/i.test(code), name: nm, cust: cust, due: due, rows: rows });
     });
     return out.sort(function (a, b) { return (a.dl - b.dl) || String(a.due || '9999').localeCompare(String(b.due || '9999')) || a.code.localeCompare(b.code); });
   }
   function dm(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }
   function dueText(due, today) { if (!due) return 'chưa có ngày giao'; const n = dayDiff(due, today); return 'giao ' + dm(due) + (n < 0 ? ' (TRỄ ' + (-n) + ' ngày)' : ' (còn ' + n + ' ngày)'); }
+  // chung loai theo chu dau ten thiet bi
+  const LOAI_MAY = [['Băng tải', /^băng tải/i], ['Xích tải', /^xích tải/i], ['Vít tải', /^vít tải/i], ['Airlock', /^air ?lock/i], ['Quạt', /^quạt/i], ['Cyclone', /^cyclone/i], ['Máy nghiền', /^máy nghiền/i], ['Búa nghiền', /^búa/i], ['Lưới nghiền', /^lưới/i], ['Buồng đốt / buồng nhiệt', /^buồng/i], ['Trống sấy', /^trống/i], ['Khung đỡ', /^khung/i], ['Đường ống / ống khói', /^(đường ống|ống)/i], ['Máy xé / phóng bao', /^máy (xé|rủ)/i]];
+  function tongMay(O) {
+    const count = {}; let total = 0, dang = 0, ngoai = 0, chua = 0;
+    O.forEach(function (o) {
+      o.rows.forEach(function (r) {
+        if (r.done || r.st === 'TẠM HOÃN') return;
+        total++; if (r.st === 'ĐANG SẢN XUẤT') dang++; else if (r.st === 'GIA CÔNG NGOÀI') ngoai++; else chua++;
+        const n = r.name.normalize('NFC'), hit = LOAI_MAY.filter(function (l) { return l[1].test(n); })[0], k = hit ? hit[0] : 'Thiết bị khác';
+        count[k] = (count[k] || 0) + 1;
+      });
+    });
+    const L = ['TỔNG MÁY / THIẾT BỊ CẦN SẢN XUẤT: ' + total, '(đang sản xuất ' + dang + ' · gia công ngoài ' + ngoai + ' · chưa làm ' + chua + ')'];
+    Object.keys(count).sort(function (a, b) { return count[b] - count[a] || a.localeCompare(b); }).forEach(function (k) { L.push('• ' + k + ': ' + count[k]); });
+    return L.join('\n');
+  }
   function xuongText(kind, today) {
     today = today || vnToday();
     const O = xuongOrders(), L = []; let nOrd = 0, nItem = 0, dlHead = false;
@@ -1231,6 +1249,7 @@ module.exports = function (ctx) {
       const ship = o.due ? 'giao ' + dm(o.due) + ' (' + days(o.due) + ')' : 'chưa có ngày giao';
       L.push('', '• ' + o.code + ' — ' + ship);
       if (kind === 'tk') {
+        L.push('   ' + o.name + (o.cust ? ' — ' + o.cust : ''));
         const all = o.rows.filter(function (r) { return r.st !== 'TẠM HOÃN'; });
         L.push('   Đã thiết kế ' + (all.length - rows.length) + '/' + all.length + ', còn chưa thiết kế:');
         rows.forEach(function (r) { L.push('   - ' + r.name + ' · ' + (r.who || 'chưa có người') + (r.dl ? ' · hạn vẽ ' + dm(r.dl) + ' (' + days(r.dl) + ')' : '')); });
@@ -1238,7 +1257,7 @@ module.exports = function (ctx) {
     });
     if (!nOrd) return { text: '', orders: 0, items: 0 };
     const head = (kind === 'tk' ? 'CHƯA THIẾT KẾ' : 'ĐƠN CƠ KHÍ CẦN LÀM') + ' — ' + dm(today) + '\n' + nOrd + ' đơn, ' + nItem + (kind === 'tk' ? ' hạng mục chưa có bản vẽ' : ' thiết bị chưa xong');
-    return { text: head + '\n' + L.join('\n'), orders: nOrd, items: nItem };
+    return { text: head + (kind === 'sx' ? '\n\n' + tongMay(O) + '\n\nCHI TIẾT TỪNG ĐƠN:' : '') + '\n' + L.join('\n'), orders: nOrd, items: nItem };
   }
   /* 13/12: tong may con phai gia cong, so voi 2 tuan truoc (dung lich su chinh sua de dung lai tinh trang cu) */
   function ordersAt(cutMs) {
@@ -1298,7 +1317,7 @@ module.exports = function (ctx) {
   function tkChartPath() { return path.join(DATA_DIR, 'tk_chart.png'); }
   function tkChart(today) {
     today = today || vnToday();
-    const list = xuongOrders().map(function (o) { return { code: o.code, due: o.due, rows: o.rows.filter(function (r) { return !r.ok && r.st !== 'TẠM HOÃN'; }) }; }).filter(function (o) { return o.rows.length; });
+    const list = xuongOrders().map(function (o) { return { code: o.code, title: o.name + (o.cust ? ' — ' + o.cust : ''), due: o.due, rows: o.rows.filter(function (r) { return !r.ok && r.st !== 'TẠM HOÃN'; }) }; }).filter(function (o) { return o.rows.length; });
     return list.length ? REPORT.designPng(list, today) : null;
   }
   async function tkSendChart(chatId) {
