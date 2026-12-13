@@ -632,6 +632,70 @@ const server = http.createServer(function (req, res) {
   });
 });
 
+// 13/12: don Dien tu co lo trinh 8 muc, ngay giao luon theo Co khi (chay moi phut)
+const DIEN_STEPS = [['vo', 'Thiết kế vỏ tủ và dự toán vật tư', 'Hạ', 'recv', 3], ['bv', 'Thiết kế bản vẽ', 'Hạ', 'recv', 'gate'],
+  ['tc', 'Lắp đặt - Thi công tủ điện', 'Trường', 'ship', 10], ['lt', 'Kiểm tra tủ', 'Trí', 'ship', 5], ['lap', 'Lập trình', 'Trí', 'ship', 5],
+  ['hmi', 'Thiết kế giao diện HMI', 'Can', 'ship', 8], ['hc', 'Hoàn công, in bản vẽ, HDVH', 'Hạ', 'ship', 4], ['rd', 'Ra dây, gá tủ, chạy vận hành, đóng gói', 'Vũ', 'ship', 1]];
+function dienAuto() {
+  const iso = function (v) { const m = /^\d{4}-\d{2}-\d{2}/.exec(String(v || '')); return m ? m[0] : ''; };
+  const add = function (d, n) { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const diff = function (a, b) { return Math.round((Date.parse(a) - Date.parse(b)) / 86400000); };
+  const shipOf = function (o) { let d = iso(o.sched && o.sched.ship); if (d) return d; (o.progressSnapshots || []).forEach(function (s) { const x = iso(s && s.deliveryDate); if (x && (!d || x < d)) d = x; }); return d; };
+  const daysOfFile = function (o) {
+    const ids = [o.id, o.code, String(o.id).replace(/^D-/, '')];
+    for (let i = 0; i < ids.length; i++) {
+      try {
+        const f = path.join(DATA_DIR, 'order_files', String(ids[i]).replace(/[^A-Za-z0-9_\-.]/g, '_').slice(0, 80), 'index.json');
+        const L = JSON.parse(fs.readFileSync(f, 'utf8'));
+        for (let j = 0; j < L.length; j++) { const m = /(\d{2,3})\s*(?:DAY|NG[ÀA]Y)/i.exec(String(L[j].name || '')); if (m) return +m[1]; }
+      } catch (e) {}
+    }
+    return 0;
+  };
+  const O = loadColl('orders'), all = Object.keys(O).map(function (k) { return O[k]; });
+  const ck = {}; all.forEach(function (o) { if (o && !o.legacy && o.dept !== 'dien' && o.code) { const d = shipOf(o); if (d) ck[o.code] = d; } });
+  const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+  const done = [];
+  all.forEach(function (o) {
+    if (!o || o.legacy || o.dept !== 'dien' || !o.code || /DL/i.test(o.code)) return;
+    const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
+    if (!its.length || its.every(function (i) { return i.status === 'ĐÃ GIAO' || i.status === 'TẠM HOÃN'; }) || (o.hold && o.hold.since)) return;
+    const own = shipOf(o), ship = ck[o.code] || own;
+    let changed = false;
+    if (ship && own !== ship) {
+      const s0 = o.sched || {}, n = (s0.rev || 0) + 1, d = own ? diff(ship, own) : 0;
+      o.sched = { ship: ship, at: today, by: 'theo Cơ khí', orig: s0.orig || own || ship, rev: n, log: (s0.log || []).concat([{ n: n, at: today, by: 'theo Cơ khí', prev: own || null, ship: ship, note: '' }]).slice(-30) };
+      if (d && o.tdSteps) o.tdSteps.forEach(function (x) { if ({ tc: 1, lt: 1, lap: 1, hmi: 1, hc: 1, rd: 1 }[x.k] && x.due) x.due = add(x.due, d); });
+      changed = true;
+    }
+    if ((!o.tdSteps || !o.tdSteps.length) && ship) {
+      let r = o.route;
+      if (!r || !r.recv) {
+        const days = daysOfFile(o) || 60, kind = days <= 30 ? 1 : 2;
+        r = o.route = { recv: add(ship, -days), days: days, kind: kind, gate: kind === 1 ? 7 : 10, d: {}, who: {}, auto: 1 };
+      }
+      o.tdSteps = DIEN_STEPS.map(function (s) {
+        const n = s[4] === 'gate' ? +r.gate : (r.d && r.d[s[0]] !== undefined && r.d[s[0]] !== '' ? +r.d[s[0]] : s[4]);
+        return { k: s[0], t: s[1], def: '', who: r.who && r.who[s[0]] !== undefined ? r.who[s[0]] : s[2], due: s[3] === 'recv' ? add(r.recv, n) : add(ship, -n), done: false, note: '' };
+      });
+      changed = true;
+    } else if (o.tdSteps) {
+      const i = o.tdSteps.map(function (x) { return x.k; }).indexOf('lt');
+      if (i >= 0 && !o.tdSteps.some(function (x) { return x.k === 'lap'; })) {
+        const lt = o.tdSteps[i], x = { k: 'lap', t: 'Lập trình', def: '', who: lt.who || '', due: lt.due || '', done: false, note: '' };
+        if (lt.dueSet) x.dueSet = lt.dueSet; if (lt.moved) x.moved = lt.moved;
+        o.tdSteps.splice(i + 1, 0, x); changed = true;
+      }
+    }
+    if (changed) done.push(o.id);
+  });
+  if (done.length) { saveColl('orders', O); console.log('dienAuto: ' + done.join(', ')); }
+  return done;
+}
+const dienAutoRun = function () { try { dienAuto(); } catch (e) { console.log('dienAuto loi: ' + (e && e.message)); } };
+setTimeout(dienAutoRun, 15000);
+setInterval(dienAutoRun, 60000);
+
 server.listen(PORT, '0.0.0.0', function () {
   console.log('Nha May San Xuat Phuong Quan - web server dang chay tren cong ' + PORT);
   console.log('Du lieu luu tai: ' + DATA_DIR);
