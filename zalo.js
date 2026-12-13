@@ -1333,12 +1333,12 @@ module.exports = function (ctx) {
     const list = xuongOrders().map(function (o) { return { code: o.code, title: o.name + (o.cust ? ' — ' + o.cust : ''), due: o.due, rows: o.rows.filter(function (r) { return !r.ok && r.st !== 'TẠM HOÃN'; }) }; }).filter(function (o) { return o.rows.length; });
     return list.length ? REPORT.designPng(list, today) : null;
   }
-  async function tkSendChart(chatId) {
-    const png = tkChart(); if (!png) return;
+  async function tkSendChart(chatId, day, demo) {
+    const png = tkChart(day); if (!png) return;
     fs.writeFileSync(tkChartPath(), png);
     let token = xuongCfg('tk').token; if (!token) { token = crypto.randomBytes(12).toString('hex'); xuongPatch('tk', { token: token }); }
     const url = cfg().publicUrl + '/api/zalo/week/img/tk-' + token + '.png?d=' + vnToday();
-    const r = await (cfg3().token ? zaloCall3 : zaloCall)('sendPhoto', { chat_id: String(chatId), photo: url, caption: 'LỊCH THIẾT KẾ 2 TUẦN' });
+    const r = await (cfg3().token ? zaloCall3 : zaloCall)('sendPhoto', { chat_id: String(chatId), photo: url, caption: (demo ? 'DEMO · ' : '') + 'LỊCH THIẾT KẾ 2 TUẦN' });
     if (!sentOk(r)) throw new Error('Không gửi được biểu đồ thiết kế: ' + String((r && r.raw) || '').slice(0, 160));
   }
   function sxChartPath() { return path.join(DATA_DIR, 'sx_chart.png'); }
@@ -1352,19 +1352,20 @@ module.exports = function (ctx) {
     list.sort(function (a, b) { return String(a.due || '9999').localeCompare(String(b.due || '9999')) || a.code.localeCompare(b.code); });
     return list.length ? REPORT.prodPng(list, today) : null;
   }
-  async function sxSendChart(chatId) {
-    const png = sxChart(); if (!png) return;
+  async function sxSendChart(chatId, day, demo) {
+    const png = sxChart(day); if (!png) return;
     fs.writeFileSync(sxChartPath(), png);
     let token = xuongCfg('sx').token; if (!token) { token = crypto.randomBytes(12).toString('hex'); xuongPatch('sx', { token: token }); }
     const url = cfg().publicUrl + '/api/zalo/week/img/sx-' + token + '.png?d=' + vnToday();
-    const r = await zaloCall('sendPhoto', { chat_id: String(chatId), photo: url, caption: 'CƠ KHÍ CẦN SẢN XUẤT & LỊCH XUẤT HÀNG' });
+    const r = await zaloCall('sendPhoto', { chat_id: String(chatId), photo: url, caption: (demo ? 'DEMO · ' : '') + 'CƠ KHÍ CẦN SẢN XUẤT & LỊCH XUẤT HÀNG' });
     if (!sentOk(r)) throw new Error('Không gửi được biểu đồ cơ khí: ' + String((r && r.raw) || '').slice(0, 160));
   }
-  async function xuongSend(kind, chatId) {
-    const B = xuongText(kind), parts = xuongParts(kind, B);
+  async function xuongSend(kind, chatId, day, demo) {
+    const B = xuongText(kind, day), parts = xuongParts(kind, B, day);
+    if (demo && parts.length) parts.unshift('*** DEMO (bản gửi thử) ***\nCác tuần sau tin này tự gửi lúc 7:30 sáng thứ Hai.');
     for (let i = 0; i < parts.length; i++) { const r = await (kind === 'tk' && cfg3().token ? sendText3 : sendText)(chatId, parts[i]); if (!sentOk(r)) throw new Error('Zalo không nhận tin: ' + ((r && (r.error || r.raw)) || '').toString().slice(0, 160)); }
-    if (kind === 'tk' && parts.length) { try { await tkSendChart(chatId); } catch (e) { console.error(String((e && e.message) || e)); xuongPatch('tk', { chartError: String((e && e.message) || e) }); } }
-    if (kind === 'sx' && parts.length) { try { await sxSendChart(chatId); } catch (e) { console.error(String((e && e.message) || e)); xuongPatch('sx', { chartError: String((e && e.message) || e) }); } }
+    if (kind === 'tk' && parts.length) { try { await tkSendChart(chatId, day, demo); } catch (e) { console.error(String((e && e.message) || e)); xuongPatch('tk', { chartError: String((e && e.message) || e) }); } }
+    if (kind === 'sx' && parts.length) { try { await sxSendChart(chatId, day, demo); } catch (e) { console.error(String((e && e.message) || e)); xuongPatch('sx', { chartError: String((e && e.message) || e) }); } }
     return parts.length;
   }
   let xuongBusy = false;
@@ -1761,6 +1762,14 @@ module.exports = function (ctx) {
       if (p === '/api/zalo/remind/xuong' && method === 'GET') {
         const out = { ok: true, tkToken: !!cfg3().token, tkChats: chats3() }; XUONG_KINDS.forEach(function (k) { const B = xuongText(k, nextMon()); out[k] = Object.assign(xuongCfg(k), { parts: xuongParts(k, B, nextMon()), orders: B.orders, items: B.items }); });
         ctx.sendJson(res, 200, out); return true;
+      }
+      if (p === '/api/zalo/remind/xuong/demo' && method === 'POST') {   // gui thu vao nhom da chon, khong doi lich thu Hai
+        let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {}
+        const kind = XUONG_KINDS.indexOf(b.kind) >= 0 ? b.kind : '', c = kind ? xuongCfg(kind) : {};
+        if (!kind || !c.chatId) { ctx.sendJson(res, 400, { ok: false, error: 'Chưa chọn loại nhắc hoặc nhóm' }); return true; }
+        try { xuongPatch(kind, { chartError: '' }); const n = await xuongSend(kind, c.chatId, nextMon(), true); ctx.sendJson(res, 200, { ok: true, parts: n, chartError: xuongCfg(kind).chartError || '' }); }
+        catch (e) { ctx.sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }); }
+        return true;
       }
       if (p === '/api/zalo/remind/xuong' && method === 'POST') {
         let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {}
