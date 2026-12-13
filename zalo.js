@@ -1201,6 +1201,7 @@ module.exports = function (ctx) {
       const o = O[id]; if (!o || o.dept === 'dien' || o.shop || o.legacy || (o.hold && o.hold.since)) return;
       const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
       if (!its.length || its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
+      if (its.every(function (i) { return i.status === 'TẠM HOÃN'; })) return;   // tam hoan ca don: web cung an
       const X = o.tdx || {}, seen = {};
       const rows = its.map(function (i) {
         let key = String(i.name).normalize('NFC').trim().toLowerCase(); seen[key] = (seen[key] || 0) + 1; if (seen[key] > 1) key += '#' + seen[key];
