@@ -1768,7 +1768,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-13i-nk';
+  var BUILD_ID = '2026-12-13j-pdf';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -6097,34 +6097,34 @@
   }
   function ofBtn(o, small){
     var n = (o && o.pdfN) || 0;
-    if (small) return n ? '<br><button class="btn btn-sm" data-of-open="'+esc(o.id)+'" title="Mở lại file PDF gốc đã dùng để lên đơn / nhập bản vẽ" style="margin-top:4px;font-size:11px;padding:2px 7px;">📎 PDF gốc ('+n+')</button>' : '';
+    if (small) return n ? '<br><button class="btn btn-sm" data-of-open="'+esc(o.id)+'" data-of-hd="1" title="Mở file đơn hàng / hợp đồng (bản vẽ xem trong đơn)" style="margin-top:4px;font-size:11px;padding:2px 7px;">📎 PDF đơn hàng</button>' : '';
     return '<button class="btn btn-sm" data-of-open="'+esc(o.id)+'" title="Mở lại file PDF gốc đã dùng để lên đơn / nhập bản vẽ">📎 PDF gốc'+(n?' ('+n+')':'')+'</button>';
   }
   function ofFmtSize(b){ return b >= 1048576 ? (b/1048576).toFixed(1)+' MB' : Math.max(1, Math.round(b/1024))+' KB'; }
-  function openOfiles(orderId){
+  function openOfiles(orderId, onlyHd){
     closeAnyOpenModal();
     var o = STATE.orders[orderId]; if (!o) return;
     var bd = document.createElement('div'); bd.className = 'modal-backdrop';
-    bd.innerHTML = '<div class="modal wide"><h3>File PDF gốc — đơn <b>'+esc(o.code||'(chưa mã)')+'</b></h3>'+
-      '<p class="hint-txt" style="margin:0 0 8px;">Các file PDF đã dùng khi lên đơn, "Đọc PDF" và "Nhập từ AutoCAD" được lưu ở đây. Bấm <b>Mở</b> để xem lại, đối chiếu xem đơn / VT / TD có nhập sai không.</p>'+
+    bd.innerHTML = '<div class="modal wide" style="max-width:940px;max-height:90vh;overflow:auto;"><h3>'+(onlyHd ? 'File đơn hàng' : 'File PDF gốc')+' — đơn <b>'+esc(o.code||'(chưa mã)')+'</b></h3>'+
+      '<p class="hint-txt" style="margin:0 0 8px;">'+(onlyHd ? 'Chỉ gồm file đơn hàng / hợp đồng. Bản vẽ: bấm mã đơn để vào trong đơn, nút "📎 PDF gốc".' : 'Các file PDF đã dùng khi lên đơn, "Đọc PDF" và "Nhập từ AutoCAD" được lưu ở đây. Bấm <b>Mở</b> để xem lại, đối chiếu xem đơn / VT / TD có nhập sai không.')+'</p>'+
       '<div id="ofList"><span class="hint-txt">Đang tải danh sách…</span></div>'+
       '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;"><label class="btn btn-sm" style="cursor:pointer;">+ Thêm file PDF<input type="file" id="ofAdd" accept="application/pdf" multiple style="display:none;"></label>'+
-      '<select id="ofKind" class="pqd-inp" style="width:auto;"><option value="hopdong">Đơn hàng / hợp đồng</option><option value="banve">Bản vẽ</option><option value="khac">Khác</option></select></div>'+
+      '<select id="ofKind" class="pqd-inp" style="width:auto;">'+(onlyHd ? '<option value="hopdong">Đơn hàng / hợp đồng</option><option value="dieuchinh">Điều chỉnh đơn</option>' : '<option value="hopdong">Đơn hàng / hợp đồng</option><option value="banve">Bản vẽ</option><option value="khac">Khác</option>')+'</select></div>'+
       '<div class="modal-actions"><button class="btn btn-ghost" id="ofX">Đóng</button></div></div>';
     document.body.appendChild(bd);
     bd.addEventListener('click', function(ev){ if (ev.target === bd) bd.remove(); });
     document.getElementById('ofX').onclick = function(){ bd.remove(); };
     var listEl = document.getElementById('ofList');
     function draw(files){
-      files = (files || []).slice().sort(function(a, b){ return (b.at||0) - (a.at||0); });
-      if (!files.length){ listEl.innerHTML = '<div class="empty-note">Chưa có file PDF nào được lưu cho đơn này. Từ nay khi lên đơn bằng PDF, bấm "Đọc PDF" hoặc "Nhập từ AutoCAD", file sẽ tự lưu vào đây. File cũ thì bấm "+ Thêm file PDF".</div>'; return; }
-      var tq = auTq(), h = '<table class="mat-table" style="font-size:13px;"><thead><tr><th>File</th><th>Loại</th><th>Dung lượng</th><th>Lưu lúc</th><th>Người lưu</th><th></th></tr></thead><tbody>';
+      files = (files || []).filter(function(f){ return !onlyHd || f.kind==='hopdong' || f.kind==='dieuchinh'; }).sort(function(a, b){ return (b.at||0) - (a.at||0); });
+      if (!files.length){ listEl.innerHTML = onlyHd ? '<div class="empty-note">Đơn này chưa có file đơn hàng / hợp đồng. Bấm "+ Thêm file PDF" để nạp.</div>' : '<div class="empty-note">Chưa có file PDF nào được lưu cho đơn này. Từ nay khi lên đơn bằng PDF, bấm "Đọc PDF" hoặc "Nhập từ AutoCAD", file sẽ tự lưu vào đây. File cũ thì bấm "+ Thêm file PDF".</div>'; return; }
+      var tq = auTq(), h = '<div style="overflow-x:auto;"><table class="mat-table" style="font-size:13px;width:100%!important;min-width:0!important;table-layout:auto!important;"><thead><tr><th>File</th><th>Loại</th><th>Dung lượng</th><th>Lưu lúc</th><th>Người lưu</th><th></th></tr></thead><tbody>';
       files.forEach(function(f){
         var href = '/api/ofile/'+encodeURIComponent(orderId)+'/'+encodeURIComponent(f.id)+tq;
-        h += '<tr><td>'+esc(f.name)+'</td><td>'+esc(OF_KIND[f.kind]||f.kind||'')+'</td><td>'+ofFmtSize(f.size||0)+'</td><td>'+esc(f.at ? new Date(f.at).toLocaleString('vi-VN') : '')+'</td><td>'+esc(f.by||'—')+'</td>'+
+        h += '<tr><td style="word-break:break-word;">'+esc(f.name)+'</td><td>'+esc(OF_KIND[f.kind]||f.kind||'')+'</td><td>'+ofFmtSize(f.size||0)+'</td><td>'+esc(f.at ? new Date(f.at).toLocaleString('vi-VN') : '')+'</td><td>'+esc(f.by||'—')+'</td>'+
           '<td style="white-space:nowrap;"><a class="btn btn-sm btn-primary" href="'+esc(href)+'" target="_blank" rel="noopener">Mở</a>'+(auOwner() || !auOn() ? ' <button class="btn btn-sm btn-danger" data-of-del="'+esc(f.id)+'">Xoá</button>' : '')+'</td></tr>';
       });
-      listEl.innerHTML = h + '</tbody></table>';
+      listEl.innerHTML = h + '</tbody></table></div>';
     }
     function load(){ auApi('/api/ofile/'+encodeURIComponent(orderId)).then(function(j){ if (j && j.files){ draw(j.files); ofSetCount(orderId, j.files.length); } else listEl.innerHTML = '<span class="hint-txt" style="color:var(--bad);">Không tải được danh sách: '+esc((j && j.error) || 'lỗi')+'</span>'; }); }
     listEl.addEventListener('click', function(ev){
@@ -6141,7 +6141,7 @@
   }
   document.addEventListener('click', function(e){
     var b = e.target && e.target.closest ? e.target.closest('[data-of-open]') : null; if (!b) return;
-    openOfiles(b.getAttribute('data-of-open'));
+    openOfiles(b.getAttribute('data-of-open'), b.hasAttribute('data-of-hd'));
   });
   /* ---- BUILD 2026-11-20a: nút Back của trình duyệt + Ctrl+Z / Ctrl+Y (hoàn tác / làm lại sửa đơn) ----
      Back: mỗi lần đổi màn hình (bộ phận / trang / đơn / tab VT-TD) ghi 1 bước lịch sử trình duyệt.
