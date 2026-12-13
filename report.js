@@ -96,6 +96,7 @@ function messages(D) {
     rows.forEach(function (r) { L.push(r); });
     if (more) L.push('… và ' + more + ' công trình nữa (xem trên web, trang Kế hoạch).');
   }
+  L.push('', '━━━━━━━━━━', 'TỔNG KẾT', '• Thử máy & xuất hàng 2 tuần tới: ' + up.length + ' công trình', '• Quá hạn chưa xong: ' + lt.length + ' công trình');
   return { tin1: L.join('\n'), tin2: '' };
 }
 
@@ -356,12 +357,12 @@ function prodPng(list, base) {
   g.rect(0, 0, W, 140, NAVY);
   g.text('CƠ KHÍ CẦN SẢN XUẤT & LỊCH XUẤT HÀNG', 40, 16, 46, [255, 255, 255], true);
   g.text('Tính đến ' + dm(base) + '/' + base.slice(0, 4) + '  ·  ' + list.length + ' đơn, ' + nRow + ' máy/thiết bị', 40, 88, 28, [255, 214, 120], true);
-  [[nRow, 'máy/thiết bị cần sản xuất', NAVY], [count(all, 'đang SX'), 'đang sản xuất', BLUE], [count(all, 'GC ngoài'), 'gia công ngoài', ORG], [count(all, 'chưa làm'), 'chưa làm', MUTE]].forEach(function (t, i) {
-    const x = 40 + i * 335;
-    g.rrect(x, 160, 315, 120, 16, [255, 255, 255]); g.rrect(x, 160, 315, 120, 16, LINE, 2);
+  [[nRow, 'máy/thiết bị cần sản xuất', NAVY], [count(all, 'đang SX'), 'đang sản xuất', BLUE], [count(all, 'chưa làm'), 'chưa làm', MUTE]].forEach(function (t, i) {
+    const x = 40 + i * 447;
+    g.rrect(x, 160, 427, 120, 16, [255, 255, 255]); g.rrect(x, 160, 427, 120, 16, LINE, 2);
     g.text(String(t[0]), x + 22, 164, 60, t[2], true); g.text(t[1], x + 22, 240, 24, MUTE, false);
   });
-  g.text('Thanh = thời gian còn lại đến ngày xuất hàng của đơn', 40, 294, 23, MUTE, false);
+  g.text('Thanh = thời gian còn lại đến ngày xuất hàng của đơn  ·  không tính hàng gia công ngoài', 40, 294, 23, MUTE, false);
   g.rrect(20, top, W - 40, gh, 16, [255, 255, 255]); g.rrect(20, top, W - 40, gh, 16, LINE, 2);
   g.text('Máy / thiết bị', 40, top + 16, 23, MUTE, true);
   g.text('Tình trạng', X0 - 20, top + 16, 23, MUTE, true, 'r');
@@ -390,7 +391,7 @@ function prodPng(list, base) {
   const by = top + gh + 24;
   g.rrect(20, by, W - 40, 100, 16, NAVY);
   g.text('TỔNG KẾT: ' + nRow + ' máy/thiết bị cần sản xuất · ' + list.length + ' đơn', 44, by + 12, 34, [255, 255, 255], true);
-  g.text(count(all, 'đang SX') + ' đang sản xuất · ' + count(all, 'GC ngoài') + ' gia công ngoài · ' + count(all, 'chưa làm') + ' chưa làm', 44, by + 58, 26, [255, 214, 120], true);
+  g.text(count(all, 'đang SX') + ' đang sản xuất · ' + count(all, 'chưa làm') + ' chưa làm  (không tính gia công ngoài)', 44, by + 58, 26, [255, 214, 120], true);
   g.text('Nhà Máy Sản Xuất Phương Quân', 40, H - 52, 22, MUTE, false);
   return g.png();
 }

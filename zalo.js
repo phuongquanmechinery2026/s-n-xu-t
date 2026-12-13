@@ -1227,13 +1227,13 @@ module.exports = function (ctx) {
     const count = {}; let total = 0, dang = 0, ngoai = 0, chua = 0;
     O.forEach(function (o) {
       o.rows.forEach(function (r) {
-        if (r.done || r.st === 'TẠM HOÃN') return;
+        if (r.done || r.st === 'TẠM HOÃN' || r.st === 'GIA CÔNG NGOÀI') return;
         total++; if (r.st === 'ĐANG SẢN XUẤT') dang++; else if (r.st === 'GIA CÔNG NGOÀI') ngoai++; else chua++;
         const n = r.name.normalize('NFC'), hit = LOAI_MAY.filter(function (l) { return l[1].test(n); })[0], k = hit ? hit[0] : 'Thiết bị khác';
         count[k] = (count[k] || 0) + 1;
       });
     });
-    const L = ['TỔNG MÁY / THIẾT BỊ CẦN SẢN XUẤT: ' + total, '(đang sản xuất ' + dang + ' · gia công ngoài ' + ngoai + ' · chưa làm ' + chua + ')'];
+    const L = ['TỔNG MÁY / THIẾT BỊ CẦN SẢN XUẤT: ' + total, '(đang sản xuất ' + dang + ' · chưa làm ' + chua + ')'];
     Object.keys(count).sort(function (a, b) { return count[b] - count[a] || a.localeCompare(b); }).forEach(function (k) { L.push('• ' + k + ': ' + count[k]); });
     return L.join('\n');
   }
@@ -1242,7 +1242,7 @@ module.exports = function (ctx) {
     const O = xuongOrders(), L = []; let nOrd = 0, nItem = 0, dlHead = false;
     const days = function (iso) { const n = dayDiff(iso, today); return n < 0 ? 'trễ ' + (-n) + ' ngày' : 'còn ' + n + ' ngày'; };
     O.forEach(function (o) {
-      const rows = o.rows.filter(function (r) { return r.st !== 'TẠM HOÃN' && (kind === 'tk' ? !r.ok : !r.done); });
+      const rows = o.rows.filter(function (r) { return r.st !== 'TẠM HOÃN' && (kind === 'tk' ? !r.ok : (!r.done && r.st !== 'GIA CÔNG NGOÀI')); });
       if (!rows.length) return;
       nOrd++; nItem += rows.length;
       if (o.dl && !dlHead) { dlHead = true; L.push('', '— ĐƠN DL —'); }
@@ -1256,6 +1256,19 @@ module.exports = function (ctx) {
       } else rows.forEach(function (r) { L.push('   - ' + r.name); });
     });
     if (!nOrd) return { text: '', orders: 0, items: 0 };
+    const used = [];
+    O.forEach(function (o) { const rows = o.rows.filter(function (r) { return r.st !== 'TẠM HOÃN' && (kind === 'tk' ? !r.ok : (!r.done && r.st !== 'GIA CÔNG NGOÀI')); }); if (rows.length) used.push({ code: o.code, due: o.due, rows: rows }); });
+    const late = used.filter(function (o) { return o.due && o.due < today; });
+    L.push('', '━━━━━━━━━━', 'TỔNG KẾT');
+    if (kind === 'tk') {
+      const who = {}; let week = 0; const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 6 - ((d.getUTCDay() + 6) % 7)); const sun = d.toISOString().slice(0, 10);
+      used.forEach(function (o) { o.rows.forEach(function (r) { const w = r.who || 'chưa có người'; who[w] = (who[w] || 0) + 1; if (r.dl && r.dl <= sun) week++; }); });
+      L.push('• Chưa thiết kế: ' + nItem + ' hạng mục / ' + nOrd + ' đơn', '• Hạn vẽ trong tuần này: ' + week + ' hạng mục', '• Theo người vẽ: ' + Object.keys(who).map(function (w) { return w + ' ' + who[w]; }).join(', '));
+    } else {
+      const all = used.reduce(function (a, o) { return a.concat(o.rows); }, []), dang = all.filter(function (r) { return r.st === 'ĐANG SẢN XUẤT'; }).length;
+      L.push('• Cần sản xuất: ' + nItem + ' máy/thiết bị / ' + nOrd + ' đơn', '• Đang sản xuất: ' + dang + ' · chưa làm: ' + (nItem - dang),
+        '• Đơn trễ ngày xuất: ' + late.length + (late.length ? ' (' + late.map(function (o) { return o.code; }).join(', ') + ')' : ''), '• Không tính hàng gia công ngoài');
+    }
     const head = (kind === 'tk' ? 'CHƯA THIẾT KẾ' : 'ĐƠN CƠ KHÍ CẦN LÀM') + ' — ' + dm(today) + '\n' + nOrd + ' đơn, ' + nItem + (kind === 'tk' ? ' hạng mục chưa có bản vẽ' : ' thiết bị chưa xong');
     return { text: head + (kind === 'sx' ? '\n\n' + tongMay(O) + '\n\nCHI TIẾT TỪNG ĐƠN:' : '') + '\n' + L.join('\n'), orders: nOrd, items: nItem };
   }
@@ -1290,7 +1303,7 @@ module.exports = function (ctx) {
   function tienDoCount(list, day) {
     const c = { don: 0, may: 0, chua: 0, dang: 0, ngoai: 0, donTre: 0, mayTre: 0, tre: [] };
     list.forEach(function (o) {
-      const open = o.rows.filter(function (r) { return !r.done && r.st !== 'TẠM HOÃN'; });
+      const open = o.rows.filter(function (r) { return !r.done && r.st !== 'TẠM HOÃN' && r.st !== 'GIA CÔNG NGOÀI'; });
       if (!open.length) return;
       c.don++; c.may += open.length;
       open.forEach(function (r) { if (r.st === 'ĐANG SẢN XUẤT') c.dang++; else if (r.st === 'GIA CÔNG NGOÀI') c.ngoai++; else c.chua++; });
@@ -1306,7 +1319,7 @@ module.exports = function (ctx) {
     const row = function (label, a, b) { return '• ' + label + ': ' + a + ' (' + dm(day0) + ': ' + b + ' → ' + diff(a, b) + ')'; };
     const L = ['MÁY CÒN PHẢI GIA CÔNG (Cơ khí) — ' + dm(today), 'So với 2 tuần trước (' + dm(day0) + ')', '',
       row('Đơn chưa xong', now.don, old.don), row('Máy/hạng mục chưa xong', now.may, old.may), row('  trong đó chưa làm', now.chua, old.chua),
-      row('  đang sản xuất', now.dang, old.dang), row('  gia công ngoài', now.ngoai, old.ngoai), row('Đơn trễ hẹn giao', now.donTre, old.donTre), row('Máy thuộc đơn trễ', now.mayTre, old.mayTre)];
+      row('  đang sản xuất', now.dang, old.dang), row('Đơn trễ hẹn giao', now.donTre, old.donTre), row('Máy thuộc đơn trễ', now.mayTre, old.mayTre)];
     if (now.tre.length) { L.push('', 'Đơn đang trễ:'); now.tre.sort(function (a, b) { return b.late - a.late; }).forEach(function (r) { L.push('• ' + r.code + ': trễ ' + r.late + ' ngày, còn ' + r.n + ' máy'); }); }
     if (!A.full) L.push('', '(Lịch sử chưa đủ 2 tuần, số cũ chỉ mang tính tham khảo)');
     return L.join('\n');
@@ -1333,7 +1346,7 @@ module.exports = function (ctx) {
     today = today || vnToday();
     const list = [];
     xuongOrders().forEach(function (o) {
-      const rows = o.rows.filter(function (r) { return !r.done && r.st !== 'TẠM HOÃN'; }); if (!rows.length) return;
+      const rows = o.rows.filter(function (r) { return !r.done && r.st !== 'TẠM HOÃN' && r.st !== 'GIA CÔNG NGOÀI'; }); if (!rows.length) return;
       list.push({ code: o.code, title: o.name + (o.cust ? ' — ' + o.cust : ''), due: o.due, rows: rows });
     });
     list.sort(function (a, b) { return String(a.due || '9999').localeCompare(String(b.due || '9999')) || a.code.localeCompare(b.code); });
