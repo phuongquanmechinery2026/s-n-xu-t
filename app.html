@@ -393,6 +393,20 @@
   table.esheet td.c-customer{white-space:normal;}
   table.esheet td.c-ketqua{min-width:118px;width:118px;}
   table.esheet td.c-ketqua select.status-cell{width:100%;min-width:0;}
+  /* 13c: chu trang thai khong bi cat */
+  #app table select.status-cell{min-width:132px;padding-left:6px !important;padding-right:4px !important;}
+  #app table.esheet td.c-req select.itf-req{min-width:136px;padding-left:5px;padding-right:2px;}
+  /* 13c: chu ro o co 100%, noi bat ma don + ten thiet bi */
+  #app main table.esheet thead th{font-size:12.5px;color:var(--text);}
+  #app main table.esheet thead tr.sub th{font-size:12px;}
+  #app main table.esheet td.c-code{font-size:15px;}
+  #app main table.esheet td.c-code a.code-link{font-size:16.5px;font-weight:800;color:var(--accent);}
+  #app main table.esheet td.c-equip textarea{font-size:15px;font-weight:700;color:var(--text);line-height:1.35;}
+  #app main table.esheet td.c-customer .cust-cell{font-size:13.5px;}
+  #app main table.esheet td.c-note textarea,#app main table.esheet td.c-pct{font-size:14px;}
+  #app main table.esheet td.c-date,#app main table.esheet td.c-date .sched-d{font-size:13.5px;}
+  #app main table.esheet td.c-req select.itf-req{font-size:13px;min-width:148px;}
+  #app main table.esheet td.c-ketqua select.status-cell{font-size:13px;font-weight:700;min-width:144px;}
   table.esheet td.c-note{min-width:170px;white-space:normal;}
   table.esheet textarea{width:100%;border:1px solid transparent;background:transparent;padding:6px 7px;color:var(--text);font-size:12.5px;resize:vertical;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere;min-height:38px;}
   table.esheet textarea:hover{border-color:var(--border);}
@@ -1663,7 +1677,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-13b-rt';
+  var BUILD_ID = '2026-12-13c-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
