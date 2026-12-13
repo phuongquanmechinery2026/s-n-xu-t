@@ -347,6 +347,8 @@
   select.status-cell:hover, select.status-cell:focus, select.status-cell:active{filter:none;box-shadow:none;}
   select.status-cell.st-chuasx{background:var(--st-chuasx-bg);color:var(--st-chuasx-fg);}
   select.status-cell.st-dangsx{background:var(--st-dangsx-bg);color:var(--st-dangsx-fg);}
+  :root{--st-gcngoai-dot:#c2416e;}
+  #app main select.status-cell.st-gcngoai,select.status-cell.st-gcngoai{background:#f8d7e3 !important;color:#72243e !important;font-weight:700;}
   select.status-cell.st-xuatxong{background:var(--st-xuatxong-bg);color:var(--st-xuatxong-fg);}
   select.status-cell.st-daogiao{background:var(--st-daogiao-bg);color:var(--st-daogiao-fg);}
   select.status-cell.st-tamhoan{background:var(--st-tamhoan-bg);color:var(--st-tamhoan-fg);}
@@ -1661,7 +1663,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-13a-rt';
+  var BUILD_ID = '2026-12-13b-rt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -1724,12 +1726,13 @@
   var STATUS_OPTIONS = [
     ['CHƯA SẢN XUẤT','Chưa sản xuất'],
     ['ĐANG SẢN XUẤT','Đang sản xuất'],
+    ['GIA CÔNG NGOÀI','Gia công ngoài'],
     ['SẢN XUẤT XONG','Sản xuất xong'],
     ['ĐÃ GIAO','Đã giao'],
     ['TẠM HOÃN','Tạm hoãn']
   ];
-  var STATUS_RANK = {'CHƯA SẢN XUẤT':0,'TẠM HOÃN':0.5,'ĐANG SẢN XUẤT':1,'SẢN XUẤT XONG':2,'ĐÃ GIAO':3};
-  var STATUS_LABEL = {'CHƯA SẢN XUẤT':'Chưa sản xuất','ĐANG SẢN XUẤT':'Đang sản xuất','SẢN XUẤT XONG':'Sản xuất xong','ĐÃ GIAO':'Đã giao','TẠM HOÃN':'Tạm hoãn'};
+  var STATUS_RANK = {'CHƯA SẢN XUẤT':0,'TẠM HOÃN':0.5,'ĐANG SẢN XUẤT':1,'GIA CÔNG NGOÀI':1.5,'SẢN XUẤT XONG':2,'ĐÃ GIAO':3};
+  var STATUS_LABEL = {'CHƯA SẢN XUẤT':'Chưa sản xuất','ĐANG SẢN XUẤT':'Đang sản xuất','GIA CÔNG NGOÀI':'Gia công ngoài','SẢN XUẤT XONG':'Sản xuất xong','ĐÃ GIAO':'Đã giao','TẠM HOÃN':'Tạm hoãn'};
   var REQ_OPTIONS = [
     ['ƯU TIÊN','Ưu tiên'],
     ['THEO HĐ','Theo hợp đồng'],
@@ -1812,6 +1815,7 @@
     switch(v){
       case 'CHƯA SẢN XUẤT': return 'st-chuasx';
       case 'ĐANG SẢN XUẤT': return 'st-dangsx';
+      case 'GIA CÔNG NGOÀI': return 'st-gcngoai';
       case 'SẢN XUẤT XONG': return 'st-xuatxong';
       case 'ĐÃ GIAO': return 'st-daogiao';
       case 'TẠM HOÃN': return 'st-tamhoan';
@@ -1917,7 +1921,7 @@
      Hạng mục đã "Sản xuất xong / Đã giao" thì mặc nhiên coi như đã xong bản vẽ
      + vật tư (khỏi phải tick lại), trừ khi người dùng tự bỏ tick. */
   var DONE_ST = {'SẢN XUẤT XONG':1,'ĐÃ GIAO':1};
-  var PROD_WEIGHT = {'CHƯA SẢN XUẤT':0,'TẠM HOÃN':0,'ĐANG SẢN XUẤT':0.5,'SẢN XUẤT XONG':1,'ĐÃ GIAO':1};
+  var PROD_WEIGHT = {'CHƯA SẢN XUẤT':0,'TẠM HOÃN':0,'ĐANG SẢN XUẤT':0.5,'GIA CÔNG NGOÀI':0.5,'SẢN XUẤT XONG':1,'ĐÃ GIAO':1};
   function itemDone(it){ return !!(it && DONE_ST[it.status]); }
   function itemBanVe(it){ return !!(it && (it.bv || itemDone(it))); }
   function itemVatTu(it){ return !!(it && (it.vt || itemDone(it))); }
@@ -2466,7 +2470,7 @@
   function renderDashboard(){
     var act = activeOrders();
     var withStatus = act.map(function(o){ return {o:o, st: rollupStatus(o)}; });
-    var producing = withStatus.filter(function(x){return x.st==='ĐANG SẢN XUẤT';}).length;
+    var producing = withStatus.filter(function(x){return x.st==='ĐANG SẢN XUẤT'||x.st==='GIA CÔNG NGOÀI';}).length;
     var notStarted = withStatus.filter(function(x){return x.st==='CHƯA SẢN XUẤT';}).length;
     var delivered = withStatus.filter(function(x){return x.st==='ĐÃ GIAO';}).length;
     var onHold = withStatus.filter(function(x){return x.st==='TẠM HOÃN' || (isHeld(x.o) && x.st!=='ĐÃ GIAO');}).length;
@@ -2538,7 +2542,7 @@
       (o.items||[]).forEach(function(it){
         totalItems++;
         var st = it.status || 'CHƯA SẢN XUẤT';
-        if (st==='ĐANG SẢN XUẤT') inProg++;
+        if (st==='ĐANG SẢN XUẤT'||st==='GIA CÔNG NGOÀI') inProg++;
         else if (st==='SẢN XUẤT XONG' || st==='ĐÃ GIAO') doneWait++;
         else if (st==='TẠM HOÃN') onHold++;
         else notStarted++;
@@ -2596,7 +2600,7 @@
     var list = currentWorkOrders();
     var items = [];
     list.forEach(function(o){ (o.items||[]).forEach(function(it){ items.push(it); }); });
-    var counts = {'CHƯA SẢN XUẤT':0,'ĐANG SẢN XUẤT':0,'SẢN XUẤT XONG':0,'TẠM HOÃN':0};
+    var counts = {'CHƯA SẢN XUẤT':0,'ĐANG SẢN XUẤT':0,'GIA CÔNG NGOÀI':0,'SẢN XUẤT XONG':0,'TẠM HOÃN':0};
     items.forEach(function(it){
       if (it.status && counts.hasOwnProperty(it.status)) counts[it.status]++;
       else if (!it.status) counts['CHƯA SẢN XUẤT']++;
@@ -2606,6 +2610,7 @@
     var segDefs = [
       {key:'CHƯA SẢN XUẤT', label:'Chưa sản xuất', varBg:'--st-chuasx-bg'},
       {key:'ĐANG SẢN XUẤT', label:'Đang sản xuất', varBg:'--st-dangsx-bg'},
+      {key:'GIA CÔNG NGOÀI', label:'Gia công ngoài', varBg:'--st-gcngoai-dot'},
       {key:'SẢN XUẤT XONG', label:'Sản xuất xong (chờ giao)', varBg:'--st-xuatxong-bg'},
       {key:'TẠM HOÃN', label:'Tạm hoãn', varBg:'--st-tamhoan-bg'}
     ];
@@ -3629,7 +3634,7 @@
     if (allDone || rollupStatus(o)==='ĐÃ GIAO') return 'lc-done';
     var dr = daysRemaining(dateIso);
     if (dr!==null && dr<0) return 'lc-late';
-    if (its.some(function(it){ return it.status==='ĐANG SẢN XUẤT'; })) return 'lc-run';
+    if (its.some(function(it){ return it.status==='ĐANG SẢN XUẤT'||it.status==='GIA CÔNG NGOÀI'; })) return 'lc-run';
     return 'lc-wait';
   }
   function renderLich(){
@@ -3760,7 +3765,7 @@
     });
     currentWorkOrders().forEach(function(o){
       (o.items||[]).forEach(function(it){ if (!(it.name||'').trim()) return; allItems++;
-        if (itemDone(it)) doneItems++; else if (it.status==='ĐANG SẢN XUẤT') runItems++; });
+        if (itemDone(it)) doneItems++; else if (it.status==='ĐANG SẢN XUẤT'||it.status==='GIA CÔNG NGOÀI') runItems++; });
     });
     var deliveredInWin = act.filter(function(o){
       if (rollupStatus(o)!=='ĐÃ GIAO') return false;
@@ -8966,7 +8971,7 @@
   function renderDashboardPQ(){
     pqxInit(); pqdKpiLoad();
     var act = activeOrders(), cur = currentWorkOrders();
-    var producing = cur.filter(function(o){ return rollupStatus(o)==='ĐANG SẢN XUẤT'; }).length;
+    var producing = cur.filter(function(o){ var r = rollupStatus(o); return r==='ĐANG SẢN XUẤT'||r==='GIA CÔNG NGOÀI'; }).length;
     var withDate = cur.map(function(o){ return {o:o, d:pqdHeadDate(o)}; }).filter(function(x){ return x.d; });
     var overdue = withDate.filter(function(x){ var r = daysRemaining(x.d); return r!==null && r<0; }).sort(function(a,b){ return daysRemaining(a.d)-daysRemaining(b.d); });
     var wk = weekRangeNow();
@@ -8992,6 +8997,7 @@
     h += '<div class="pqd-grid"><div class="s8">'+pqdTrend(act)+'</div><div class="s4">'+pqdDonutCard('Hạng mục đang làm', items.length+' hạng mục · '+cur.length+' đơn'+(holdList().length ? ' · '+holdList().length+' đơn tạm hoãn' : ''), [
         {v:doneWait, color:'var(--st-xuatxong-bg)', label:'Xong / chờ giao'},
         {v:ic('ĐANG SẢN XUẤT'), color:'var(--st-dangsx-bg)', label:'Đang sản xuất'},
+        {v:ic('GIA CÔNG NGOÀI'), color:'var(--st-gcngoai-dot)', label:'Gia công ngoài'},
         {v:ic('CHƯA SẢN XUẤT'), color:'var(--st-chuasx-bg)', label:'Chưa sản xuất'},
         {v:ic('TẠM HOÃN')+heldItemCount(), color:'var(--st-tamhoan-bg)', label:'Tạm hoãn'}], pctDone+'%', 'đã xong')+'</div>';
     // Top đơn trễ
