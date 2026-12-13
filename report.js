@@ -250,20 +250,23 @@ function matCount(o) {
 }
 function buildDien(orders, baseIso) {
   const wEnd = addDays(baseIso, 6), out = [], loose = []; let held = 0;
+  const shipOf = function (o) { let d = isoOf(o.sched && o.sched.ship); if (d) return d; (o.progressSnapshots || []).forEach(function (s) { const x = isoOf(s && s.deliveryDate); if (x && (!d || x < d)) d = x; }); return d; };
+  const ck = {}; Object.keys(orders || {}).forEach(function (id) { const o = orders[id]; if (o && !o.legacy && o.dept !== 'dien') { const d = shipOf(o); if (d) ck[o.code || o.id] = d; } });
   Object.keys(orders || {}).forEach(function (id) {
     const o = orders[id]; if (!o || o.legacy || o.dept !== 'dien') return;
     const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
     if (!its.length || its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
     if ((o.hold && o.hold.since) || its.every(function (i) { return i.status === 'TẠM HOÃN' || i.status === 'ĐÃ GIAO'; })) { held++; return; }
-    let due = isoOf(o.sched && o.sched.ship);
-    (o.progressSnapshots || []).forEach(function (s) { const d = isoOf(s && s.deliveryDate); if (!isoOf(o.sched && o.sched.ship) && d && (!due || d < due)) due = d; });
+    const own = shipOf(o), due = ck[o.code || o.id] || own;
+    const shift = own && due ? diffDays(due, own) : 0;   // so ngay Co khi doi lich so voi ngay Dien dang giu
     const name = String(its[0].name || '').replace(/\s+/g, ' ').trim().replace(/[:：]\s*$/, '').slice(0, 60) + (its.length > 1 ? ' (+' + (its.length - 1) + ' hạng mục)' : '');
     const steps = (o.tdSteps || []).filter(function (t) { return t && (RT_NAME[t.k] || String(t.t || '').trim()); });
     if (!steps.length) { loose.push({ code: o.code || o.id, name: name, due: due, doing: its.some(function (i) { return i.status === 'ĐANG SẢN XUẤT'; }) }); return; }
     const late = [], week = [], doing = [], noWho = [], open = [];
     steps.forEach(function (t, i) {
       if (t.done) return;
-      const d = isoOf(t.moved || t.due), r = { n: i + 1, t: (RT_NAME[t.k] || String(t.t)).replace(/\s+/g, ' ').trim().slice(0, 60), due: d, moved: !!t.moved, who: String(t.who || '').trim(), res: String(t.res || '') };
+      let d = isoOf(t.moved || t.due); if (d && !t.moved && shift && { tc: 1, lt: 1, hmi: 1, hc: 1, rd: 1 }[t.k]) d = addDays(d, shift);
+      const r = { n: i + 1, t: (RT_NAME[t.k] || String(t.t)).replace(/\s+/g, ' ').trim().slice(0, 60), due: d, moved: !!t.moved, who: String(t.who || '').trim(), res: String(t.res || '') };
       r.need = !!RT_WHO_NEED[t.k] && !r.who; open.push(r);
       if (RT_WHO_NEED[t.k] && !r.who) noWho.push(i + 1);
       if (d && d < baseIso) { r.lateDays = diffDays(baseIso, d); late.push(r); } else if (d && d <= wEnd) week.push(r); else if (r.res === 'Đang làm' || r.res === 'Đang thi công') doing.push(r);
