@@ -1768,7 +1768,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-13j-pdf';
+  var BUILD_ID = '2026-12-14a-xong';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -10777,7 +10777,7 @@
         '<td>'+(rtNoWho(x, st) ? '—' : rtWhoSel(i, x.who))+'</td>'+
         '<td><input type="date" data-rts="due" data-i="'+i+'" value="'+esc(x.due||'')+'"'+(can ? '' : ' disabled')+' title="Mốc do anh Quốc đặt"></td>'+
         '<td><input type="date" data-rts="moved" data-i="'+i+'" value="'+esc(x.moved||'')+'" title="Dời lịch so với mốc"></td>'+
-        '<td><select data-rts="res" data-i="'+i+'">'+(x.done ? ['Đã xong'] : []).concat(RT_RES).map(function(v){ return '<option'+(v===r ? ' selected' : '')+'>'+v+'</option>'; }).join('')+'</select></td>'+
+        '<td><select data-rts="res" data-i="'+i+'">'+RT_RES.concat(['Đã xong']).map(function(v){ return '<option'+(v===r ? ' selected' : '')+'>'+v+'</option>'; }).join('')+'</select></td>'+
         '<td>'+rtLinkCell(o, x, i)+'</td>'+
         '<td style="font-weight:600;color:'+(s2.cls==='ok' ? 'var(--good,#1f8a4c)' : (bad ? 'var(--bad,#c0362c)' : (s2.cls==='wa' ? '#b7791f' : 'var(--text-muted)')))+';">'+esc(s2.txt)+'</td>'+
         '<td><input data-rts="note" data-i="'+i+'" value="'+esc(x.note||'')+'" placeholder="Ghi chú"></td></tr>';
