@@ -1769,7 +1769,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-14c-napfile';
+  var BUILD_ID = '2026-12-14d-todoi';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -11993,7 +11993,7 @@
       if (D.pageMap){ var mp = function(pg){ return D.pageMap[(+pg)-1] || pg; }; ['steel','plates','parts','components','pages','steel_recap'].forEach(function(k){ (R[k]||[]).forEach(function(r){ if (r && r.page!=null) r.page = mp(r.page); }); }); }
       D.st = R.steel||[]; D.pl = R.plates||[]; D.pa = R.parts||[]; D.cp = R.components||[];
       [D.st, D.pl, D.pa].forEach(function(arr, ai){ arr.forEach(function(r, i){ r._k = ai+':'+i; r._on = !r.check && (r.conf==null || r.conf>=0.6); }); });
-      D.cp.forEach(function(c, i){ c._on = c.kind!=='khac'; c._team = drwTeamGuess(c.name); });
+      D.cp.forEach(function(c, i){ c._on = c.kind!=='khac'; c._team = o.dept==='dien' ? drwTeamGuess(c.name) : (/^(truc|nhong)/.test(stripDiacritics(String(c.name||'').trim()).toLowerCase()) ? 'Phay tiện' : ''); });
       $('drwRun').style.display = 'none'; $('drwOut').style.display = '';
       var viewer = D.mime==='application/pdf'
         ? '<iframe id="drwView" src="'+D.blob+'#page=1" style="width:100%;height:70vh;border:1px solid var(--border);border-radius:8px;background:#fff;"></iframe>'
@@ -12063,10 +12063,10 @@
     }
     function tdHtml(){
       var teams = drwTeams();
-      var h = '<div class="pqd-cap" style="margin-bottom:8px;">Các <b>cụm / chi tiết chính</b> AI thấy trong bản vẽ. Tích chọn rồi bấm tạo: mỗi dòng thành 1 việc trong <b>Phân công công việc</b> (tổ đội gợi ý theo các đơn cũ). <b>Người thực hiện để trống</b> — quản đốc / tổ trưởng vào đó gán người, sản xuất tự cập nhật.</div>';
+      var h = o.dept!=='dien' ? '<div class="pqd-cap" style="margin-bottom:8px;">Các <b>cụm / chi tiết chính</b> AI thấy trong bản vẽ. Tích dòng cần lấy rồi bấm nút bên dưới: mỗi dòng thành 1 hạng mục trong <b>Công việc cần làm</b> của đơn. Chỉ trục, nhông được gợi ý tổ Phay tiện; còn lại để trống cho anh chọn.</div>' : '<div class="pqd-cap" style="margin-bottom:8px;">Các <b>cụm / chi tiết chính</b> AI thấy trong bản vẽ. Tích chọn rồi bấm tạo: mỗi dòng thành 1 việc trong <b>Phân công công việc</b> (tổ đội gợi ý theo các đơn cũ). <b>Người thực hiện để trống</b> — quản đốc / tổ trưởng vào đó gán người, sản xuất tự cập nhật.</div>';
       h += '<div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th></th><th>Cụm / chi tiết</th><th>Mô tả sơ bộ</th><th class="r">SL</th><th>Tổ đội</th><th>Tr.</th></tr></thead><tbody>';
       D.cp.forEach(function(c, i){
-        h += '<tr class="drw-row'+(c._on?'':' off')+'" data-drw-page="'+c.page+'"><td><input type="checkbox" data-drw-cpon="'+i+'"'+(c._on?' checked':'')+'></td><td><input class="pqd-inp" style="width:210px;" data-drw-cpf="name" data-i="'+i+'" value="'+esc(c.name)+'"></td><td><input class="pqd-inp" style="width:220px;" data-drw-cpf="spec" data-i="'+i+'" value="'+esc(c.spec||'')+'"></td><td>'+esc(c.qty||'')+'</td><td><select class="pqd-inp" data-drw-cpteam="'+i+'" style="width:120px;">'+teams.map(function(t){ return '<option'+(t===c._team?' selected':'')+'>'+esc(t)+'</option>'; }).join('')+'</select></td><td>'+esc(c.page)+'</td></tr>';
+        h += '<tr class="drw-row'+(c._on?'':' off')+'" data-drw-page="'+c.page+'"><td><input type="checkbox" data-drw-cpon="'+i+'"'+(c._on?' checked':'')+'></td><td><input class="pqd-inp" style="width:210px;" data-drw-cpf="name" data-i="'+i+'" value="'+esc(c.name)+'"></td><td><input class="pqd-inp" style="width:220px;" data-drw-cpf="spec" data-i="'+i+'" value="'+esc(c.spec||'')+'"></td><td>'+esc(c.qty||'')+'</td><td><select class="pqd-inp" data-drw-cpteam="'+i+'" style="width:120px;">'+teams.map(function(t){ return '<option'+(t===c._team?' selected':'')+'>'+esc(t)+'</option>'; }).join('')+(c._team && teams.indexOf(c._team)<0 ? '<option selected>'+esc(c._team)+'</option>' : '')+(!c._team && teams.indexOf('')<0 ? '<option value="" selected>— chọn tổ —</option>' : '')+'</select></td><td>'+esc(c.page)+'</td></tr>';
       });
       if (!D.cp.length) h += '<tr><td colspan="6" class="empty-note">AI chưa thấy cụm chính nào.</td></tr>';
       return h+'</tbody></table></div><div class="pqd-bar" style="padding:10px 0 0;"><span style="flex:1"></span><button class="btn btn-primary" data-drw="addtd">'+(o.dept==='dien' ? 'Tạo việc trong Phân công công việc' : 'Ghi các việc đã tích vào Công việc cần làm')+'</button></div>';
