@@ -1768,7 +1768,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-14a-xong';
+  var BUILD_ID = '2026-12-14b-tich';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -10112,9 +10112,9 @@
      ========================================================================== */
   var RT_NGOAI = 'NGOÀI ĐƠN HÀNG';
   var RT_STEPS = [
-    {k:'vo',  t:'Thiết kế vỏ tủ và dự toán vật tư', def:'đã có file hoặc link dự toán vật tư', who:'Hạ', base:'recv', d:3, lab:'ngày sau nhận đơn'},
-    {k:'bv',  t:'Thiết kế bản vẽ', def:'bản vẽ đã tải lên, danh sách vật tư đủ, kế toán đã báo lịch đặt hàng — nộp file / dán link mới tích được', who:'Hạ', base:'recv', d:'gate', lab:'ngày sau nhận đơn (= hạn cổng)'},
-    {k:'tc',  t:'Lắp đặt - Thi công tủ điện', def:'kế toán đã tích nhận đủ vật tư (Vật tư "Đã có") và tủ lắp xong', who:'Trường', base:'ship', d:10, lab:'ngày trước ngày giao'},
+    {k:'vo',  t:'Thiết kế vỏ tủ và dự toán vật tư', def:'đã lập dự toán vật tư (có file thì nạp, không bắt buộc)', who:'Hạ', base:'recv', d:3, lab:'ngày sau nhận đơn'},
+    {k:'bv',  t:'Thiết kế bản vẽ', def:'bản vẽ đã tải lên, danh sách vật tư đủ, kế toán đã báo lịch đặt hàng (có file thì nạp, không bắt buộc)', who:'Hạ', base:'recv', d:'gate', lab:'ngày sau nhận đơn (= hạn cổng)'},
+    {k:'tc',  t:'Lắp đặt - Thi công tủ điện', def:'tủ lắp xong (số vật tư đã nhận chỉ để theo dõi)', who:'Trường', base:'ship', d:10, lab:'ngày trước ngày giao'},
     {k:'lt',  t:'Kiểm tra tủ', def:'tủ đã kiểm tra, chạy test đạt', who:'Trí', base:'ship', d:5, lab:'ngày trước ngày giao'},
     {k:'lap', t:'Lập trình', def:'chương trình chạy được, test đạt — nộp file / dán link mới tích được', who:'Trí', base:'ship', d:5, lab:'ngày trước ngày giao'},
     {k:'hmi', t:'Thiết kế giao diện HMI', def:'đủ màn hình điều khiển, báo lỗi, chạy khớp PLC — nộp file mới tích được', who:'Can', base:'ship', d:8, lab:'ngày trước ngày giao'},
@@ -10648,8 +10648,8 @@
   }
   function rtBlock(o, x, ts){
     if (x.na) return '';
-    if (x.k==='tc'){ var M = rtMat(o); if (!M.n) return 'Vật tư của đơn chưa có dòng nào'; if (M.got<M.n) return 'kế toán mới tích nhận '+M.got+'/'+M.n+' vật tư'; }
-    if (RT_LINK[x.k] && !rtFileN(o, x.k) && !rtUrl(x.link)) return x.k==='vo' ? 'chưa có file dự toán vật tư' : 'chưa nộp file';
+    // 14b: khong chan muc 3 theo vat tu (chi theo doi so da nhan); muc 1, 2 tich tay duoc, file khong bat buoc
+    if (RT_LINK[x.k] && x.k!=='vo' && x.k!=='bv' && !rtFileN(o, x.k) && !rtUrl(x.link)) return 'chưa nộp file';
     if (x.k==='rd'){ var miss = []; (ts||o.tdSteps||[]).forEach(function(y, j){ if (y.k!=='rd' && !y.na && rtStep(y.k) && (!y.done || rtBlock(o, y, ts))) miss.push(j+1); }); if (miss.length) return 'mục '+miss.join(', ')+' chưa xong'; }
     return '';
   }
@@ -10765,7 +10765,7 @@
     var U = rtUsed(st), n = U.filter(function(x){ return x.done; }).length, can = rtCan(), xtra = st.filter(function(x){ return !rtStep(x.k); }).length;
     hosoLoad(); tmLoad();
     h += rtVoTuRow(o);
-    h += '<div class="panel" style="margin:8px 0 14px;"><div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">'+((st.length-xtra)+' hạng mục'+(xtra ? ' + '+xtra+' việc thêm' : ' công việc của đơn'))+'</h2><span class="pqd-cap">Đã xác nhận '+n+'/'+U.length+'. Hạn là mốc của anh Quốc; cần đổi thì điền Lịch dời. Mục 1, 2, 5, 6, 7 phải có file hoặc link (nút 📎); mục 3 cần nhận đủ vật tư; mục 8 cần các mục trên xong.</span></div><div class="table-wrap" style="border:none;"><table class="mat-table rt-td" data-rts-o="'+esc(o.id)+'"><thead><tr><th style="width:44px;">Xong</th><th style="width:300px;">Hạng mục (xong khi…)</th><th style="width:150px;">Người làm</th><th style="width:158px;">Hạn (mốc)</th><th style="width:158px;">Lịch dời</th><th style="width:150px;">Kết quả</th><th style="width:180px;">File / Link đã làm</th><th style="width:170px;">Tình trạng</th><th style="width:130px;">Ghi chú</th></tr></thead><tbody>';
+    h += '<div class="panel" style="margin:8px 0 14px;"><div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">'+((st.length-xtra)+' hạng mục'+(xtra ? ' + '+xtra+' việc thêm' : ' công việc của đơn'))+'</h2><span class="pqd-cap">Đã xác nhận '+n+'/'+U.length+'. Hạn là mốc của anh Quốc; cần đổi thì điền Lịch dời. Mục 5, 6, 7 phải có file hoặc link (nút 📎); mục 8 cần các mục trên xong.</span></div><div class="table-wrap" style="border:none;"><table class="mat-table rt-td" data-rts-o="'+esc(o.id)+'"><thead><tr><th style="width:44px;">Xong</th><th style="width:300px;">Hạng mục (xong khi…)</th><th style="width:150px;">Người làm</th><th style="width:158px;">Hạn (mốc)</th><th style="width:158px;">Lịch dời</th><th style="width:150px;">Kết quả</th><th style="width:180px;">File / Link đã làm</th><th style="width:170px;">Tình trạng</th><th style="width:130px;">Ghi chú</th></tr></thead><tbody>';
     st.forEach(function(x, i){
       var s2 = rtStepState(x, o), bad = s2.cls==='bad', r = rtRes(x);
       var lapBtn = x.k==='lap' ? ' <button type="button" class="rt-na'+(x.na ? ' on' : '')+'" data-rtna="'+esc(o.id)+'">'+(x.na ? '✓ Không lập trình' : 'Không lập trình')+'</button>' : '';
