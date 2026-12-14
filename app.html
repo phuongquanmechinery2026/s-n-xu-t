@@ -1486,6 +1486,7 @@
   .toolbar-row .btn > svg{display:none;}
   .toolbar-row .btn::before{content:"";width:24px;height:24px;border-radius:8px;background:var(--surface-2) center/16px no-repeat;flex:none;}
   .gc-tbl{width:100%;border-collapse:collapse;font-size:13px;}.gc-tbl th{text-align:left;padding:6px 8px;font-size:11px;letter-spacing:.04em;color:var(--text-muted);border-bottom:1px solid var(--border);white-space:nowrap;}.gc-tbl td{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top;}.gc-tbl input,.gc-tbl select{font:inherit;padding:3px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);}
+  .toolbar-row [data-nap]::before,.toolbar-row [data-ac-undo]::before{display:none;}
   .toolbar-row [data-pdf-import]{background:#eef5ff;border-color:#d5e5fb;color:#17508f;}
   .toolbar-row [data-pdf-import]::before{background-color:#dbe9fc;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231f6fd1%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%203h9l4%204v14H6zM14%203v5h5M9%2013h6M9%2017h4%22/%3E%3C/svg%3E");}
   .toolbar-row .btn[data-draw-ai]{background:linear-gradient(135deg,#6c5ce7,#1f6fd1);border-color:transparent;color:#fff;box-shadow:0 6px 14px rgba(108,92,231,.28);}
@@ -1768,7 +1769,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-14b-tich';
+  var BUILD_ID = '2026-12-14c-napfile';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3666,7 +3667,7 @@
     html += '<div style="margin-left:auto;">'+remainingPillForOrder(o)+'</div>';
     html += '</div>';
     html += '<div class="toolbar-row"><span class="hint-txt">Sửa trực tiếp từng dòng; gom nhóm bằng "cụm". <b>Chuột phải vào 1 dòng</b> để chèn/xoá/tô nền/in đậm. Thêm hạng mục ở đây thì bên "Vật tư" tự có mục tương ứng.</span>';
-    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" data-pdf-import="'+esc(o.id)+'">'+ICO.pdf+' Nhập từ PDF</button><button class="btn btn-sm" data-td-paste="'+esc(o.id)+'">Dán từ Sheet TD</button><button class="btn btn-sm" data-ac-import="'+esc(o.id)+'" title="Nhập file TD-….csv / VT-….csv từ AutoCAD">Nhập từ AutoCAD</button>'+acUndoBtn(o.id)+'<button class="btn btn-sm'+(STATE.tienOnly?' btn-primary':'')+'" data-tien-only="1" title="Chỉ hiện các việc của tổ Phay tiện (dùng cho thợ tiện xem trên điện thoại)">'+(STATE.tienOnly?'✓ ':'')+'Chỉ việc Phay tiện</button><button class="btn btn-sm" data-add-cluster="'+esc(o.id)+'">+ Thêm cụm</button><button class="btn btn-sm" data-add-item="'+esc(o.id)+'" data-cluster="">+ Thêm hạng mục</button></div></div>';
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm btn-primary" data-nap="'+esc(o.id)+'" title="Chọn file bản vẽ PDF / ảnh hoặc file CSV do AutoCAD xuất — web tự nhận loại và tách ra việc, vật tư">📂 Nạp file (PDF / CAD / CSV)</button>'+(AC_UNDO[o.id] ? '<button class="btn btn-sm" data-ac-undo="'+esc(o.id)+'" title="Trả lại dữ liệu như trước lần nạp gần nhất">↶ Hoàn tác lần nạp</button>' : '')+'<button class="btn btn-sm'+(STATE.tienOnly?' btn-primary':'')+'" data-tien-only="1" title="Chỉ hiện các việc của tổ Phay tiện (dùng cho thợ tiện xem trên điện thoại)">'+(STATE.tienOnly?'✓ ':'')+'Chỉ việc Phay tiện</button><button class="btn btn-sm" data-add-cluster="'+esc(o.id)+'">+ Thêm cụm</button><button class="btn btn-sm" data-add-item="'+esc(o.id)+'" data-cluster="">+ Thêm hạng mục</button></div></div>';
     html += gcPanel(o);
     if (!groups.length){ html += '<div class="empty-note">Chưa có hạng mục nào cho đơn này.</div>'; }
     groups.forEach(function(g){
@@ -5729,12 +5730,79 @@
     if (!found) h += '<option value="'+esc(cur)+'" selected>'+esc(cur)+'</option>';
     return h;
   }
+  function gcImport(ord, files){
+    return gcReadFiles(files).then(function(r){
+        if (!r.jobs.length){
+          toast(r.nText === 0 ? 'PDF này KHÔNG có chữ (thường do in bằng PDF24). Nhờ kỹ sư in lại bằng lệnh PQIN rồi nhập lại.' : 'Không thấy tờ GC nào (khung tên cần có số hiệu dạng …-GC-01).', 7000);
+          return;
+        }
+        return gcSplit(r.jobs).then(function(parts){
+          var s = gcApply(ord, r.jobs);
+          patchOrder(ord.id, {gcJobs: ord.gcJobs});
+          ofUploadMany(ord.id, parts, 'banve');
+          renderAll(); toast('Đã nhập '+r.jobs.length+' tờ GC ('+s.added+' mới, '+s.updated+' cập nhật), mỗi tờ lưu 1 file PDF riêng.', 4500);
+        }, function(err){
+          toast('Không tách được từng trang ('+(err && err.message || err)+'). Chưa nhập — thử lại khi có mạng.', 7000);
+        });
+      }).catch(function(err){ toast('Không đọc được PDF: '+(err && err.message || err), 6000); });
+  }
+  /* ---- 14c: MOT nut nap file — web tu nhan loai: CSV AutoCAD / PDF co chu / to GC / PDF net ve - anh (AI doc) ---- */
+  var NAP_AI = null;   // file PDF dang nap qua nut chung: khong co khung ten PQ thi tu chuyen sang AI
+  function napFill(inputId, files){
+    var el = document.getElementById(inputId); if (!el) return false;
+    var dt = new DataTransfer(); files.forEach(function(f){ dt.items.add(f); });
+    el.files = dt.files; el.dispatchEvent(new Event('change', {bubbles:true})); return true;
+  }
+  function napTextPages(f){
+    return f.arrayBuffer().then(function(buf){ return loadPdfJs().then(function(lib){ return lib.getDocument({data:buf}).promise; }); }).then(function(pdf){
+      var n = 0, chain = Promise.resolve();
+      for (var i=1; i<=pdf.numPages; i++){ (function(pn){ chain = chain.then(function(){ return pdf.getPage(pn).then(function(pg){ return pg.getTextContent(); }).then(function(tc){
+        if (tc.items.map(function(x){ return x.str; }).join('').trim().length > 20) n++; }); }); })(i); }
+      return chain.then(function(){ return {pages: pdf.numPages, text: n}; });
+    });
+  }
+  function napAi(orderId, files){
+    if (document.documentElement.classList.contains('pq-no-ai') || document.body.classList.contains('pq-no-ai')){ toast('File này cần AI đọc mà tài khoản của bạn chưa được dùng AI. Nhờ anh Quốc đọc giúp, hoặc xuất CSV từ AutoCAD.', 8000); return; }
+    if (files.length > 1){ toast('AI đọc bản vẽ từng file một — đang mở file đầu: '+files[0].name, 8000); }
+    openDrawModal(orderId); napFill('drwFile', [files[0]]);
+    var m = document.getElementById('drwMsg'); if (m && !m.textContent) m.textContent = 'File này không tách được bằng chữ nên AI sẽ đọc (có tốn tiền AI). Bấm "Đọc bản vẽ" để bắt đầu.';
+  }
+  function napRoute(orderId, files){
+    var ord = STATE.orders[orderId]; if (!ord || !files.length) return;
+    var has = function(re){ return files.filter(function(f){ return re.test(f.name); }); };
+    var csv = has(/\.(csv|txt)$/i), pdf = has(/\.pdf$/i), img = has(/\.(jpe?g|png|webp)$/i), cad = has(/\.(dwg|dxf)$/i);
+    if (csv.length){ openAcadModal(orderId); napFill('acFile', csv); return; }
+    if (pdf.length){
+      toast('Đang xem file…', 1800);
+      Promise.all(pdf.map(napTextPages)).then(function(info){
+        var withText = pdf.filter(function(f, i){ return info[i].text > 0; });
+        if (!withText.length){ napAi(orderId, pdf); return; }
+        var total = info.reduce(function(a, x){ return a + x.pages; }, 0);
+        return gcReadFiles(withText).then(function(r){
+          var p = r.jobs.length ? gcImport(ord, withText) : Promise.resolve();
+          return Promise.resolve(p).then(function(){ if (r.jobs.length < total){ openAcadModal(orderId); NAP_AI = r.jobs.length ? null : pdf; napFill('acFile', withText); } });
+        });
+      }).catch(function(err){ toast('Không đọc được PDF: '+((err && err.message) || err), 6000); });
+      return;
+    }
+    if (img.length){ napAi(orderId, img); return; }
+    if (cad.length){ toast('Web không mở trực tiếp được file CAD (.dwg/.dxf). Trong AutoCAD gõ lệnh PQXUAT để xuất CSV (hoặc in PDF) rồi nạp file đó.', 9000); return; }
+    toast('Loại file này chưa đọc được. Chọn PDF, CSV hoặc ảnh.', 5000);
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-nap]') : null; if (!b) return;
+    if (readOnlyNote()) return;
+    var oid = b.getAttribute('data-nap'), inp = document.createElement('input');
+    inp.type = 'file'; inp.multiple = true; inp.accept = '.pdf,.csv,.txt,.dwg,.dxf,.jpg,.jpeg,.png,.webp'; inp.id = 'napFile'; inp.style.display = 'none';
+    var old = document.getElementById('napFile'); if (old) old.remove();
+    inp.onchange = function(){ var fs = Array.prototype.slice.call(inp.files || []); napRoute(oid, fs); };
+    document.body.appendChild(inp); inp.click();
+  });
   function gcPanel(o){
     var J = o.gcJobs || [];
     var cnt = {}; J.forEach(function(j){ var r = gcRes(j); cnt[r] = (cnt[r] || 0) + 1; });
-    var h = '<div class="panel" style="margin:10px 0;padding:10px 12px;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><b style="font-size:15px;">🔧 Việc gia công (tờ GC)</b><span class="hint-txt">'+J.length+' tờ'+(J.length ? ' · xong: '+(cnt.xong || 0)+' · đang làm: '+(cnt.lam || 0)+' · chưa có phôi: '+(cnt.phoi || 0)+' · đợi chỉnh TK: '+(cnt.tk || 0) : '')+'</span>'+
-      '<label class="btn btn-sm" style="cursor:pointer;margin-left:auto;">+ Nhập tờ GC từ PDF<input type="file" accept=".pdf,application/pdf" multiple style="display:none;" data-gc-file="'+esc(o.id)+'"></label></div>';
-    if (!J.length){ return h + '<div class="hint-txt">Chưa có tờ GC. Bấm "Nhập tờ GC từ PDF" (PDF in bằng lệnh <b>PQIN</b>); web chỉ lấy các tờ mã <b>…-GC-nn</b>, mỗi tờ lưu thành 1 file PDF riêng.</div></div>'; }
+    if (!J.length) return '';
+    var h = '<div class="panel" style="margin:10px 0;padding:10px 12px;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><b style="font-size:15px;">🔧 Việc gia công (tờ GC)</b><span class="hint-txt">'+J.length+' tờ'+(J.length ? ' · xong: '+(cnt.xong || 0)+' · đang làm: '+(cnt.lam || 0)+' · chưa có phôi: '+(cnt.phoi || 0)+' · đợi chỉnh TK: '+(cnt.tk || 0) : '')+'</span></div>';
     h += '<div style="overflow:auto;"><table class="gc-tbl"><thead><tr><th>Tờ</th><th>Tiêu đề</th><th>Tổ</th><th>Người thực hiện</th><th>PDF</th><th>Kết quả</th><th></th></tr></thead><tbody>';
     J.forEach(function(j, i){
       var short = String(j.sheet).replace(/^.*?-(?=(?:HT\d+-)?GC-)/, ''), r = gcRes(j);
@@ -5752,26 +5820,6 @@
   }
   document.addEventListener('change', function(e){
     var t = e.target; if (!t || !t.getAttribute) return;
-    if (t.hasAttribute('data-gc-file')){
-      var oid = t.getAttribute('data-gc-file'), ord = STATE.orders[oid], files = Array.prototype.slice.call(t.files || []); t.value = '';
-      if (!ord || !files.length) return;
-      if (readOnlyNote()) return; toast('Đang đọc '+files.length+' file PDF…', 2500);
-      gcReadFiles(files).then(function(r){
-        if (!r.jobs.length){
-          toast(r.nText === 0 ? 'PDF này KHÔNG có chữ (thường do in bằng PDF24). Nhờ kỹ sư in lại bằng lệnh PQIN rồi nhập lại.' : 'Không thấy tờ GC nào (khung tên cần có số hiệu dạng …-GC-01).', 7000);
-          return;
-        }
-        return gcSplit(r.jobs).then(function(parts){
-          var s = gcApply(ord, r.jobs);
-          patchOrder(oid, {gcJobs: ord.gcJobs});
-          ofUploadMany(oid, parts, 'banve');
-          renderAll(); toast('Đã nhập '+r.jobs.length+' tờ GC ('+s.added+' mới, '+s.updated+' cập nhật), mỗi tờ lưu 1 file PDF riêng.', 4500);
-        }, function(err){
-          toast('Không tách được từng trang ('+(err && err.message || err)+'). Chưa nhập — thử lại khi có mạng.', 7000);
-        });
-      }).catch(function(err){ toast('Không đọc được PDF: '+(err && err.message || err), 6000); });
-      return;
-    }
     var f = t.getAttribute('data-gc-f'); if (!f) return;
     var oid2 = t.getAttribute('data-order'), ord2 = STATE.orders[oid2], j = ord2 && ord2.gcJobs && ord2.gcJobs[parseInt(t.getAttribute('data-gc-i'), 10)];
     if (!j) return;
@@ -6025,7 +6073,7 @@
         cur = null; pdfB = null; go.disabled = true; box.value = '';
         kindEl.textContent = 'Đang đọc '+pdfs.length+' file PDF…'; res.innerHTML = '';
         acReadPdfs(pdfs, function(name, fi, nf, pn, np){ kindEl.textContent = 'Đang đọc '+name+' ('+fi+'/'+nf+') — trang '+pn+'/'+np; }).then(function(b){
-          if (!b.nSheet){ kindEl.textContent = ''; res.innerHTML = '<span class="hint-txt" style="color:var(--bad);">Không thấy khung tên PQ trong các file này (có thể là ảnh scan hoặc chữ đã thành nét vẽ). Dùng nút "Bóc tách từ bản vẽ" hoặc "Đọc bản vẽ (AI)".</span>'; return; }
+          if (!b.nSheet){ if (NAP_AI){ var nf = NAP_AI; NAP_AI = null; bd.remove(); napAi(orderId, nf); return; } kindEl.textContent = ''; res.innerHTML = '<span class="hint-txt" style="color:var(--bad);">Không thấy khung tên PQ trong các file này (có thể là ảnh scan hoặc chữ đã thành nét vẽ). Dùng nút "Bóc tách từ bản vẽ" hoặc "Đọc bản vẽ (AI)".</span>'; return; }
           pdfB = b; cur = {kind:'pdf'}; kindEl.textContent = 'Nhận ra: bản vẽ AutoCAD PQ ('+b.nPages+' trang)'; pdfRender();
         }).catch(function(err){ kindEl.textContent = ''; res.innerHTML = '<span class="hint-txt" style="color:var(--bad);">Không đọc được PDF: '+esc(String((err && err.message) || err))+'</span>'; });
         return;
@@ -12021,7 +12069,7 @@
         h += '<tr class="drw-row'+(c._on?'':' off')+'" data-drw-page="'+c.page+'"><td><input type="checkbox" data-drw-cpon="'+i+'"'+(c._on?' checked':'')+'></td><td><input class="pqd-inp" style="width:210px;" data-drw-cpf="name" data-i="'+i+'" value="'+esc(c.name)+'"></td><td><input class="pqd-inp" style="width:220px;" data-drw-cpf="spec" data-i="'+i+'" value="'+esc(c.spec||'')+'"></td><td>'+esc(c.qty||'')+'</td><td><select class="pqd-inp" data-drw-cpteam="'+i+'" style="width:120px;">'+teams.map(function(t){ return '<option'+(t===c._team?' selected':'')+'>'+esc(t)+'</option>'; }).join('')+'</select></td><td>'+esc(c.page)+'</td></tr>';
       });
       if (!D.cp.length) h += '<tr><td colspan="6" class="empty-note">AI chưa thấy cụm chính nào.</td></tr>';
-      return h+'</tbody></table></div><div class="pqd-bar" style="padding:10px 0 0;"><span style="flex:1"></span><button class="btn btn-primary" data-drw="addtd">Tạo việc trong Phân công công việc</button></div>';
+      return h+'</tbody></table></div><div class="pqd-bar" style="padding:10px 0 0;"><span style="flex:1"></span><button class="btn btn-primary" data-drw="addtd">'+(o.dept==='dien' ? 'Tạo việc trong Phân công công việc' : 'Ghi các việc đã tích vào Công việc cần làm')+'</button></div>';
     }
     function find(k){ var p = k.split(':'); return (p[0]==='0'?D.st:p[0]==='1'?D.pl:D.pa)[+p[1]]; }
     function onInput(e){
@@ -12075,6 +12123,22 @@
     }
     function addTd(){
       if (readOnlyNote()) return;
+      if (o.dept !== 'dien'){
+        // 14c: Co khi ghi thang vao bang "Cong viec can lam" cua don (cum = ten ban ve), dung lai co che nhap AutoCAD: khong ghi trung, hoan tac duoc
+        var ord = STATE.orders[orderId]; if (!ord) return;
+        var its = D.cp.filter(function(c){ return c._on && String(c.name||'').trim(); }).map(function(c){
+          var q = String(c.qty==null?'':c.qty).trim();
+          return {name: String(c.name).trim()+(q && q!=='1' && q!=='0' ? ' (SL '+q+')' : ''), desc: String(c.spec||'').trim(), team: c._team||''};
+        });
+        if (!its.length) return toast('Chưa tích dòng nào.');
+        acUndoSave(orderId, ord);
+        var s2 = acApplyTD(ord, {clusters:[{name: String((D.res&&D.res.title)||D.name||'').replace(/\.pdf$/i,'').trim(), items: its}]});
+        syncVtSections(ord);
+        patchOrder(orderId, {items: ord.items, progressSnapshots: ord.progressSnapshots, materials: ord.materials});
+        STATE.orderTab = 'td'; bd.remove(); if (D.timer) clearInterval(D.timer); renderAll();
+        toast('Đã ghi vào Công việc cần làm: '+s2.added+' việc mới'+(s2.same+s2.updated ? ', '+(s2.same+s2.updated)+' việc đã có' : '')+'. Bấm "Hoàn tác lần nạp" nếu cần.', 6000);
+        return;
+      }
       var have = {}; Object.keys(PQX.task).forEach(function(k){ var t = PQX.task[k]; if (t && t.orderId===orderId) have[stripDiacritics(t.title||'')] = 1; });
       var made = 0, dup = 0, base = Date.now();
       D.cp.filter(function(c){ return c._on && (c.name||'').trim(); }).forEach(function(c, i){
