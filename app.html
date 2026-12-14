@@ -1769,7 +1769,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-14d-todoi';
+  var BUILD_ID = '2026-12-14e-tonmieng';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -12016,8 +12016,23 @@
       });
       D.pl.forEach(function(r){ if (!r._on) return; var key = drwNum(r.thickness_mm)+(r.nham?'-nham':''); var g = byPl[key] = byPl[key] || {thick:drwNum(r.thickness_mm), nham:!!r.nham, area:0, pcs:0, noDim:false};
         g.pcs += drwNum(r.qty)||1; if (drwNum(r.width_mm)>0 && drwNum(r.length_mm)>0) g.area += drwNum(r.width_mm)*drwNum(r.length_mm)/1e6*(drwNum(r.qty)||1); else g.noDim = true; });
-      Object.keys(byPl).forEach(function(k){ var g = byPl[k]; g.sheets = g.noDim ? g.pcs : Math.max(1, Math.ceil(g.area/9 - 1e-9)); var kgs = plateKgPerSheet(g.thick, g.nham); g.kg = kgs ? Math.round(kgs*g.sheets) : null; });
+      Object.keys(byPl).forEach(function(k){ var g = byPl[k]; g.sheets = g.noDim ? g.pcs : Math.max(1, Math.ceil(g.area/9 - 1e-9)); var kgs = plateKgPerSheet(g.thick, g.nham); g.kg = kgs ? Math.round(kgs*g.sheets) : null;
+        g.piece = !g.nham && g.thick >= 5; if (g.piece){ var list = drwPieces(g.thick); g.kg = Math.round(list.reduce(function(a, x){ return a + x.kg; }, 0)); g.list = list; } });
       return {steel:bySteel, plates:byPl};
+    }
+    function drwPieces(thick){
+      var by = {}, out = [];
+      D.pl.forEach(function(r){
+        if (!r._on || r.nham || drwNum(r.thickness_mm) !== thick) return;
+        var w = drwNum(r.width_mm), l = drwNum(r.length_mm), q = drwNum(r.qty)||1;
+        var disc = w>0 && w===l && /tròn|Ø/i.test(String(r.note||'')+' '+String(r.code||''));
+        var size = (w>0 && l>0) ? (disc ? 'Ø'+w : w+' × '+l+' mm') : '(thiếu kích thước)';
+        var x = by[size];
+        if (!x){ x = by[size] = {size:size, spec:(disc ? 'phôi tròn Ø'+w : (w>0 && l>0 ? w+' × '+l+' mm' : null)), qty:0, kg:0, pages:[]}; out.push(x); }
+        x.qty += q; if (w>0 && l>0) x.kg += thick*w*l*q*7.85/1e6;
+        if (r.page!=null && x.pages.indexOf(r.page)<0) x.pages.push(r.page);
+      });
+      return out;
     }
     function sumHtml(){
       var C = calc(), h = '';
@@ -12032,6 +12047,7 @@
       });
       var pk = Object.keys(C.plates);
       pk.forEach(function(k){ var g = C.plates[k];
+        if (g.piece){ h += '<div class="drw-line"><b>Tôn '+g.thick+'mm</b>: '+g.pcs+' chi tiết → <b>ghi theo từng miếng</b> ('+g.list.length+' dòng)'+(g.noDim?' <span class="drw-b warn">có miếng thiếu kích thước</span>':'')+(g.kg?' (≈ '+g.kg+' kg, chưa tính hao hụt)':'')+'</div>'; return; }
         h += '<div class="drw-line"><b>Tôn '+g.thick+'mm'+(g.nham?' nhám':'')+'</b>: '+g.pcs+' chi tiết'+(g.noDim?' <span class="drw-b warn">thiếu kích thước → tạm tính '+g.sheets+' tấm</span>':', diện tích '+g.area.toFixed(2)+' m² → <b>'+g.sheets+' tấm 1,5×6m</b>')+(g.kg?' (≈ '+g.kg+' kg)':'')+'</div>'; });
       var nbad = D.st.concat(D.pl, D.pa).filter(function(r){ return !r._on; }).length;
       h += '<div class="pqd-cap" style="margin-top:6px;">'+nbad+' dòng đang BỎ TÍCH (không vào VT) — thường là dòng AI không chắc; xem bản vẽ rồi tích nếu đúng.</div></div>';
@@ -12104,7 +12120,9 @@
       var pk = Object.keys(C.plates);
       if (pk.length){
         if (toCluster) rows.push({section:true, name:'TÔN / TẤM'});
-        pk.forEach(function(k){ var g = C.plates[k]; rows.push({name:'Tôn '+g.thick+'mm'+(g.nham?' (nhám/chống trượt)':''), spec:'tấm 1,5 × 6 m', unit:'Tấm', qty:g.sheets, note:(g.kg?('≈ '+g.kg+' kg · '):'')+(g.noDim?'thiếu kích thước, số chi tiết · ':'')+src}); });
+        pk.forEach(function(k){ var g = C.plates[k];
+          if (g.piece){ g.list.forEach(function(x){ rows.push({name:'Tôn '+g.thick+'mm – '+x.size, spec:x.spec, unit:'Tấm', qty:x.qty, note:(x.kg?('≈ '+(x.kg<10?x.kg.toFixed(1):Math.round(x.kg))+' kg · '):'')+src+(x.pages.length?' tr.'+x.pages.join(','):'')}); }); return; }
+          rows.push({name:'Tôn '+g.thick+'mm'+(g.nham?' (nhám/chống trượt)':''), spec:'tấm 1,5 × 6 m', unit:'Tấm', qty:g.sheets, note:(g.kg?('≈ '+g.kg+' kg · '):'')+(g.noDim?'thiếu kích thước, số chi tiết · ':'')+src}); });
       }
       var pa = D.pa.filter(function(r){ return r._on && (r.name||'').trim(); });
       if (pa.length){
