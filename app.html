@@ -1771,7 +1771,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-15c-gon';
+  var BUILD_ID = '2026-12-15d-ghichu';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -6146,6 +6146,10 @@
   function vtxAscii(x){ return String(x==null?'':x).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'d').toLowerCase().replace(/\s+/g,' ').trim(); }
   function vtxTxt(x){ return String(x==null?'':x).normalize('NFC').replace(/\s+/g,' ').trim(); }
   function vtxNum(x){ if (typeof x === 'number') return x; var t = vtxTxt(x).replace(',', '.'); return /^-?\d+(\.\d+)?$/.test(t) ? parseFloat(t) : null; }
+  /* 15d: bo phan liet ke chi tiet ("N chi tiet, bien dang X kg. kich thuoc...") va "chua ro vat lieu"; giu cac ghi chu khac (ton kem, duc...) */
+  function vtxNote(t){
+    return vtxTxt(t).split(/\s*•\s*/).filter(function(x){ var a = vtxAscii(x); return x && !/^\d+ chi tiet,? bien dang/.test(a) && !/^chua ro vat lieu$/.test(a); }).join(' · ');
+  }
   function vtxParse(aoa){
     var hi = -1, col = {};
     for (var r = 0; r < Math.min(aoa.length, 15) && hi < 0; r++){
@@ -6174,7 +6178,7 @@
       if (/^tong/.test(a)) continue;
       if (!others && !stt){ sec = nm; continue; }
       var q = col.qty != null ? row[col.qty] : null, qn = vtxNum(q), qt = vtxTxt(q);
-      var note = col.note != null ? vtxTxt(row[col.note]) : '';
+      var note = col.note != null ? vtxNote(row[col.note]) : '';
       if (qn == null && qt) note = (note ? note + ' · ' : '') + 'SL: ' + qt;
       rows.push({sec:sec, name:nm, spec:sp, unit:col.unit != null ? vtxTxt(row[col.unit]) : '', qty:qn, note:note,
         klCat:col.klCat != null ? vtxNum(row[col.klCat]) : null, klMua:col.klMua != null ? vtxNum(row[col.klMua]) : null});
