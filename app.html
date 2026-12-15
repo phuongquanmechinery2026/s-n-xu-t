@@ -1771,7 +1771,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-15b-nutnap';
+  var BUILD_ID = '2026-12-15c-gon';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -6356,7 +6356,7 @@
     var o = STATE.orders[orderId]; if (!o) return;
     var LAST = [];
     var bd = document.createElement('div'); bd.className = 'modal-backdrop';
-    bd.innerHTML = '<div class="modal wide" style="max-width:980px;max-height:90vh;overflow:auto;"><h3>'+(onlyHd ? 'File đơn hàng' : 'File PDF gốc')+' — đơn <b>'+esc(o.code||'(chưa mã)')+'</b></h3>'+
+    bd.innerHTML = '<div class="modal wide" style="max-width:1120px;width:96vw;max-height:90vh;overflow:auto;"><h3>'+(onlyHd ? 'File đơn hàng' : 'File PDF gốc')+' — đơn <b>'+esc(o.code||'(chưa mã)')+'</b></h3>'+
       '<p class="hint-txt" style="margin:0 0 8px;">'+(onlyHd ? 'Gồm file đơn hàng / hợp đồng và file điều chỉnh. Bản vẽ, file vật tư: bấm mã đơn để vào trong đơn, nút "📎 PDF gốc".' : 'Bấm 1 trong các nút xanh để nạp: đơn hàng, bản vẽ, file vật tư. Bấm <b>Mở</b> để xem lại, đối chiếu xem đơn / VT / TD có nhập sai không.')+'</p>'+
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px;">'+
       '<label class="btn btn-primary" style="cursor:pointer;font-size:14px;padding:8px 14px;">📄 Nạp đơn hàng<input type="file" class="ofAdd" data-k="hopdong" accept=".pdf,application/pdf" multiple style="display:none;"></label>'+
@@ -6384,8 +6384,8 @@
         L.forEach(function(f){
           var href = '/api/ofile/'+encodeURIComponent(orderId)+'/'+encodeURIComponent(f.id)+tq;
           var kindSel = '<select class="pqd-inp" data-of-kind="'+esc(f.id)+'" style="width:auto;">'+['hopdong','dieuchinh','banve','vattu','khac'].map(function(k){ return '<option value="'+k+'"'+(k===f.kind?' selected':'')+'>'+esc(OF_KIND[k])+'</option>'; }).join('')+'</select>';
-          var itemSel = (f.kind==='banve' || f.kind==='vattu') ? '<select class="pqd-inp" data-of-item="'+esc(f.id)+'" style="min-width:200px;">'+ofItemOpts(STATE.orders[orderId] || o, f.item||'')+'</select>' : '—';
-          h += '<tr><td style="word-break:break-word;">'+esc(f.name)+'</td><td>'+kindSel+'</td><td>'+itemSel+'</td><td>'+ofFmtSize(f.size||0)+'</td><td>'+esc(f.at ? new Date(f.at).toLocaleString('vi-VN') : '')+'</td><td>'+esc(f.by||'—')+'</td>'+
+          var itemSel = (f.kind==='banve' || f.kind==='vattu') ? '<select class="pqd-inp" data-of-item="'+esc(f.id)+'" style="min-width:210px;max-width:260px;">'+ofItemOpts(STATE.orders[orderId] || o, f.item||'')+'</select>' : '—';
+          h += '<tr><td style="word-break:break-word;min-width:260px;max-width:340px;">'+esc(f.name)+'</td><td style="white-space:nowrap;">'+kindSel+'</td><td>'+itemSel+'</td><td>'+ofFmtSize(f.size||0)+'</td><td>'+esc(f.at ? new Date(f.at).toLocaleString('vi-VN') : '')+'</td><td>'+esc(f.by||'—')+'</td>'+
             '<td style="white-space:nowrap;"><a class="btn btn-sm btn-primary" href="'+esc(href)+'" target="_blank" rel="noopener">'+(/\.xlsx$/i.test(f.name||'') ? 'Tải' : 'Mở')+'</a>'+(auOwner() || !auOn() ? ' <button class="btn btn-sm btn-danger" data-of-del="'+esc(f.id)+'">Xoá</button>' : '')+'</td></tr>';
         });
       });
