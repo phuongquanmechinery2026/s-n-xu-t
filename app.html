@@ -220,6 +220,8 @@
   .tdck .tddate.late{color:#c0392b;font-weight:700;}
   .tdck .tdtag{display:inline-block;border:1px solid transparent;border-radius:12px;padding:3px 10px;font:inherit;font-size:12.5px;font-weight:700;white-space:nowrap;color:#14253a;}
   .tdck button.tdtag{cursor:pointer;}
+  .tdck a.tdtag.v,.tdck button.tdtag.v{background:#e3efff;color:#17508f;text-decoration:none;margin-left:4px;}
+  .bvview{display:inline-block;border:1px solid #9cc3f5;background:#e3efff;color:#17508f;border-radius:8px;padding:1px 6px;font-size:12px;font-weight:700;text-decoration:none;margin-left:4px;cursor:pointer;}
   .tdck .tdtag.y{background:#ffe9a3;} .tdck .tdtag.g{background:#cdebd2;}
   .tdck .tdtag.lk{border:1.5px dashed #9aa7b6;background:#fff;color:#6b7889;}
   .tdck button:disabled,.tdck select:disabled{cursor:default;opacity:.85;}
@@ -1769,7 +1771,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-14e-tonmieng';
+  var BUILD_ID = '2026-12-15a-banve';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2600,12 +2602,13 @@
     return tdckKeys(o).map(function(r){
       var t = all[r.key] || {}, tk = t.tk || {}, gc = t.gc || {}, lr = t.lr || {}, sx = r.it.status || '';
       var done = sx==='SẢN XUẤT XONG' || sx==='ĐÃ GIAO';
-      var tkOk = done || (tk.ok!=null ? !!tk.ok : (sx==='ĐANG SẢN XUẤT' || sx==='GIA CÔNG NGOÀI'));
+      var bvf = (o.bvMap || {})[r.key] || [];
+      var tkOk = done || bvf.length>0 || r.it.bv===true || (tk.ok!=null ? !!tk.ok : (sx==='ĐANG SẢN XUẤT' || sx==='GIA CÔNG NGOÀI'));
       var gcSt = done ? 'xong' : !tkOk ? 'lock' : (gc.st!=null ? gc.st : (sx==='ĐANG SẢN XUẤT' ? 'dang' : ''));
       var lrSt = done ? 'xong' : !tkOk ? 'lock' : gcSt!=='xong' ? 'wait' : (lr.st || '');
       function who(f, rec){ return rec.who!=null ? rec.who : ((h[f]||{}).who!=null ? h[f].who : (f==='tk' ? 'Minh' : '')); }
       return {key:r.key, name:r.it.name, sx:sx, done:done, hold: sx==='TẠM HOÃN', ngoai: sx==='GIA CÔNG NGOÀI',
-        tk:{who:who('tk',tk), dl: tk.dl || (h.tk||{}).dl || '', ok:tkOk},
+        tk:{who:who('tk',tk), dl: tk.dl || (h.tk||{}).dl || '', ok:tkOk, files:bvf},
         gc:{who:who('gc',gc), dl: gc.dl || (h.gc||{}).dl || '', st:gcSt, loai: gc.loai || []},
         lr:{who:who('lr',lr), dl: lr.dl || (h.lr||{}).dl || '', st:lrSt}};
     });
@@ -2749,6 +2752,7 @@
     if (st==='tk'){
       var bv = i.done ? '<span class="tdtag g">Xong</span>' :
         '<button type="button" class="tdtag '+(i.tk.ok?'g':'y')+'"'+(tdckCanEdit() ? ' data-td="bv" data-id="'+esc(o.id)+'" data-key="'+esc(i.key)+'"' : ' disabled')+'>'+(i.tk.ok?'✓ Có bản vẽ':'Chưa có')+'</button>';
+      bv += bvViewHtml(o, i.key, 'tdtag v');
       return '<td class="tk sep">'+tdckWho(o,i.key,'tk',i.tk.who)+'</td><td class="tk">'+tdckDate(o,i.key,'tk',i.tk.dl,i.tk.ok)+'</td><td class="tk">'+bv+'</td>';
     }
     var c = st==='gc' ? 'gc' : 'lr';
@@ -2942,7 +2946,13 @@
     else if (a==='split') tdckSplit(id);
     else if (a==='bv'){
       var i = tdckItems(STATE.orders[id]).filter(function(x){ return x.key===key; })[0];
-      if (i) tdckSet(id, key, 'tk', {ok: !i.tk.ok, okAt: !i.tk.ok ? pqxToday() : ''});
+      if (i){
+        var oo = STATE.orders[id];
+        if (((oo.bvMap || {})[key] || []).length){ toast('Hạng mục này đã có file bản vẽ nên luôn là "Có bản vẽ". Muốn bỏ thì xoá file ở nút 📎 PDF gốc của đơn.', 5200); return; }
+        var nv = !i.tk.ok, kk = tdckKeys(oo).filter(function(r){ return r.key===key; })[0];
+        if (kk){ kk.it.bv = nv; patchOrder(id, {items: oo.items}); }
+        tdckSet(id, key, 'tk', {ok: nv, okAt: nv ? pqxToday() : ''});
+      }
     }
     else if (a==='dl'){
       var it = tdckItems(STATE.orders[id]).filter(function(x){ return x.key===key; })[0];
@@ -3708,7 +3718,7 @@
         var cluTag = g.cluster ? '<span class="clu-tag">'+esc(g.cluster)+'</span>' : '<span class="clu-tag">Không phân cụm</span>';
         html += '<tr data-order="'+esc(o.id)+'" data-itemidx="'+idx+'"'+rowFmt(it)+'>';
         html += '<td>'+cluTag+'<input value="'+esc(it.name||'')+'" data-itf="name" placeholder="Tên thiết bị / hạng mục">'+(it.def ? '<span style="display:block;font-size:11px;color:var(--text-muted);margin-top:2px;">xong khi: '+esc(it.def)+(it.due ? ' · hạn '+esc(fmtDate(it.due)) : '')+'</span>' : '')+'</td>';
-        html += '<td class="itf-check"><input type="checkbox" data-itf-check="bv"'+(itemBanVe(it)?' checked':'')+' title="Đã có bản vẽ"></td>';
+        html += '<td class="itf-check"><input type="checkbox" data-itf-check="bv"'+(itemBanVe(it)?' checked':'')+' title="Đã có bản vẽ">'+bvViewForItem(o, it, true)+'</td>';
         html += '<td class="itf-check"><input type="checkbox" data-itf-check="vt"'+(itemVatTu(it)?' checked':'')+' title="Đã đủ vật tư"></td>';
         html += '<td><input value="'+esc(it.team||'')+'" data-itf="team" placeholder="Tổ đội" list="teamSuggest"></td>';
         html += '<td><input value="'+esc(it.assignee||'')+'" data-itf="assignee" placeholder="Người thực hiện"></td>';
@@ -5770,7 +5780,8 @@
   function napRoute(orderId, files){
     var ord = STATE.orders[orderId]; if (!ord || !files.length) return;
     var has = function(re){ return files.filter(function(f){ return re.test(f.name); }); };
-    var csv = has(/\.(csv|txt)$/i), pdf = has(/\.pdf$/i), img = has(/\.(jpe?g|png|webp)$/i), cad = has(/\.(dwg|dxf)$/i);
+    var csv = has(/\.(csv|txt)$/i), pdf = has(/\.pdf$/i), img = has(/\.(jpe?g|png|webp)$/i), cad = has(/\.(dwg|dxf)$/i), xl = has(/\.xlsx$/i);
+    if (xl.length){ vtxOpen(orderId, xl[0]); return; }
     if (csv.length){ openAcadModal(orderId); napFill('acFile', csv); return; }
     if (pdf.length){
       toast('Đang xem file…', 1800);
@@ -5793,7 +5804,7 @@
     var b = e.target && e.target.closest ? e.target.closest('[data-nap]') : null; if (!b) return;
     if (readOnlyNote()) return;
     var oid = b.getAttribute('data-nap'), inp = document.createElement('input');
-    inp.type = 'file'; inp.multiple = true; inp.accept = '.pdf,.csv,.txt,.dwg,.dxf,.jpg,.jpeg,.png,.webp'; inp.id = 'napFile'; inp.style.display = 'none';
+    inp.type = 'file'; inp.multiple = true; inp.accept = '.pdf,.xlsx,.csv,.txt,.dwg,.dxf,.jpg,.jpeg,.png,.webp'; inp.id = 'napFile'; inp.style.display = 'none';
     var old = document.getElementById('napFile'); if (old) old.remove();
     inp.onchange = function(){ var fs = Array.prototype.slice.call(inp.files || []); napRoute(oid, fs); };
     document.body.appendChild(inp); inp.click();
@@ -6118,18 +6129,134 @@
     delete AC_UNDO[oid]; renderAll(); toast('Đã hoàn tác lần nhập AutoCAD.', 3200);
   });
   /* ---- File PDF gốc của đơn (BUILD 2026-11-04c): lưu trên máy chủ khi lên đơn / Đọc PDF / Nhập từ AutoCAD; nút "📎 PDF gốc" để mở xem lại ---- */
-  var OF_KIND = {hopdong:'Đơn hàng / hợp đồng', banve:'Bản vẽ', dieuchinh:'Điều chỉnh đơn', khac:'Khác'};
-  function ofUpload(orderId, file, kind, tries){
+  var OF_KIND = {hopdong:'Đơn hàng / hợp đồng', dieuchinh:'File điều chỉnh', banve:'Bản vẽ', vattu:'File vật tư (.xlsx)', khac:'Khác'};
+  function ofUpload(orderId, file, kind, tries, item){
     tries = tries || 0;
-    var url = '/api/ofile/'+encodeURIComponent(orderId)+'?name='+encodeURIComponent(file.name||'file.pdf')+'&kind='+encodeURIComponent(kind||'khac');
-    return fetch(url, {method:'PUT', headers:{'Content-Type':'application/pdf'}, body:file})
+    var url = '/api/ofile/'+encodeURIComponent(orderId)+'?name='+encodeURIComponent(file.name||'file.pdf')+'&kind='+encodeURIComponent(kind||'khac')+(item ? '&item='+encodeURIComponent(item) : '');
+    return fetch(url, {method:'PUT', headers:{'Content-Type':/\.xlsx$/i.test(file.name||'') ? 'application/octet-stream' : 'application/pdf'}, body:file})
       .then(function(r){ return r.json().catch(function(){ return {ok:false, error:'HTTP '+r.status}; }).then(function(j){ j._st = r.status; return j; }); })
       .then(function(j){
-        if (j && j.ok){ ofSetCount(orderId, (j.files||[]).length); return j; }
-        if (j && j._st === 404 && tries < 6) return new Promise(function(res){ setTimeout(res, 1500); }).then(function(){ return ofUpload(orderId, file, kind, tries+1); });
+        if (j && j.ok){ ofSetCount(orderId, j.files || []); return j; }
+        if (j && j._st === 404 && tries < 6) return new Promise(function(res){ setTimeout(res, 1500); }).then(function(){ return ofUpload(orderId, file, kind, tries+1, item); });
         toast('Chưa lưu được file PDF "'+(file.name||'')+'": '+((j && j.error) || 'lỗi'), 5200); return j;
       })
       .catch(function(){ toast('Chưa lưu được file PDF "'+(file.name||'')+'" (mất kết nối).', 5200); return {ok:false}; });
+  }
+  /* ---- 15a: nap file vat tu .xlsx (sheet dau). Hien bang cho ky su do lai, bam Xac nhan moi ghi vao VT ---- */
+  function vtxAscii(x){ return String(x==null?'':x).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'d').toLowerCase().replace(/\s+/g,' ').trim(); }
+  function vtxTxt(x){ return String(x==null?'':x).normalize('NFC').replace(/\s+/g,' ').trim(); }
+  function vtxNum(x){ if (typeof x === 'number') return x; var t = vtxTxt(x).replace(',', '.'); return /^-?\d+(\.\d+)?$/.test(t) ? parseFloat(t) : null; }
+  function vtxParse(aoa){
+    var hi = -1, col = {};
+    for (var r = 0; r < Math.min(aoa.length, 15) && hi < 0; r++){
+      (aoa[r] || []).forEach(function(c){ if (/(chuan|chung) loai/.test(vtxAscii(c))) hi = r; });
+    }
+    if (hi < 0) return null;
+    (aoa[hi] || []).forEach(function(c, i){
+      var t = vtxAscii(c);
+      if (/(chuan|chung) loai/.test(t) && col.name == null) col.name = i;
+      else if (/kich thuoc|quy cach/.test(t)) col.spec = i;
+      else if (/phoi.*mua/.test(t)) col.klMua = i;
+      else if (/phoi|thuc te/.test(t)) col.klCat = i;
+      else if (/don vi/.test(t)) col.unit = i;
+      else if (/so luong|^sl$/.test(t)) col.qty = i;
+      else if (/ghi chu/.test(t)) col.note = i;
+      else if (/^stt/.test(t)) col.stt = i;
+    });
+    if (col.name == null) return null;
+    var rows = [], sec = '';
+    for (var k = hi + 1; k < aoa.length; k++){
+      var row = aoa[k] || [], nm = vtxTxt(row[col.name]), sp = col.spec != null ? vtxTxt(row[col.spec]) : '';
+      if (!nm && !sp) continue;
+      var others = ['spec','klCat','klMua','unit','qty','note'].some(function(f){ return col[f] != null && vtxTxt(row[col[f]]) !== ''; });
+      var stt = col.stt != null ? vtxTxt(row[col.stt]) : 'x', a = vtxAscii(nm);
+      if (/^ghi chu/.test(a)) break;
+      if (/^tong/.test(a)) continue;
+      if (!others && !stt){ sec = nm; continue; }
+      var q = col.qty != null ? row[col.qty] : null, qn = vtxNum(q), qt = vtxTxt(q);
+      var note = col.note != null ? vtxTxt(row[col.note]) : '';
+      if (qn == null && qt) note = (note ? note + ' · ' : '') + 'SL: ' + qt;
+      rows.push({sec:sec, name:nm, spec:sp, unit:col.unit != null ? vtxTxt(row[col.unit]) : '', qty:qn, note:note,
+        klCat:col.klCat != null ? vtxNum(row[col.klCat]) : null, klMua:col.klMua != null ? vtxNum(row[col.klMua]) : null});
+    }
+    return rows;
+  }
+  function vtxMatch(ord, r){
+    var rn = vtxAscii(r.name), rs = vtxAscii(r.spec), res = [], exact = false;
+    var code = (rn + ' ' + rs).match(/ht\d+-\d+/), thick = rn.match(/day (\d+(?:[.,]\d+)?) ?mm/);
+    var prof = (rn + ' ' + rs).match(/\b[vuih] ?\d{2,3}\b/);
+    (ord.materials || []).forEach(function(m, i){
+      if (!m || m.section) return;
+      var en = vtxAscii(m.name), es = vtxAscii(m.spec), txt = en + ' ' + es, why = '';
+      if (en === rn && es === rs) { why = 'trùng'; exact = true; }
+      else if (code && txt.indexOf(code[0]) >= 0) why = 'cùng mã ' + code[0].toUpperCase();
+      else if (thick && /\b(ton|thep tam|tam)\b/.test(txt) && new RegExp('(^|[^0-9.,])' + thick[1].replace(',', '.') + ' ?mm').test(txt)) why = 'cùng độ dày ' + thick[1] + 'mm';
+      else if (prof && txt.replace(/ /g, '').indexOf(prof[0].replace(/ /g, '')) >= 0) why = 'cùng loại ' + prof[0].toUpperCase();
+      if (why) res.push({i:i, why:why, text:(m.name || '') + (m.spec ? ' ' + m.spec : '') + (m.qty != null ? ' × ' + m.qty : '')});
+    });
+    return {list:res, exact:exact};
+  }
+  function vtxDropAi(mats){
+    var out = [], secIdx = -1, had = false, rem = false;
+    function close(){ if (secIdx >= 0 && rem && !had) out.splice(secIdx, 1); }
+    mats.forEach(function(m){
+      if (m && m.section){ close(); out.push(m); secIdx = out.length - 1; had = false; rem = false; return; }
+      if (m && /AI\s*·/.test(String(m.note || ''))){ rem = true; return; }
+      out.push(m); had = true;
+    });
+    close(); return out;
+  }
+  function vtxOpen(orderId, file){
+    if (readOnlyNote()) return;
+    var ord = STATE.orders[orderId]; if (!ord) return;
+    toast('Đang đọc file vật tư…', 1800);
+    Promise.all([loadXlsx(), file.arrayBuffer()]).then(function(v){
+      var wb = v[0].read(new Uint8Array(v[1]), {type:'array'}), ws = wb.Sheets[wb.SheetNames[0]];
+      var rows = vtxParse(v[0].utils.sheet_to_json(ws, {header:1, defval:null, raw:true}));
+      if (!rows || !rows.length){ toast('Không thấy bảng vật tư ở sheet đầu tiên (cần cột "Chuẩn loại", "Kích thước", "Đơn vị tính", "Số lượng", "Ghi chú").', 7000); return; }
+      vtxModal(orderId, file, rows);
+    }).catch(function(err){ toast('Không đọc được file Excel: ' + ((err && err.message) || err), 6000); });
+  }
+  function vtxModal(orderId, file, rows){
+    var ord = STATE.orders[orderId]; closeAnyOpenModal();
+    var nAi = (ord.materials || []).filter(function(m){ return m && !m.section && /AI\s*·/.test(String(m.note || '')); }).length;
+    rows.forEach(function(r){ r._m = vtxMatch(ord, r); });
+    var nCmp = rows.filter(function(r){ return r._m.list.length; }).length;
+    var bd = document.createElement('div'); bd.className = 'modal-backdrop';
+    var h = '<div class="modal wide" style="max-width:1100px;max-height:92vh;overflow:auto;"><h3>Nạp file vật tư — đơn <b>'+esc(ord.code||'')+'</b></h3>'+
+      '<p class="hint-txt" style="margin:0 0 6px;">File: <b>'+esc(file.name)+'</b> · sheet đầu tiên · '+rows.length+' dòng. Dò lại rồi bấm <b>Xác nhận</b> — chưa bấm thì web chưa ghi gì. Cột “Đối chiếu” chỉ hiện ở dòng đã có vật tư giống trong VT của đơn.</p>'+
+      '<div style="margin:6px 0;"><label style="font-size:13px;">Hạng mục: <select id="vtxItem" class="pqd-inp" style="min-width:260px;">'+ofItemOpts(ord, ofGuessItem(ord, file.name))+'</select></label></div>'+
+      '<div style="overflow-x:auto;"><table class="mat-table" style="font-size:13px;width:100%!important;min-width:0!important;table-layout:auto!important;"><thead><tr><th></th><th>Tên gọi</th><th>Quy cách</th><th>ĐVT</th><th>SL</th><th>Ghi chú</th>'+(nCmp ? '<th>Đối chiếu với VT đã có</th>' : '')+'</tr></thead><tbody>';
+    var lastSec = null;
+    rows.forEach(function(r, i){
+      if (r.sec !== lastSec){ lastSec = r.sec; if (r.sec) h += '<tr><td colspan="'+(nCmp ? 7 : 6)+'" style="background:#f1f4f8;font-weight:700;">'+esc(r.sec)+'</td></tr>'; }
+      var cmp = r._m.list.length ? r._m.list.slice(0, 3).map(function(x){ return '<div style="font-size:12px;color:#8a5300;">'+esc(x.why)+': '+esc(x.text)+'</div>'; }).join('')+(r._m.list.length > 3 ? '<div style="font-size:12px;color:#8a5300;">… +'+(r._m.list.length-3)+' dòng nữa</div>' : '') : '';
+      h += '<tr><td><input type="checkbox" data-vtx="'+i+'"'+(r._m.exact ? '' : ' checked')+'></td><td style="word-break:break-word;">'+esc(r.name)+'</td><td style="word-break:break-word;">'+esc(r.spec)+'</td><td>'+esc(r.unit)+'</td><td>'+(r.qty != null ? r.qty : '')+'</td><td style="word-break:break-word;max-width:300px;">'+esc(r.note)+'</td>'+(nCmp ? '<td>'+cmp+'</td>' : '')+'</tr>';
+    });
+    h += '</tbody></table></div>';
+    if (nAi) h += '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:10px 0 0;"><input type="checkbox" id="vtxDelAi"> Xoá '+nAi+' dòng vật tư do AI đọc trước đó (ghi chú có “AI ·”) rồi mới ghi dòng trong file này</label>';
+    h += '<div class="modal-actions"><button class="btn btn-ghost" id="vtxNo">Huỷ</button><button class="btn btn-primary" id="vtxOk">✔ Xác nhận ghi vào VT</button></div></div>';
+    bd.innerHTML = h; document.body.appendChild(bd);
+    bd.querySelector('#vtxNo').onclick = function(){ bd.remove(); };
+    bd.querySelector('#vtxOk').onclick = function(){
+      var pick = rows.filter(function(r, i){ var c = bd.querySelector('[data-vtx="'+i+'"]'); return c && c.checked; });
+      var delAi = !!(bd.querySelector('#vtxDelAi') || {}).checked, item = bd.querySelector('#vtxItem').value;
+      if (!pick.length && !delAi){ toast('Chưa tích dòng nào.', 3000); return; }
+      var cur = STATE.orders[orderId]; acUndoSave(orderId, cur);
+      var mats = (cur.materials || []).slice(); if (delAi) mats = vtxDropAi(mats);
+      var maxNo = 0; mats.forEach(function(m){ var n = parseInt(m && m.no, 10); if (!isNaN(n) && n > maxNo) maxNo = n; });
+      var sec = null;
+      pick.forEach(function(r){
+        if (r.sec && r.sec !== sec){ maxNo++; mats.push({no:String(maxNo), name:r.sec, spec:null, unit:null, qty:null, status:null, supplier:null, note:null, reqDate:null, section:true}); }
+        sec = r.sec;
+        mats.push({no:'', name:r.name, spec:r.spec || null, unit:r.unit || null, qty:r.qty, status:null, supplier:null, note:r.note || null, reqDate:null, klCat:r.klCat, klMua:r.klMua});
+      });
+      bd.remove();
+      patchOrder(orderId, {materials: mats});
+      ofUpload(orderId, file, 'vattu', 0, item);
+      STATE.orderTab = 'vt'; renderAll();
+      toast('Đã ghi '+pick.length+' dòng vật tư từ file Excel'+(delAi ? ', đã xoá dòng AI cũ' : '')+'. Bấm "Hoàn tác lần nạp" nếu cần.', 6000);
+    };
   }
   function ofUploadMany(orderId, files, kind){
     var list = Array.prototype.slice.call(files || []).filter(function(f){ return f && (/\.pdf$/i.test(f.name) || f.type === 'application/pdf'); });
@@ -6138,10 +6265,85 @@
     return list.reduce(function(ch, f){ return ch.then(function(acc){ return ofUpload(orderId, f, kind).then(function(j){ acc.push(j); return acc; }); }); }, Promise.resolve([]))
       .then(function(rs){ var ok = rs.filter(function(j){ return j && j.ok; }).length; if (ok) toast('Đã lưu '+ok+' file PDF gốc vào đơn — bấm "📎 PDF gốc" để xem lại.', 3600); return rs; });
   }
+  /* 15a: dong bo file -> don: so file, so file dieu chinh, ban ve theo hang muc (bvMap). Co file ban ve thi hang muc tu 'Co ban ve'. */
   function ofSetCount(orderId, n){
-    var o = STATE.orders[orderId]; if (!o || o.pdfN === n) return;
-    patchOrder(orderId, {pdfN: n});
+    var o = STATE.orders[orderId]; if (!o) return;
+    var files = Array.isArray(n) ? n : null, cnt = files ? files.length : n, p = {};
+    if (o.pdfN !== cnt) p.pdfN = cnt;
+    if (files){
+      var bv = {}, adj = 0;
+      files.forEach(function(f){ if (f.kind==='dieuchinh') adj++; if (f.kind==='banve' && f.item){ (bv[f.item] = bv[f.item] || []).push({id:f.id, name:f.name}); } });
+      if (JSON.stringify(o.bvMap || {}) !== JSON.stringify(bv)) p.bvMap = bv;
+      if ((o.pdfAdj || 0) !== adj) p.pdfAdj = adj;
+      var ch = false;
+      tdckKeys(o).forEach(function(r){ if (bv[r.key] && !r.it.bv){ r.it.bv = true; ch = true; } });
+      if (ch) p.items = o.items;
+    }
+    if (!Object.keys(p).length) return;
+    patchOrder(orderId, p);
     if (!document.querySelector('.modal-backdrop')) renderAll();
+  }
+  function bvViewHtml(o, key, cls){
+    var fs = (o && o.bvMap && o.bvMap[key]) || []; if (!fs.length) return '';
+    if (fs.length === 1) return '<a class="'+cls+'" href="/api/ofile/'+encodeURIComponent(o.id)+'/'+encodeURIComponent(fs[0].id)+auTq()+'" target="_blank" rel="noopener" title="Mở bản vẽ: '+esc(fs[0].name)+'">📄 Xem</a>';
+    return '<button type="button" class="'+cls+'" data-bv-list="'+esc(o.id)+'" data-key="'+esc(key)+'" title="Có '+fs.length+' bản vẽ">📄 Xem ('+fs.length+')</button>';
+  }
+  function bvViewForItem(o, it, small){
+    var k = tdckKeys(o).filter(function(r){ return r.it===it; })[0]; if (!k) return '';
+    var fs = (o.bvMap && o.bvMap[k.key]) || []; if (!fs.length) return '';
+    if (fs.length === 1) return '<a class="bvview" href="/api/ofile/'+encodeURIComponent(o.id)+'/'+encodeURIComponent(fs[0].id)+auTq()+'" target="_blank" rel="noopener" title="Mở bản vẽ: '+esc(fs[0].name)+'">📄</a>';
+    return '<button type="button" class="bvview" data-bv-list="'+esc(o.id)+'" data-key="'+esc(k.key)+'" title="Có '+fs.length+' bản vẽ">📄'+fs.length+'</button>';
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-bv-list]') : null; if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    var o = STATE.orders[b.getAttribute('data-bv-list')], key = b.getAttribute('data-key'); if (!o) return;
+    var fs = (o.bvMap && o.bvMap[key]) || [];
+    closeAnyOpenModal();
+    var bd = document.createElement('div'); bd.className = 'modal-backdrop';
+    bd.innerHTML = '<div class="modal" style="max-width:520px;"><h3>Bản vẽ của hạng mục</h3>'+fs.map(function(f){ return '<p style="margin:8px 0;"><a class="btn btn-sm btn-primary" target="_blank" rel="noopener" href="/api/ofile/'+encodeURIComponent(o.id)+'/'+encodeURIComponent(f.id)+auTq()+'">Mở</a> '+esc(f.name)+'</p>'; }).join('')+'<div class="modal-actions"><button class="btn btn-ghost" id="bvX">Đóng</button></div></div>';
+    document.body.appendChild(bd);
+    bd.addEventListener('click', function(ev){ if (ev.target === bd) bd.remove(); });
+    bd.querySelector('#bvX').onclick = function(){ bd.remove(); };
+  }, true);
+  /* gan ten file -> hang muc (doan san, nguoi nap sua duoc) */
+  function ofToks(sv){
+    return String(sv||'').normalize('NFC').toLowerCase().replace(/\.(pdf|xlsx)$/,'').replace(/_(pdf|qp)\b/g,' ').replace(/\bht\s*\d+\b/g,' ')
+      .replace(/(\d)([^\d\s])/g,'$1 $2').replace(/([^\d\s])(\d)/g,'$1 $2').split(/[^a-zà-ỹ0-9]+/).filter(function(w){ return w && (w.length>1) && !/^(pdf|qp|model|xlsx)$/.test(w); });
+  }
+  function ofGuessItem(o, fname){
+    var ft = ofToks(fname), best = '', bs = 0, second = 0;
+    tdckKeys(o).forEach(function(r){
+      var it = ofToks(r.it.name), sc = 0; ft.forEach(function(w){ if (it.indexOf(w) >= 0) sc++; });
+      if (sc > bs){ second = bs; bs = sc; best = r.key; } else if (sc > second) second = sc;
+    });
+    return (bs >= 2 && bs > second) ? best : '';
+  }
+  function ofItemOpts(o, sel){
+    var h = '<option value="">— chọn hạng mục —</option>';
+    tdckKeys(o).forEach(function(r){ h += '<option value="'+esc(r.key)+'"'+(r.key===sel?' selected':'')+'>'+esc(r.it.name)+'</option>'; });
+    return h;
+  }
+  function ofBvModal(orderId, files, done){
+    var o = STATE.orders[orderId]; if (!o) return;
+    var pdfs = files.filter(function(f){ return /\.pdf$/i.test(f.name) || f.type==='application/pdf'; });
+    if (!pdfs.length){ toast('Bản vẽ phải là file PDF.', 4000); return; }
+    closeAnyOpenModal();
+    var bd = document.createElement('div'); bd.className = 'modal-backdrop';
+    bd.innerHTML = '<div class="modal wide" style="max-width:860px;max-height:90vh;overflow:auto;"><h3>Gắn bản vẽ vào hạng mục — đơn <b>'+esc(o.code||'')+'</b></h3>'+
+      '<p class="hint-txt" style="margin:0 0 8px;">Chọn hạng mục cho từng bản vẽ (web đã đoán sẵn nếu tên file giống). Có file bản vẽ thì hạng mục tự hiện “Có bản vẽ” ở Tiến độ cơ khí và bảng công việc. Chưa chọn thì gắn sau trong danh sách file.</p>'+
+      '<table class="mat-table" style="font-size:13px;width:100%!important;min-width:0!important;table-layout:auto!important;"><thead><tr><th>File bản vẽ</th><th>Hạng mục</th></tr></thead><tbody>'+
+      pdfs.map(function(f, i){ return '<tr><td style="word-break:break-word;">'+esc(f.name)+'</td><td><select class="pqd-inp" data-bvi="'+i+'" style="min-width:240px;">'+ofItemOpts(o, ofGuessItem(o, f.name))+'</select></td></tr>'; }).join('')+
+      '</tbody></table><div class="modal-actions"><button class="btn btn-ghost" id="bvNo">Huỷ</button><button class="btn btn-primary" id="bvOk">Lưu bản vẽ</button></div></div>';
+    document.body.appendChild(bd);
+    bd.querySelector('#bvNo').onclick = function(){ bd.remove(); };
+    bd.querySelector('#bvOk').onclick = function(){
+      var jobs = pdfs.map(function(f, i){ return {f:f, item:bd.querySelector('[data-bvi="'+i+'"]').value}; });
+      bd.remove(); toast('Đang lưu '+jobs.length+' bản vẽ…', 2500);
+      jobs.reduce(function(ch, j){ return ch.then(function(){ return ofUpload(orderId, j.f, 'banve', 0, j.item); }); }, Promise.resolve()).then(function(){
+        toast('Đã lưu '+jobs.length+' bản vẽ.', 3200); if (done) done();
+      });
+    };
   }
   function ofBtn(o, small){
     var n = (o && o.pdfN) || 0;
@@ -6152,38 +6354,75 @@
   function openOfiles(orderId, onlyHd){
     closeAnyOpenModal();
     var o = STATE.orders[orderId]; if (!o) return;
+    var LAST = [];
     var bd = document.createElement('div'); bd.className = 'modal-backdrop';
-    bd.innerHTML = '<div class="modal wide" style="max-width:940px;max-height:90vh;overflow:auto;"><h3>'+(onlyHd ? 'File đơn hàng' : 'File PDF gốc')+' — đơn <b>'+esc(o.code||'(chưa mã)')+'</b></h3>'+
-      '<p class="hint-txt" style="margin:0 0 8px;">'+(onlyHd ? 'Chỉ gồm file đơn hàng / hợp đồng. Bản vẽ: bấm mã đơn để vào trong đơn, nút "📎 PDF gốc".' : 'Các file PDF đã dùng khi lên đơn, "Đọc PDF" và "Nhập từ AutoCAD" được lưu ở đây. Bấm <b>Mở</b> để xem lại, đối chiếu xem đơn / VT / TD có nhập sai không.')+'</p>'+
+    bd.innerHTML = '<div class="modal wide" style="max-width:980px;max-height:90vh;overflow:auto;"><h3>'+(onlyHd ? 'File đơn hàng' : 'File PDF gốc')+' — đơn <b>'+esc(o.code||'(chưa mã)')+'</b></h3>'+
+      '<p class="hint-txt" style="margin:0 0 8px;">'+(onlyHd ? 'Gồm file đơn hàng / hợp đồng và file điều chỉnh. Bản vẽ, file vật tư: bấm mã đơn để vào trong đơn, nút "📎 PDF gốc".' : 'Mọi file của đơn nạp ở đây: đơn hàng, điều chỉnh, bản vẽ, file vật tư. Bấm <b>Mở</b> để xem lại, đối chiếu xem đơn / VT / TD có nhập sai không.')+'</p>'+
       '<div id="ofList"><span class="hint-txt">Đang tải danh sách…</span></div>'+
-      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;"><label class="btn btn-sm" style="cursor:pointer;">+ Thêm file PDF<input type="file" id="ofAdd" accept="application/pdf" multiple style="display:none;"></label>'+
-      '<select id="ofKind" class="pqd-inp" style="width:auto;">'+(onlyHd ? '<option value="hopdong">Đơn hàng / hợp đồng</option><option value="dieuchinh">Điều chỉnh đơn</option>' : '<option value="hopdong">Đơn hàng / hợp đồng</option><option value="banve">Bản vẽ</option><option value="khac">Khác</option>')+'</select></div>'+
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;"><select id="ofKind" class="pqd-inp" style="width:auto;" title="Chọn loại file trước, rồi bấm Nạp file">'+
+      '<option value="hopdong">Đơn hàng / hợp đồng (nạp lần 2 = điều chỉnh)</option><option value="banve">Bản vẽ</option><option value="vattu">File vật tư (.xlsx)</option><option value="khac">Khác</option></select>'+
+      '<label class="btn btn-sm btn-primary" style="cursor:pointer;">+ Nạp file<input type="file" id="ofAdd" accept=".pdf,.xlsx,application/pdf" multiple style="display:none;"></label></div>'+
       '<div class="modal-actions"><button class="btn btn-ghost" id="ofX">Đóng</button></div></div>';
     document.body.appendChild(bd);
     bd.addEventListener('click', function(ev){ if (ev.target === bd) bd.remove(); });
     document.getElementById('ofX').onclick = function(){ bd.remove(); };
     var listEl = document.getElementById('ofList');
+    var GROUPS = [['hopdong','Đơn hàng / hợp đồng'],['dieuchinh','File điều chỉnh'],['banve','Bản vẽ'],['vattu','File vật tư'],['khac','Khác']];
     function draw(files){
-      files = (files || []).filter(function(f){ return !onlyHd || f.kind==='hopdong' || f.kind==='dieuchinh'; }).sort(function(a, b){ return (b.at||0) - (a.at||0); });
-      if (!files.length){ listEl.innerHTML = onlyHd ? '<div class="empty-note">Đơn này chưa có file đơn hàng / hợp đồng. Bấm "+ Thêm file PDF" để nạp.</div>' : '<div class="empty-note">Chưa có file PDF nào được lưu cho đơn này. Từ nay khi lên đơn bằng PDF, bấm "Đọc PDF" hoặc "Nhập từ AutoCAD", file sẽ tự lưu vào đây. File cũ thì bấm "+ Thêm file PDF".</div>'; return; }
-      var tq = auTq(), h = '<div style="overflow-x:auto;"><table class="mat-table" style="font-size:13px;width:100%!important;min-width:0!important;table-layout:auto!important;"><thead><tr><th>File</th><th>Loại</th><th>Dung lượng</th><th>Lưu lúc</th><th>Người lưu</th><th></th></tr></thead><tbody>';
-      files.forEach(function(f){
-        var href = '/api/ofile/'+encodeURIComponent(orderId)+'/'+encodeURIComponent(f.id)+tq;
-        h += '<tr><td style="word-break:break-word;">'+esc(f.name)+'</td><td>'+esc(OF_KIND[f.kind]||f.kind||'')+'</td><td>'+ofFmtSize(f.size||0)+'</td><td>'+esc(f.at ? new Date(f.at).toLocaleString('vi-VN') : '')+'</td><td>'+esc(f.by||'—')+'</td>'+
-          '<td style="white-space:nowrap;"><a class="btn btn-sm btn-primary" href="'+esc(href)+'" target="_blank" rel="noopener">Mở</a>'+(auOwner() || !auOn() ? ' <button class="btn btn-sm btn-danger" data-of-del="'+esc(f.id)+'">Xoá</button>' : '')+'</td></tr>';
+      LAST = files || [];
+      files = LAST.filter(function(f){ return !onlyHd || f.kind==='hopdong' || f.kind==='dieuchinh'; });
+      if (!files.length){ listEl.innerHTML = '<div class="empty-note">Chưa có file nào cho đơn này. Chọn loại file rồi bấm "+ Nạp file".</div>'; return; }
+      var tq = auTq(), items = tdckKeys(STATE.orders[orderId] || o);
+      var h = '<div style="overflow-x:auto;"><table class="mat-table" style="font-size:13px;width:100%!important;min-width:0!important;table-layout:auto!important;"><thead><tr><th>File</th><th>Loại</th><th>Hạng mục</th><th>Dung lượng</th><th>Lưu lúc</th><th>Người lưu</th><th></th></tr></thead><tbody>';
+      GROUPS.forEach(function(g){
+        var L = files.filter(function(f){ return (OF_KIND[f.kind] ? f.kind : 'khac') === g[0]; }).sort(function(a, b){ return (b.at||0) - (a.at||0); });
+        if (!L.length) return;
+        h += '<tr><td colspan="7" style="background:'+(g[0]==='dieuchinh' ? '#fdf0d5' : '#f1f4f8')+';font-weight:700;">'+esc(g[1])+' ('+L.length+')</td></tr>';
+        L.forEach(function(f){
+          var href = '/api/ofile/'+encodeURIComponent(orderId)+'/'+encodeURIComponent(f.id)+tq;
+          var kindSel = '<select class="pqd-inp" data-of-kind="'+esc(f.id)+'" style="width:auto;">'+['hopdong','dieuchinh','banve','vattu','khac'].map(function(k){ return '<option value="'+k+'"'+(k===f.kind?' selected':'')+'>'+esc(OF_KIND[k])+'</option>'; }).join('')+'</select>';
+          var itemSel = (f.kind==='banve' || f.kind==='vattu') ? '<select class="pqd-inp" data-of-item="'+esc(f.id)+'" style="min-width:200px;">'+ofItemOpts(STATE.orders[orderId] || o, f.item||'')+'</select>' : '—';
+          h += '<tr><td style="word-break:break-word;">'+esc(f.name)+'</td><td>'+kindSel+'</td><td>'+itemSel+'</td><td>'+ofFmtSize(f.size||0)+'</td><td>'+esc(f.at ? new Date(f.at).toLocaleString('vi-VN') : '')+'</td><td>'+esc(f.by||'—')+'</td>'+
+            '<td style="white-space:nowrap;"><a class="btn btn-sm btn-primary" href="'+esc(href)+'" target="_blank" rel="noopener">'+(/\.xlsx$/i.test(f.name||'') ? 'Tải' : 'Mở')+'</a>'+(auOwner() || !auOn() ? ' <button class="btn btn-sm btn-danger" data-of-del="'+esc(f.id)+'">Xoá</button>' : '')+'</td></tr>';
+        });
       });
       listEl.innerHTML = h + '</tbody></table></div>';
     }
-    function load(){ auApi('/api/ofile/'+encodeURIComponent(orderId)).then(function(j){ if (j && j.files){ draw(j.files); ofSetCount(orderId, j.files.length); } else listEl.innerHTML = '<span class="hint-txt" style="color:var(--bad);">Không tải được danh sách: '+esc((j && j.error) || 'lỗi')+'</span>'; }); }
+    function load(){ auApi('/api/ofile/'+encodeURIComponent(orderId)).then(function(j){ if (j && j.files){ draw(j.files); ofSetCount(orderId, j.files); } else listEl.innerHTML = '<span class="hint-txt" style="color:var(--bad);">Không tải được danh sách: '+esc((j && j.error) || 'lỗi')+'</span>'; }); }
     listEl.addEventListener('click', function(ev){
       var d = ev.target.closest ? ev.target.closest('[data-of-del]') : null; if (!d) return;
-      if (!window.confirm('Xoá file PDF này khỏi đơn? (Không ảnh hưởng VT / TD đã nhập)')) return;
-      fetch('/api/ofile/'+encodeURIComponent(orderId)+'/'+encodeURIComponent(d.getAttribute('data-of-del')), {method:'DELETE'}).then(function(r){ return r.json(); }).then(function(j){ if (j && j.ok){ draw(j.files); ofSetCount(orderId, j.files.length); } else toast('Không xoá được: '+((j && j.error)||'lỗi'), 4000); });
+      if (!window.confirm('Xoá file này khỏi đơn? (Không ảnh hưởng VT / TD đã nhập)')) return;
+      fetch('/api/ofile/'+encodeURIComponent(orderId)+'/'+encodeURIComponent(d.getAttribute('data-of-del')), {method:'DELETE'}).then(function(r){ return r.json(); }).then(function(j){ if (j && j.ok){ draw(j.files); ofSetCount(orderId, j.files); } else toast('Không xoá được: '+((j && j.error)||'lỗi'), 4000); });
+    });
+    listEl.addEventListener('change', function(ev){
+      var t = ev.target, fid = t.getAttribute('data-of-kind') || t.getAttribute('data-of-item'); if (!fid) return;
+      var q = t.hasAttribute('data-of-kind') ? 'kind='+encodeURIComponent(t.value) : 'item='+encodeURIComponent(t.value);
+      fetch('/api/ofile/'+encodeURIComponent(orderId)+'/'+encodeURIComponent(fid)+'?'+q, {method:'POST'}).then(function(r){ return r.json(); }).then(function(j){
+        if (j && j.ok){ draw(j.files); ofSetCount(orderId, j.files); toast('Đã cập nhật.', 1800); } else { toast('Không đổi được: '+((j && j.error)||'lỗi'), 4500); load(); }
+      });
     });
     document.getElementById('ofAdd').addEventListener('change', function(e){
-      var fs = e.target.files; if (!fs || !fs.length) return;
-      listEl.innerHTML = '<span class="hint-txt">Đang tải lên '+fs.length+' file…</span>';
-      ofUploadMany(orderId, fs, document.getElementById('ofKind').value).then(load);
+      var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; if (!fs.length) return;
+      var kind = document.getElementById('ofKind').value;
+      if (kind === 'vattu'){
+        var xs = fs.filter(function(f){ return /\.xlsx$/i.test(f.name); });
+        if (!xs.length){ toast('File vật tư phải là Excel .xlsx', 4500); return; }
+        bd.remove(); vtxOpen(orderId, xs[0]); return;
+      }
+      if (kind === 'banve'){ ofBvModal(orderId, fs, function(){ openOfiles(orderId, onlyHd); }); return; }
+      var pdfs = fs.filter(function(f){ return /\.pdf$/i.test(f.name) || f.type === 'application/pdf'; });
+      if (!pdfs.length){ toast('Chọn file PDF (bản vẽ, đơn hàng) hoặc chọn loại "File vật tư" cho Excel.', 4500); return; }
+      var hasHd = LAST.some(function(f){ return f.kind === 'hopdong'; }), nAdj = 0;
+      var jobs = pdfs.map(function(f){
+        var k = kind;
+        if (k === 'hopdong' && (hasHd || /[đd]i[eề]u\s*ch[ỉi]nh|dieu\s*chinh/i.test(f.name))){ k = 'dieuchinh'; nAdj++; }
+        return {f:f, k:k};
+      });
+      listEl.innerHTML = '<span class="hint-txt">Đang tải lên '+jobs.length+' file…</span>';
+      jobs.reduce(function(ch, j){ return ch.then(function(){ return ofUpload(orderId, j.f, j.k); }); }, Promise.resolve()).then(function(){
+        if (nAdj) toast('Đã nạp '+nAdj+' file vào mục "File điều chỉnh" (đơn đã có file đơn hàng).', 4500);
+        load();
+      });
     });
     load();
   }
@@ -6290,7 +6529,7 @@
       a.title = (b.title ? b.title+' — ' : '')+'chuột phải (hoặc Ctrl+bấm) để mở tab mới';
       a.style.textDecoration = 'none'; a.style.display = 'inline-block'; a.innerHTML = b.innerHTML;
       b.parentNode.replaceChild(a, b);
-      if (o.adjustLog && o.adjustLog.length) a.insertAdjacentHTML('afterend', '<br>'+adjBadge(o));
+      if (adjBadge(o)) a.insertAdjacentHTML('afterend', '<br>'+adjBadge(o));
     });
   }
   // Bấm thường: mở ngay trong tab này. Ctrl / Shift + bấm: để trình duyệt mở tab / cửa sổ mới.
@@ -6559,8 +6798,8 @@
     return ' <button class="btn btn-sm" data-adj-open="'+esc(o.id)+'" title="Đơn bị khách điều chỉnh: so file mới rồi cập nhật" style="border-color:var(--accent);color:var(--accent);font-weight:700;">🔄 Điều chỉnh đơn</button>';
   }
   function adjBadge(o){
-    var L = (o && o.adjustLog) || []; if (!L.length) return '';
-    return '<span class="pill pill-warn adj-badge" style="background:#fdf0d5;color:#8a5300;font-size:11.5px;margin-left:6px;white-space:nowrap;">Đã điều chỉnh lần '+L.length+'</span>';
+    var L = (o && o.adjustLog) || [], n = Math.max(L.length, (o && o.pdfAdj) || 0); if (!n) return '';
+    return '<span class="pill pill-warn adj-badge" style="background:#fdf0d5;color:#8a5300;font-size:11.5px;margin-left:6px;white-space:nowrap;">Đã điều chỉnh lần '+n+'</span>';
   }
   function adjPanel(o){
     var L = (o.adjustLog || []).slice().reverse(), C = o.cancelledItems || [];
@@ -8705,8 +8944,19 @@
         var tr = el.closest('tr'); if (!tr) return;
         var id = tr.getAttribute('data-order'); var idx = +tr.getAttribute('data-itemidx');
         var o = STATE.orders[id]; if (!o || !o.items || !o.items[idx]) return;
-        o.items[idx][el.getAttribute('data-itf-check')] = !!el.checked;
-        patchOrder(id, {items:o.items});
+        var fld = el.getAttribute('data-itf-check'), bvk = null;
+        if (fld==='bv'){
+          bvk = tdckKeys(o).filter(function(r){ return r.it===o.items[idx]; })[0] || null;
+          if (!el.checked && bvk && ((o.bvMap || {})[bvk.key] || []).length){ toast('Hạng mục này đã có file bản vẽ nên luôn là "Có bản vẽ". Muốn bỏ thì xoá file ở nút 📎 PDF gốc.', 5200); renderAll(); return; }
+        }
+        o.items[idx][fld] = !!el.checked;
+        var pp = {items:o.items};
+        if (bvk){
+          var xx = JSON.parse(JSON.stringify(o.tdx || {})); xx.h = xx.h || {}; xx.it = xx.it || {};
+          var bag = xx.it[bvk.key] = xx.it[bvk.key] || {};
+          bag.tk = Object.assign({}, bag.tk, {ok: !!el.checked, okAt: el.checked ? pqxToday() : ''}); pp.tdx = xx;
+        }
+        patchOrder(id, pp);
         renderAll();
       });
     });

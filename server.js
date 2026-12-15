@@ -146,17 +146,19 @@ async function handleOfile(req, res, u, rawOid, fid, method, viaExt) {
     });
     if (tooBig) return sendJson(res, 413, { error: 'File quá 80 MB' });
     const buf = Buffer.concat(chunks);
-    if (buf.length < 100 || buf.slice(0, 4).toString('latin1') !== '%PDF') return sendJson(res, 400, { error: 'Không phải file PDF' });
+    const isX = String(u.searchParams.get('kind') || '') === 'vattu' && buf.slice(0, 2).toString('latin1') === 'PK';
+    if (buf.length < 100 || (!isX && buf.slice(0, 4).toString('latin1') !== '%PDF')) return sendJson(res, 400, { error: 'Không phải file PDF' });
     const name = String(u.searchParams.get('name') || 'file.pdf').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 160);
     const kind = String(u.searchParams.get('kind') || 'khac').replace(/[^a-z_]/g, '').slice(0, 20) || 'khac';
     const hash = require('crypto').createHash('sha1').update(buf).digest('hex').slice(0, 16);
     const idx = loadIdx(), dup = idx.filter(function (f) { return f.hash === hash; })[0];
     if (dup) return sendJson(res, 200, { ok: true, dup: true, file: dup, files: idx });
     fs.mkdirSync(dir, { recursive: true });
-    const id = Date.now().toString(36) + '-' + hash + '.pdf';
+    const id = Date.now().toString(36) + '-' + hash + (isX ? '.xlsx' : '.pdf');
     fs.writeFileSync(path.join(dir, id), buf);
     const who = (req.nmsxUser && (req.nmsxUser.name || req.nmsxUser.username)) || '';
     const rec = { id: id, name: name, kind: kind, size: buf.length, at: Date.now(), by: who, hash: hash };
+    const itemQ = String(u.searchParams.get('item') || '').slice(0, 200); if (itemQ) rec.item = itemQ;
     idx.push(rec); fs.writeFileSync(idxF, JSON.stringify(idx));
     return sendJson(res, 200, { ok: true, file: rec, files: idx });
   }
@@ -164,8 +166,23 @@ async function handleOfile(req, res, u, rawOid, fid, method, viaExt) {
     const rec = loadIdx().filter(function (f) { return f.id === fid; })[0];
     if (!rec) return sendJson(res, 404, { error: 'Không có file' });
     const b = fs.readFileSync(path.join(dir, rec.id));
-    res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': b.length, 'Content-Disposition': "inline; filename*=UTF-8''" + encodeURIComponent(rec.name), 'Cache-Control': 'private, max-age=3600' });
+    const isXl = /\.xlsx$/i.test(rec.id);
+    res.writeHead(200, { 'Content-Type': isXl ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf', 'Content-Length': b.length, 'Content-Disposition': (isXl ? 'attachment' : 'inline') + "; filename*=UTF-8''" + encodeURIComponent(rec.name), 'Cache-Control': 'private, max-age=3600' });
     return res.end(b);
+  }
+  if (fid && method === 'POST') {
+    // 15a: doi loai file / gan hang muc (?kind=...&item=...)
+    const O = loadColl('orders'), ord = O[oid];
+    if (!ord) return sendJson(res, 404, { error: 'Chưa có đơn ' + oid + ' trên máy chủ' });
+    const kq = u.searchParams.has('kind') ? String(u.searchParams.get('kind') || '').replace(/[^a-z_]/g, '').slice(0, 20) : '';
+    const adj = kq === 'dieuchinh' && auth.canAdjust(req);
+    if (!viaExt && !adj && auth.authOn()) { const dn = auth.canWrite(req, 'orders', oid, ord, ord, 'PUT'); if (dn) return sendJson(res, 403, { error: dn, perm: true }); }
+    const idx = loadIdx(), rec = idx.filter(function (f) { return f.id === fid; })[0];
+    if (!rec) return sendJson(res, 404, { error: 'Không có file' });
+    if (kq) rec.kind = kq;
+    if (u.searchParams.has('item')) { const iq = String(u.searchParams.get('item') || '').slice(0, 200); if (iq) rec.item = iq; else delete rec.item; }
+    fs.writeFileSync(idxF, JSON.stringify(idx));
+    return sendJson(res, 200, { ok: true, file: rec, files: idx });
   }
   if (fid && method === 'DELETE') {
     if (!viaExt && auth.authOn() && !(req.nmsxUser && req.nmsxUser.role === 'owner')) return sendJson(res, 403, { error: 'Chỉ chủ nhà máy được xoá file' });
