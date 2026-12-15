@@ -1771,7 +1771,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-16b-gon';
+  var BUILD_ID = '2026-12-16c-vtmuc';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -6262,12 +6262,15 @@
     }
     return rows;
   }
-  function vtxMatch(ord, r){
+  function vtxMatch(ord, r, itemName){
     var rn = vtxAscii(r.name), rs = vtxAscii(r.spec), res = [], exact = false;
     var code = (rn + ' ' + rs).match(/ht\d+-\d+/), thick = rn.match(/day (\d+(?:[.,]\d+)?) ?mm/);
     var prof = (rn + ' ' + rs).match(/\b[vuih] ?\d{2,3}\b/);
+    var curSec = '', want = itemName ? gcNorm(itemName) : '';
     (ord.materials || []).forEach(function(m, i){
-      if (!m || m.section) return;
+      if (!m) return;
+      if (m.section){ curSec = gcNorm(m.name); return; }
+      if (want && curSec !== want) return;
       var en = vtxAscii(m.name), es = vtxAscii(m.spec), txt = en + ' ' + es, why = '';
       if (en === rn && es === rs) { why = 'trùng'; exact = true; }
       else if (code && txt.indexOf(code[0]) >= 0) why = 'cùng mã ' + code[0].toUpperCase();
@@ -6312,12 +6315,14 @@
   function vtxModal(orderId, file, rows){
     var ord = STATE.orders[orderId]; closeAnyOpenModal();
     var nAi = (ord.materials || []).filter(function(m){ return m && !m.section && /AI\s*·/.test(String(m.note || '')); }).length;
-    rows.forEach(function(r){ r._m = vtxMatch(ord, r); });
+    var preKey = VTX_PRE || ofGuessItem(ord, file.name), preName = ''; VTX_PRE = '';
+    tdckKeys(ord).forEach(function(k){ if (k.key === preKey) preName = k.it.name; });
+    rows.forEach(function(r){ r._m = vtxMatch(ord, r, preName); });
     var nCmp = rows.filter(function(r){ return r._m.list.length; }).length;
     var bd = document.createElement('div'); bd.className = 'modal-backdrop';
     var h = '<div class="modal wide" style="max-width:1100px;max-height:92vh;overflow:auto;"><h3>Nạp file vật tư — đơn <b>'+esc(ord.code||'')+'</b></h3>'+
       '<p class="hint-txt" style="margin:0 0 6px;">File: <b>'+esc(file.name)+'</b> · sheet đầu tiên · '+rows.length+' dòng. Dò lại rồi bấm <b>Xác nhận</b> — chưa bấm thì web chưa ghi gì. Cột “Đối chiếu” chỉ hiện ở dòng đã có vật tư giống trong VT của đơn.</p>'+
-      '<div style="margin:6px 0;"><label style="font-size:13px;">Hạng mục: <select id="vtxItem" class="pqd-inp" style="min-width:260px;">'+ofItemOpts(ord, VTX_PRE || ofGuessItem(ord, file.name))+'</select></label></div>'+
+      '<div style="margin:6px 0;"><label style="font-size:13px;">Hạng mục: <select id="vtxItem" class="pqd-inp" style="min-width:260px;">'+ofItemOpts(ord, preKey)+'</select></label></div>'+
       '<div style="overflow-x:auto;"><table class="mat-table" style="font-size:13px;width:100%!important;min-width:0!important;table-layout:auto!important;"><thead><tr><th></th><th>Tên gọi</th><th>Quy cách</th><th>ĐVT</th><th>SL</th><th>Ghi chú</th>'+(nCmp ? '<th>Đối chiếu với VT đã có</th>' : '')+'</tr></thead><tbody>';
     var lastSec = null;
     rows.forEach(function(r, i){
@@ -6330,6 +6335,7 @@
     h += '<div class="modal-actions"><button class="btn btn-ghost" id="vtxNo">Huỷ</button><button class="btn btn-primary" id="vtxOk">✔ Xác nhận ghi vào VT</button></div></div>';
     bd.innerHTML = h; document.body.appendChild(bd);
     bd.querySelector('#vtxNo').onclick = function(){ bd.remove(); };
+    bd.querySelector('#vtxItem').onchange = function(){ VTX_PRE = this.value; bd.remove(); vtxModal(orderId, file, rows); };
     bd.querySelector('#vtxOk').onclick = function(){
       var pick = rows.filter(function(r, i){ var c = bd.querySelector('[data-vtx="'+i+'"]'); return c && c.checked; });
       var delAi = !!(bd.querySelector('#vtxDelAi') || {}).checked, item = bd.querySelector('#vtxItem').value;
