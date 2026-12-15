@@ -1771,7 +1771,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-15a-banve';
+  var BUILD_ID = '2026-12-15b-nutnap';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -6357,11 +6357,14 @@
     var LAST = [];
     var bd = document.createElement('div'); bd.className = 'modal-backdrop';
     bd.innerHTML = '<div class="modal wide" style="max-width:980px;max-height:90vh;overflow:auto;"><h3>'+(onlyHd ? 'File đơn hàng' : 'File PDF gốc')+' — đơn <b>'+esc(o.code||'(chưa mã)')+'</b></h3>'+
-      '<p class="hint-txt" style="margin:0 0 8px;">'+(onlyHd ? 'Gồm file đơn hàng / hợp đồng và file điều chỉnh. Bản vẽ, file vật tư: bấm mã đơn để vào trong đơn, nút "📎 PDF gốc".' : 'Mọi file của đơn nạp ở đây: đơn hàng, điều chỉnh, bản vẽ, file vật tư. Bấm <b>Mở</b> để xem lại, đối chiếu xem đơn / VT / TD có nhập sai không.')+'</p>'+
+      '<p class="hint-txt" style="margin:0 0 8px;">'+(onlyHd ? 'Gồm file đơn hàng / hợp đồng và file điều chỉnh. Bản vẽ, file vật tư: bấm mã đơn để vào trong đơn, nút "📎 PDF gốc".' : 'Bấm 1 trong các nút xanh để nạp: đơn hàng, bản vẽ, file vật tư. Bấm <b>Mở</b> để xem lại, đối chiếu xem đơn / VT / TD có nhập sai không.')+'</p>'+
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px;">'+
+      '<label class="btn btn-primary" style="cursor:pointer;font-size:14px;padding:8px 14px;">📄 Nạp đơn hàng<input type="file" class="ofAdd" data-k="hopdong" accept=".pdf,application/pdf" multiple style="display:none;"></label>'+
+      '<label class="btn btn-primary" style="cursor:pointer;font-size:14px;padding:8px 14px;">📐 Nạp bản vẽ<input type="file" class="ofAdd" data-k="banve" accept=".pdf,application/pdf" multiple style="display:none;"></label>'+
+      '<label class="btn btn-primary" style="cursor:pointer;font-size:14px;padding:8px 14px;">📊 Nạp file vật tư (.xlsx)<input type="file" class="ofAdd" data-k="vattu" accept=".xlsx" style="display:none;"></label>'+
+      '<label class="btn" style="cursor:pointer;font-size:14px;padding:8px 14px;">Nạp file khác<input type="file" class="ofAdd" data-k="khac" accept=".pdf,application/pdf" multiple style="display:none;"></label></div>'+
+      '<p class="hint-txt" style="margin:-6px 0 10px;">Nạp đơn hàng lần 2 trở đi sẽ tự vào mục “File điều chỉnh”.</p>'+
       '<div id="ofList"><span class="hint-txt">Đang tải danh sách…</span></div>'+
-      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;"><select id="ofKind" class="pqd-inp" style="width:auto;" title="Chọn loại file trước, rồi bấm Nạp file">'+
-      '<option value="hopdong">Đơn hàng / hợp đồng (nạp lần 2 = điều chỉnh)</option><option value="banve">Bản vẽ</option><option value="vattu">File vật tư (.xlsx)</option><option value="khac">Khác</option></select>'+
-      '<label class="btn btn-sm btn-primary" style="cursor:pointer;">+ Nạp file<input type="file" id="ofAdd" accept=".pdf,.xlsx,application/pdf" multiple style="display:none;"></label></div>'+
       '<div class="modal-actions"><button class="btn btn-ghost" id="ofX">Đóng</button></div></div>';
     document.body.appendChild(bd);
     bd.addEventListener('click', function(ev){ if (ev.target === bd) bd.remove(); });
@@ -6401,9 +6404,8 @@
         if (j && j.ok){ draw(j.files); ofSetCount(orderId, j.files); toast('Đã cập nhật.', 1800); } else { toast('Không đổi được: '+((j && j.error)||'lỗi'), 4500); load(); }
       });
     });
-    document.getElementById('ofAdd').addEventListener('change', function(e){
-      var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; if (!fs.length) return;
-      var kind = document.getElementById('ofKind').value;
+    bd.querySelectorAll('.ofAdd').forEach(function(inp){ inp.addEventListener('change', function(e){
+      var fs = Array.prototype.slice.call(e.target.files || []), kind = e.target.getAttribute('data-k'); e.target.value = ''; if (!fs.length) return;
       if (kind === 'vattu'){
         var xs = fs.filter(function(f){ return /\.xlsx$/i.test(f.name); });
         if (!xs.length){ toast('File vật tư phải là Excel .xlsx', 4500); return; }
@@ -6423,7 +6425,7 @@
         if (nAdj) toast('Đã nạp '+nAdj+' file vào mục "File điều chỉnh" (đơn đã có file đơn hàng).', 4500);
         load();
       });
-    });
+    }); });
     load();
   }
   document.addEventListener('click', function(e){
