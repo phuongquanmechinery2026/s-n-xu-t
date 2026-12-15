@@ -1771,7 +1771,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-16d-chuto';
+  var BUILD_ID = '2026-12-16e-gon';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3463,7 +3463,7 @@
     html += '<div class="op-title-row"><h1>'+esc(orderTitle(o))+'</h1>'+(o.code?'<span class="op-code-tag">'+esc(o.code)+'</span>':'<span class="op-code-tag">chưa có mã</span>')+remainingPillForOrder(o)+'</div>';
     html += '<div class="op-sub">'+esc(o.customerInfo||'')+'</div>';
     html += '</div>';
-    html += acLogBtn(o) + ofBtn(o) + hosoBtn(o) + (auOwner() ? '<button class="btn btn-sm" data-order-hist="'+esc(o.id)+'" data-order-code="'+esc(o.code||'')+'" title="Ai đã sửa gì trong đơn này (chỉ chủ xem)">🕘 Lịch sử đơn</button>' : '') + '<button class="btn btn-sm" data-kho-check="'+esc(o.id)+'" title="Dòng nào kho đã có đủ thì tự ghi Có tại kho">🔍 Kiểm kho</button>' + adjBtn(o) + adjBadge(o);
+    html += compactBtn() + acLogBtn(o) + ofBtn(o) + hosoBtn(o) + (auOwner() ? '<button class="btn btn-sm" data-order-hist="'+esc(o.id)+'" data-order-code="'+esc(o.code||'')+'" title="Ai đã sửa gì trong đơn này (chỉ chủ xem)">🕘 Lịch sử đơn</button>' : '') + '<button class="btn btn-sm" data-kho-check="'+esc(o.id)+'" title="Dòng nào kho đã có đủ thì tự ghi Có tại kho">🔍 Kiểm kho</button>' + adjBtn(o) + adjBadge(o);
     if (!o.legacy && rollupStatus(o)!=='ĐÃ GIAO'){
       html += '<button class="btn-done-order" data-mark-order-done="'+esc(o.id)+'" style="margin-left:auto;">✓ Hoàn tất đơn (đánh dấu Đã giao)</button>';
     }
@@ -3573,15 +3573,38 @@
       '.hm-table td{font-size:15.5px;vertical-align:middle;} .hm-table .tdsel{font-size:15px;width:98px;} .hm-table .tdsel.st{width:130px;} .hm-table .tddate{font-size:15px;} .hm-table .tdtag{font-size:14px;} .hm-table select.status-cell{font-size:15px;}' +
       '.hm-table .gcleft{display:block;margin-top:3px;font-size:13.5px;}' +
       '.gc-tbl td,.gc-tbl th{font-size:15px;}' +
+      '#app main table.hm-table thead tr.hh th{position:sticky !important;top:calc(var(--topbar-h,64px) + 38px) !important;z-index:32;background:#1f4f86 !important;color:#fff !important;font-size:15px;font-weight:800;height:40px;border-left:2px solid #fff;text-align:left;}' +
+      '#app main table.hm-table thead tr.hh th.hT{background:#2f6fb5 !important;} #app main table.hm-table thead tr.hh th.hG{background:#c47a00 !important;}' +
+      '.hm-table td.tk,.hm-table td.gc{vertical-align:middle;} .hm-table .cellstack{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;}' +
+      '.hm-table .gcbtn{font-size:14.5px;font-weight:700;border:1px solid #e0b25c;background:#fff3d6;color:#7a4b00;border-radius:8px;padding:5px 11px;cursor:pointer;white-space:nowrap;}' +
+      '.hm-table .gcbtn.on{background:#c47a00;color:#fff;border-color:#c47a00;}' +
+      '.ord-stick .cbtn{float:right;font-size:13.5px;font-weight:700;background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:7px;padding:3px 11px;cursor:pointer;}' +
+      'html.pq-compact #app main .op-sub,html.pq-compact #app main .pqd-cap,html.pq-compact #app main .hangmuc-head,html.pq-compact #app main .dpane .toolbar-row .hint-txt,html.pq-compact #app main .mat-summary,html.pq-compact #app main .cluster-card-head,html.pq-compact #app main .progress-row .progress-field:not(.wide):not(:last-child){display:none !important;}' +
+      'html.pq-compact #app main .order-page-head{margin-bottom:6px;} html.pq-compact #app main .dpane .toolbar-row{padding:2px 0;margin:0;}' +
       'html.pq-m #app main table.mat-table thead tr.ord-stick{display:none;}';
     document.head.appendChild(st);
   })();
+  try { if (localStorage.getItem('pq_compact') === '1') document.documentElement.classList.add('pq-compact'); } catch(e){}
+  function compactBtn(cls){
+    var on = document.documentElement.classList.contains('pq-compact');
+    return '<button type="button" class="'+(cls||'btn btn-sm')+'" data-compact-toggle="1" title="Gọn: ẩn bớt hướng dẫn và thanh số liệu để thấy nhiều dòng hơn">'+(on ? '⤢ Đầy đủ' : '⤡ Gọn')+'</button>';
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-compact-toggle]') : null; if (!b) return;
+    var on = document.documentElement.classList.toggle('pq-compact');
+    try { localStorage.setItem('pq_compact', on ? '1' : '0'); } catch(x){}
+    document.querySelectorAll('[data-compact-toggle]').forEach(function(x){ x.textContent = on ? '⤢ Đầy đủ' : '⤡ Gọn'; });
+  });
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-gc-row]') : null; if (!b) return;
+    var k = b.getAttribute('data-gc-row'); STATE.gcOpen = STATE.gcOpen || {}; STATE.gcOpen[k] = !STATE.gcOpen[k]; renderAll();
+  });
   function renderMaterialsPane(o){
     var mats = o.materials || [];
     var html = '<div class="toolbar-row"><span class="hint-txt">Chạm vào ô để sửa — tự lưu. <b>Chuột phải vào 1 dòng</b> để chèn dòng trên/dưới, xoá, tô nền, in đậm (như Excel). "+ dòng" ở hàng tiêu đề để thêm đúng chỗ.</span><div style="display:flex;gap:8px;">';
     html += (AC_UNDO[o.id] ? '<button class="btn btn-sm" data-ac-undo="'+esc(o.id)+'" title="Trả lại dữ liệu như trước lần nạp gần nhất">↶ Hoàn tác lần nạp</button>' : '')+'</div></div>';
     html += '<div class="pqd-cap" style="margin:0 0 6px;">⌨ Nhập như Excel: <b>↑ ↓ Enter</b> đổi dòng · <b>← →</b> đổi ô · <b>Dán nhiều ô</b> từ Excel/Sheet (Ctrl+V) tự trải ra nhiều dòng, nhiều cột (thiếu dòng tự thêm) · <b>Ctrl+D</b> điền xuống · <b>Kéo chuột</b> chọn vùng ô, kéo <b>ô vuông xanh ở góc</b> để điền (như Excel) · <b>Ctrl+C</b> vùng chọn = có kèm dòng tiêu đề <b>MS – TĐ</b> như copy từ Sheet · <b>Dán tin Zalo / Sheet</b> có dòng "… MS : mã - TĐ : ngày": tự bỏ dòng tiêu đề, tách Tên · ĐVT · SL · <b>Delete</b> xóa ô · <b>Ctrl+Z</b> hoàn tác.</div>';
-    html += '<div class="table-wrap"><table class="mat-table"><colgroup><col style="width:56px"><col style="width:24%"><col style="width:15%"><col style="width:64px"><col style="width:72px"><col style="width:140px"><col style="width:164px"><col style="width:13%"><col style="width:14%"><col style="width:44px"></colgroup><thead><tr class="ord-stick"><th colspan="10">'+esc(o.code||'')+' · '+esc(orderTitle(o))+'</th></tr><tr class="vh">';
+    html += '<div class="table-wrap"><table class="mat-table"><colgroup><col style="width:56px"><col style="width:24%"><col style="width:15%"><col style="width:64px"><col style="width:72px"><col style="width:140px"><col style="width:164px"><col style="width:13%"><col style="width:14%"><col style="width:44px"></colgroup><thead><tr class="ord-stick"><th colspan="10">'+compactBtn('cbtn')+esc(o.code||'')+' · '+esc(orderTitle(o))+'</th></tr><tr class="vh">';
     ['STT','Tên gọi','Quy cách','ĐVT','SL','Tình trạng','Ngày yêu cầu','Nhà cung cấp','Ghi chú',''].forEach(function(h){html+='<th>'+h+'</th>';});
     html += '</tr></thead><tbody>';
     if (mats.length===0){
@@ -3773,12 +3796,11 @@
       html += '</div>';
       var _tdi = tdckItems(o), _tkk = tdckKeys(o);
       html += '<div class="tdck"><div class="table-wrap"><table class="mat-table hm-table"><thead>'+
-        '<tr class="ord-stick"><th colspan="10">'+esc(o.code||'')+' · '+esc(orderTitle(o))+(g.cluster ? '<span>Cụm: '+esc(g.cluster)+'</span>' : '')+'<span>Giao '+esc(tdckD(_sd)||'—')+' · '+(_dlv?'Đã giao':(dr===null?'—':(dr<0?('Trễ '+Math.abs(dr)+' ngày'):(dr+' ngày'))))+'</span></th></tr>'+
-        '<tr class="hg"><th rowspan="2" style="text-align:left;border-left:0;">Thiết bị / Hạng mục</th><th rowspan="2" title="Bản vẽ của hạng mục: có file hoặc nút Nạp">Bản vẽ</th><th rowspan="2" title="Xong hay chưa">Xong</th><th colspan="2" class="hT">THIẾT KẾ</th><th colspan="2" class="hG">GIA CÔNG (phay tiện)</th><th colspan="2" class="hL">LẮP RÁP</th><th rowspan="2"></th></tr>'+
-        '<tr class="hs"><th class="sT">Người</th><th class="sT">Hạn</th><th class="sG">Hạn</th><th class="sG">Tình trạng</th><th class="sL">Hạn</th><th class="sL">Tình trạng</th></tr>'+
+        '<tr class="ord-stick"><th colspan="7">'+compactBtn('cbtn')+esc(o.code||'')+' · '+esc(orderTitle(o))+(g.cluster ? '<span>Cụm: '+esc(g.cluster)+'</span>' : '')+'<span>Giao '+esc(tdckD(_sd)||'—')+' · '+(_dlv?'Đã giao':(dr===null?'—':(dr<0?('Trễ '+Math.abs(dr)+' ngày'):(dr+' ngày'))))+'</span></th></tr>'+
+        '<tr class="hh"><th style="border-left:0;">Thiết bị / Hạng mục</th><th title="Bản vẽ của hạng mục">Bản vẽ</th><th class="hT">THIẾT KẾ · người · hạn</th><th class="hG">GIA CÔNG · hạn · còn lại · tình trạng</th><th class="hG" title="Các tờ gia công phay tiện đọc từ bản vẽ">PHAY TIỆN</th><th title="Hạng mục đã sản xuất xong chưa">Xong</th><th></th></tr>'+
         '</thead><tbody>';
       if (!g.items.length){
-        html += '<tr><td colspan="10" style="padding:12px;color:var(--text-faint);text-align:center;">Chưa có hạng mục trong cụm này.</td></tr>';
+        html += '<tr><td colspan="7" style="padding:12px;color:var(--text-faint);text-align:center;">Chưa có hạng mục trong cụm này.</td></tr>';
       }
       g.items.forEach(function(it, ii){
         var idx = g.idxs[ii];
@@ -3788,21 +3810,23 @@
         html += '<tr data-order="'+esc(o.id)+'" data-itemidx="'+idx+'"'+rowFmt(it)+' style="background:#f2f7fd;">';
         html += '<td>'+(g.cluster ? cluTag : '')+wmInput('value="'+esc(it.name||'')+'" data-itf="name" placeholder="Tên thiết bị / hạng mục"', it.name, 'font-weight:700;font-size:17px;')+'</td>';
         html += bvCellHtml(o, it, idx);
-        html += '<td><select class="status-cell '+statusCls(st)+'" data-itf="status">'+stOpts+'</select></td>';
+        var _xong = '<td><select class="status-cell '+statusCls(st)+'" data-itf="status">'+stOpts+'</select></td>';
         var _kk = null; _tkk.forEach(function(r){ if (r.it === it) _kk = r.key; });
         var _ti = null; _tdi.forEach(function(x){ if (x.key === _kk) _ti = x; });
+        var _gi = gcIdxFor(o, it), _gk = o.id+':'+idx, _gopen = STATE.gcShow || (STATE.gcOpen||{})[_gk];
         if (_ti && !_ti.hold){
-          html += '<td class="tk sep">'+tdckWho(o,_ti.key,'tk',_ti.tk.who)+'</td><td class="tk">'+tdckDate(o,_ti.key,'tk',_ti.tk.dl,_ti.tk.ok)+'</td>';
-          html += '<td class="gc sep">'+tdckDate(o,_ti.key,'gc',_ti.gc.dl,_ti.gc.st==='xong')+'<span class="gcleft">'+tdckLeft(_ti.gc.dl, _ti.gc.st==='xong' || _ti.done)+'</span></td><td class="gc">'+tdckStep(o,_ti,'gc')+tdckLoai(o,_ti)+'</td>';
-          html += tdckCells(o,_ti,'lr');
+          html += '<td class="tk"><div class="cellstack">'+tdckWho(o,_ti.key,'tk',_ti.tk.who)+tdckDate(o,_ti.key,'tk',_ti.tk.dl,_ti.tk.ok)+'</div></td>';
+          html += '<td class="gc"><div class="cellstack">'+tdckDate(o,_ti.key,'gc',_ti.gc.dl,_ti.gc.st==='xong')+'<span class="gcleft">'+tdckLeft(_ti.gc.dl, _ti.gc.st==='xong' || _ti.done)+'</span>'+tdckStep(o,_ti,'gc')+tdckLoai(o,_ti)+'</div></td>';
         } else {
-          html += '<td colspan="6" style="text-align:center;color:var(--text-faint);">'+(_ti ? 'Tạm hoãn' : '—')+'</td>';
+          html += '<td colspan="2" style="text-align:center;color:var(--text-faint);">'+(_ti ? 'Tạm hoãn' : '—')+'</td>';
         }
+        html += '<td class="gc">'+(_gi.length ? '<button type="button" class="gcbtn'+(_gopen?' on':'')+'" data-gc-row="'+esc(_gk)+'" title="Mở hoặc gấp các tờ phay tiện của hạng mục này">🔧 '+_gi.length+' tờ '+(_gopen?'▴':'▾')+'</button>' : '<span style="color:var(--text-faint);">—</span>')+'</td>';
+        html += _xong;
         html += '<td><button class="row-del" data-del-item="1" data-order="'+esc(o.id)+'" data-itemidx="'+idx+'">✕</button></td>';
         html += '</tr>';
-        if (STATE.gcShow){
-          var gi = gcIdxFor(o, it);
-          if (gi.length) html += '<tr class="gc-nest"><td colspan="10" style="padding:2px 10px 8px 28px;background:#fbfdff;">'+gcNestHtml(o, gi)+'</td></tr>';
+        if (_gopen){
+          var gi = _gi;
+          if (gi.length) html += '<tr class="gc-nest"><td colspan="7" style="padding:2px 10px 8px 28px;background:#fbfdff;">'+gcNestHtml(o, gi)+'</td></tr>';
         }
       });
       html += '</tbody></table></div></div>';
