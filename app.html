@@ -1771,7 +1771,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-16a-tukhop';
+  var BUILD_ID = '2026-12-16b-gon';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3463,7 +3463,7 @@
     html += '<div class="op-title-row"><h1>'+esc(orderTitle(o))+'</h1>'+(o.code?'<span class="op-code-tag">'+esc(o.code)+'</span>':'<span class="op-code-tag">chưa có mã</span>')+remainingPillForOrder(o)+'</div>';
     html += '<div class="op-sub">'+esc(o.customerInfo||'')+'</div>';
     html += '</div>';
-    html += acLogBtn(o) + ofBtn(o) + hosoBtn(o) + adjBtn(o) + adjBadge(o);
+    html += acLogBtn(o) + ofBtn(o) + hosoBtn(o) + (auOwner() ? '<button class="btn btn-sm" data-order-hist="'+esc(o.id)+'" data-order-code="'+esc(o.code||'')+'" title="Ai đã sửa gì trong đơn này (chỉ chủ xem)">🕘 Lịch sử đơn</button>' : '') + '<button class="btn btn-sm" data-kho-check="'+esc(o.id)+'" title="Dòng nào kho đã có đủ thì tự ghi Có tại kho">🔍 Kiểm kho</button>' + adjBtn(o) + adjBadge(o);
     if (!o.legacy && rollupStatus(o)!=='ĐÃ GIAO'){
       html += '<button class="btn-done-order" data-mark-order-done="'+esc(o.id)+'" style="margin-left:auto;">✓ Hoàn tất đơn (đánh dấu Đã giao)</button>';
     }
@@ -3514,14 +3514,7 @@
   function renderMaterialsPane(o){
     var mats = o.materials || [];
     var html = '<div class="toolbar-row"><span class="hint-txt">Chạm vào ô để sửa — tự lưu. <b>Chuột phải vào 1 dòng</b> để chèn dòng trên/dưới, xoá, tô nền, in đậm (như Excel). "+ dòng" ở hàng tiêu đề để thêm đúng chỗ.</span><div style="display:flex;gap:8px;">';
-    html += '<button class="btn btn-sm" data-pdf-import="'+esc(o.id)+'">'+ICO.pdf+' Đọc PDF</button>';
-    html += '<button class="btn btn-sm btn-primary" data-draw-ai="'+esc(o.id)+'" title="AI đọc bản vẽ PDF/ảnh, bóc tách vật tư và đề xuất việc cần làm">Đọc bản vẽ (AI)</button>';
-    html += '<button class="btn btn-sm" data-steel-takeoff="'+esc(o.id)+'">Bóc tách từ bản vẽ</button>';
-    html += '<button class="btn btn-sm" data-ac-import="'+esc(o.id)+'" title="Nhập file VT-….csv / TD-….csv do lệnh PQXUAT trong AutoCAD xuất ra">Nhập từ AutoCAD</button>'+acUndoBtn(o.id);
-    if (auOwner()) html += '<button class="btn btn-sm" data-order-hist="'+esc(o.id)+'" data-order-code="'+esc(o.code||'')+'" title="Ai đã sửa gì trong đơn này (chỉ chủ xem)">🕘 Lịch sử đơn</button>';
-    html += '<button class="btn btn-sm" data-kho-check="'+esc(o.id)+'" title="Dòng nào kho đã có đủ thì tự ghi \"Có tại kho\" (kế toán khỏi dò lại)">🔍 Kiểm kho</button>';
-    html += '<button class="btn btn-sm" data-copy-zalo="'+esc(o.id)+'" title="Chép dòng tiêu đề (khách - thiết bị - MS - TĐ) + vật tư giống Google Sheet, để dán vào Zalo / Excel">📋 Chép gửi Zalo</button>';
-    html += '<button class="btn btn-sm" data-add-line="'+esc(o.id)+'">+ Thêm dòng (cuối)</button></div></div>';
+    html += (AC_UNDO[o.id] ? '<button class="btn btn-sm" data-ac-undo="'+esc(o.id)+'" title="Trả lại dữ liệu như trước lần nạp gần nhất">↶ Hoàn tác lần nạp</button>' : '')+'</div></div>';
     html += '<div class="pqd-cap" style="margin:0 0 6px;">⌨ Nhập như Excel: <b>↑ ↓ Enter</b> đổi dòng · <b>← →</b> đổi ô · <b>Dán nhiều ô</b> từ Excel/Sheet (Ctrl+V) tự trải ra nhiều dòng, nhiều cột (thiếu dòng tự thêm) · <b>Ctrl+D</b> điền xuống · <b>Kéo chuột</b> chọn vùng ô, kéo <b>ô vuông xanh ở góc</b> để điền (như Excel) · <b>Ctrl+C</b> vùng chọn = có kèm dòng tiêu đề <b>MS – TĐ</b> như copy từ Sheet · <b>Dán tin Zalo / Sheet</b> có dòng "… MS : mã - TĐ : ngày": tự bỏ dòng tiêu đề, tách Tên · ĐVT · SL · <b>Delete</b> xóa ô · <b>Ctrl+Z</b> hoàn tác.</div>';
     html += '<div class="table-wrap"><table class="mat-table"><colgroup><col style="width:56px"><col style="width:24%"><col style="width:15%"><col style="width:64px"><col style="width:72px"><col style="width:140px"><col style="width:164px"><col style="width:13%"><col style="width:14%"><col style="width:44px"></colgroup><thead><tr>';
     ['STT','Tên gọi','Quy cách','ĐVT','SL','Tình trạng','Ngày yêu cầu','Nhà cung cấp','Ghi chú',''].forEach(function(h){html+='<th>'+h+'</th>';});
@@ -3537,7 +3530,7 @@
         html += '<td class="col-no"><span class="mat-no mat-no-sec">'+(ROMAN[secN-1]||secN)+'</span></td>';
         html += '<td colspan="6"><input value="'+esc(line.name||'')+'" data-f="name" placeholder="TÊN HẠNG MỤC"></td>';
         html += '<td><input value="'+esc(line.note||'')+'" data-f="note" placeholder="Ghi chú"></td>';
-        html += '<td colspan="2" class="mat-sec-act"><button class="btn btn-sm" data-add-line-after="'+idx+'" data-order="'+esc(o.id)+'" title="Thêm 1 dòng vật tư vào cuối hạng mục này">+ dòng</button> <button class="row-del" data-del-line="'+idx+'" data-order="'+esc(o.id)+'" title="Xoá dòng">✕</button></td>';
+        html += '<td colspan="2" class="mat-sec-act"><button class="btn btn-sm" data-add-line-after="'+idx+'" data-order="'+esc(o.id)+'" title="Thêm 1 dòng vật tư vào cuối hạng mục này">+ dòng</button> <button class="btn btn-sm" data-vt-nap="'+esc(o.id)+'" data-line="'+idx+'" title="Nạp file vật tư (.xlsx) của hạng mục này">📊 Nạp file VT</button> <button class="row-del" data-del-line="'+idx+'" data-order="'+esc(o.id)+'" title="Xoá dòng">✕</button></td>';
         html += '</tr>';
         return;
       }
@@ -3678,7 +3671,7 @@
     html += '</div>';
     html += '<div class="toolbar-row"><span class="hint-txt">Sửa trực tiếp từng dòng; gom nhóm bằng "cụm". <b>Chuột phải vào 1 dòng</b> để chèn/xoá/tô nền/in đậm. Thêm hạng mục ở đây thì bên "Vật tư" tự có mục tương ứng.</span>';
     html += '<div style="display:flex;gap:8px;flex-wrap:wrap;">'+(AC_UNDO[o.id] ? '<button class="btn btn-sm" data-ac-undo="'+esc(o.id)+'" title="Trả lại dữ liệu như trước lần nạp gần nhất">↶ Hoàn tác lần nạp</button>' : '')+'<button class="btn btn-sm" data-add-cluster="'+esc(o.id)+'">+ Thêm cụm</button><button class="btn btn-sm" data-add-item="'+esc(o.id)+'" data-cluster="">+ Thêm hạng mục</button></div></div>';
-    html += bvReadSummary(o)+gcPanel(o); setTimeout(function(){ bvAutoRead(o); }, 50);
+    html += (STATE.gcShow ? gcPanel(o, gcUnmatched(o)) : ''); setTimeout(function(){ bvAutoRead(o); }, 50);
     if (!groups.length){ html += '<div class="empty-note">Chưa có hạng mục nào cho đơn này.</div>'; }
     groups.forEach(function(g){
       if (STATE.tienOnly && !g.items.some(isTienItem)) return;
@@ -3708,35 +3701,29 @@
       var _dlv = rollupStatus(o)==='ĐÃ GIAO';
       var _pdone = !_dlv && orderProdDone(o);
       html += '<div class="progress-field"><label>Còn lại</label><div class="remain-out" style="'+(!_dlv&&!_pdone&&dr!==null&&dr<0?'color:var(--bad);':'')+'">'+(_dlv?'Đã giao':(_pdone?'Đã xong':(dr===null?'—':(dr<0?('Trễ '+Math.abs(dr)):(dr+' ngày')))))+'</div></div>';
+      html += '<div class="progress-field" style="align-self:flex-end;"><button class="btn btn-sm'+(STATE.gcShow?' btn-primary':'')+'" data-gc-toggle="1" title="Hiện hoặc gấp các tờ GC (việc Phay tiện) nằm dưới từng hạng mục">🔧 '+(STATE.gcShow?'Ẩn':'Hiện')+' việc gia công ('+((o.gcJobs||[]).length)+')</button> <button class="btn btn-sm" data-add-item="'+esc(o.id)+'" data-cluster="'+esc(clKey)+'">＋ Thêm hạng mục</button></div>';
       html += '</div>';
-      html += '<div class="table-wrap"><table class="mat-table"><thead><tr><th>Thiết bị / Hạng mục</th><th title="Đã có bản vẽ — dùng để tự tính % Bản vẽ">Bản vẽ</th><th title="Đã đủ vật tư — dùng để tự tính % Vật tư">Vật tư</th><th>Tổ đội thực hiện</th><th>Người thực hiện</th><th>Yêu cầu</th><th>Trạng thái</th><th>QC</th><th>Ghi chú</th><th></th><th title="Chỉ có ở việc của tổ Phay tiện">Tiện xong</th></tr></thead><tbody>';
+      html += '<div class="table-wrap"><table class="mat-table hm-table"><thead><tr><th>Thiết bị / Hạng mục</th><th title="Bản vẽ của hạng mục: có file hoặc nút Nạp">Bản vẽ</th><th title="Xong hay chưa (hạng mục có tờ GC thì xem trong các tờ GC bên dưới)">Xong</th><th></th></tr></thead><tbody>';
       if (!g.items.length){
-        html += '<tr><td colspan="11" style="padding:12px;color:var(--text-faint);text-align:center;">Chưa có hạng mục trong cụm này.</td></tr>';
+        html += '<tr><td colspan="4" style="padding:12px;color:var(--text-faint);text-align:center;">Chưa có hạng mục trong cụm này.</td></tr>';
       }
-      // "Tổ đội thực hiện" / "Người thực hiện": khớp đúng 2 cột trong file TD-
-      // <mã đơn> gốc trên Google Sheet (Tổ đội thực hiện / Người thực hiện) —
-      // để biết ai đang làm hạng mục nào, dùng chung datalist gợi ý các tổ đội
-      // đã từng nhập, gõ tay được tự do (không giới hạn thành 1 danh sách cố định).
       g.items.forEach(function(it, ii){
-        if (STATE.tienOnly && !isTienItem(it)) return;
         var idx = g.idxs[ii];
         var cluTag = g.cluster ? '<span class="clu-tag">'+esc(g.cluster)+'</span>' : '<span class="clu-tag">Không phân cụm</span>';
-        html += '<tr data-order="'+esc(o.id)+'" data-itemidx="'+idx+'"'+rowFmt(it)+'>';
-        html += '<td>'+cluTag+'<input value="'+esc(it.name||'')+'" data-itf="name" placeholder="Tên thiết bị / hạng mục">'+(it.def ? '<span style="display:block;font-size:11px;color:var(--text-muted);margin-top:2px;">xong khi: '+esc(it.def)+(it.due ? ' · hạn '+esc(fmtDate(it.due)) : '')+'</span>' : '')+'</td>';
+        var st = it.status || '', stOpts = '<option value=""'+(!st?' selected':'')+'>—</option><option value="CHƯA SẢN XUẤT"'+(st==='CHƯA SẢN XUẤT'?' selected':'')+'>Chưa xong</option><option value="SẢN XUẤT XONG"'+(st==='SẢN XUẤT XONG'?' selected':'')+'>Xong</option>';
+        if (st && st!=='CHƯA SẢN XUẤT' && st!=='SẢN XUẤT XONG'){ var lb = st; STATUS_OPTIONS.forEach(function(x){ if (x[0]===st) lb = x[1]; }); stOpts += '<option value="'+esc(st)+'" selected>'+esc(lb)+'</option>'; }
+        html += '<tr data-order="'+esc(o.id)+'" data-itemidx="'+idx+'"'+rowFmt(it)+' style="background:#f2f7fd;">';
+        html += '<td>'+cluTag+'<input value="'+esc(it.name||'')+'" data-itf="name" placeholder="Tên thiết bị / hạng mục" style="font-weight:700;font-size:15px;"></td>';
         html += bvCellHtml(o, it, idx);
-        html += vtCellHtml(o, it);
-        html += '<td><input value="'+esc(it.team||'')+'" data-itf="team" placeholder="Tổ đội" list="teamSuggest"></td>';
-        html += '<td><input value="'+esc(it.assignee||'')+'" data-itf="assignee" placeholder="Người thực hiện"></td>';
-        html += '<td>'+miniSelect(REQ_OPTIONS, it.requirement, 'requirement')+'</td>';
-        html += '<td>'+itemStatusSelectPlain(it.status)+'</td>';
-        html += '<td>'+miniSelect(QC_OPTIONS, it.qc, 'qc')+'</td>';
-        html += '<td><input value="'+esc(it.note||'')+'" data-itf="note" placeholder="Ghi chú"></td>';
+        html += '<td><select class="status-cell '+statusCls(st)+'" data-itf="status">'+stOpts+'</select></td>';
         html += '<td><button class="row-del" data-del-item="1" data-order="'+esc(o.id)+'" data-itemidx="'+idx+'">✕</button></td>';
-        html += '<td class="tien-td">'+tienBox(it, o, idx)+'</td>';
         html += '</tr>';
+        if (STATE.gcShow){
+          var gi = gcIdxFor(o, it);
+          if (gi.length) html += '<tr class="gc-nest"><td colspan="4" style="padding:2px 10px 8px 28px;background:#fbfdff;">'+gcNestHtml(o, gi)+'</td></tr>';
+        }
       });
       html += '</tbody></table></div>';
-      html += '<div style="padding:10px 12px;"><button class="btn btn-sm" data-add-item="'+esc(o.id)+'" data-cluster="'+esc(clKey)+'">+ Thêm hạng mục vào cụm này</button></div>';
       html += '</div>';
     });
     if (o.progress && o.progress.length){
@@ -5872,13 +5859,40 @@
     inp.onchange = function(){ var fs = Array.prototype.slice.call(inp.files || []); napRoute(oid, fs); };
     document.body.appendChild(inp); inp.click();
   });
-  function gcPanel(o){
+  function gcNorm(x){ return String(x || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase(); }
+  function gcIdxFor(o, it){ var r = []; (o.gcJobs || []).forEach(function(j, i){ if (j && j.item && gcNorm(j.item) === gcNorm(it.name)) r.push(i); }); return r; }
+  function gcUnmatched(o){
+    var names = {}; (o.items || []).forEach(function(it){ if (it && it.name) names[gcNorm(it.name)] = 1; });
+    var out = {}; (o.gcJobs || []).forEach(function(j, i){ if (!(j && j.item && names[gcNorm(j.item)])) out[i] = 1; });
+    return out;
+  }
+  function gcNestHtml(o, idxs){
+    var h = '<table class="gc-tbl" style="width:100%;margin:2px 0 6px;"><thead><tr><th>Tờ</th><th>Tiêu đề</th><th>Tổ</th><th>Người thực hiện</th><th>PDF</th><th>Kết quả</th><th></th></tr></thead><tbody>';
+    idxs.forEach(function(i){
+      var j = o.gcJobs[i], r = gcRes(j), bg = ''; GC_RES.forEach(function(x){ if (x[0] === r) bg = 'background:'+x[2]+';'; });
+      var short = String(j.sheet).replace(/^.*?-(?=(?:HT\d+-)?GC-)/, ''), d = 'data-gc-i="'+i+'" data-order="'+esc(o.id)+'"';
+      h += '<tr style="'+bg+'"><td style="white-space:nowrap;font-weight:700;" title="'+esc(j.sheet)+'">'+esc(short)+'</td><td style="min-width:150px;">'+esc(j.ten || '—')+'</td>'+
+        '<td><select '+d+' data-gc-f="team">'+gcOpts(GC_TEAMS, j.team || '', '— chọn tổ —')+'</select></td>'+
+        '<td><select '+d+' data-gc-f="person">'+gcOpts(gcPeopleAll(j.person), j.person || '', '— chọn thợ —')+'<option value="__new">＋ Thêm tên mới…</option></select></td>'+
+        '<td><button class="btn btn-sm" data-gc-pdf="'+i+'" data-order="'+esc(o.id)+'" title="Mở PDF của tờ này">📄 PDF</button></td>'+
+        '<td><select '+d+' data-gc-f="result">'+gcOpts(GC_RES, r, '— chọn —')+'</select>'+(r === 'tk' && j.reason ? '<div style="color:#b3261e;font-size:12px;margin-top:2px;">'+esc(j.reason)+'</div>' : '')+'</td>'+
+        '<td><button class="btn btn-sm" data-gc-del="'+i+'" data-order="'+esc(o.id)+'" title="Bỏ dòng này">✕</button></td></tr>';
+    });
+    return h + '</tbody></table>';
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-gc-toggle]') : null; if (!b) return;
+    STATE.gcShow = !STATE.gcShow; renderAll();
+  });
+  function gcPanel(o, only){
     var J = o.gcJobs || [];
+    if (only && !Object.keys(only).length) return '';
     var cnt = {}; J.forEach(function(j){ var r = gcRes(j); cnt[r] = (cnt[r] || 0) + 1; });
     if (!J.length) return '';
     var h = '<div class="panel" style="margin:10px 0;padding:10px 12px;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><b style="font-size:15px;">🔧 Việc gia công (tờ GC)</b><span class="hint-txt">'+J.length+' tờ'+(J.length ? ' · xong: '+(cnt.xong || 0)+' · đang làm: '+(cnt.lam || 0)+' · chưa có phôi: '+(cnt.phoi || 0)+' · đợi chỉnh TK: '+(cnt.tk || 0) : '')+'</span></div>';
     h += '<div style="overflow:auto;"><table class="gc-tbl"><thead><tr><th>Tờ</th><th>Tiêu đề</th><th>Hạng mục</th><th>Tổ</th><th>Người thực hiện</th><th>PDF</th><th>Kết quả</th><th></th></tr></thead><tbody>';
     J.forEach(function(j, i){
+      if (only && !only[i]) return;
       var short = String(j.sheet).replace(/^.*?-(?=(?:HT\d+-)?GC-)/, ''), r = gcRes(j);
       var bg = ''; GC_RES.forEach(function(x){ if (x[0] === r) bg = 'background:'+x[2]+';'; });
       var d = 'data-gc-i="'+i+'" data-order="'+esc(o.id)+'"';
@@ -6273,6 +6287,17 @@
     });
     close(); return out;
   }
+  var VTX_PRE = '';
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-vt-nap]') : null; if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    var o = STATE.orders[b.getAttribute('data-vt-nap')], ln = o && o.materials && o.materials[parseInt(b.getAttribute('data-line'), 10)]; if (!o || !ln) return;
+    var nm = gcNorm(ln.name), key = '';
+    tdckKeys(o).forEach(function(k){ if (!key && gcNorm(k.it.name) === nm) key = k.key; });
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx'; inp.style.display = 'none';
+    inp.onchange = function(){ var f = inp.files && inp.files[0]; inp.remove(); if (f){ VTX_PRE = key; vtxOpen(o.id, f); } };
+    document.body.appendChild(inp); inp.click();
+  }, true);
   function vtxOpen(orderId, file){
     if (readOnlyNote()) return;
     var ord = STATE.orders[orderId]; if (!ord) return;
@@ -6292,7 +6317,7 @@
     var bd = document.createElement('div'); bd.className = 'modal-backdrop';
     var h = '<div class="modal wide" style="max-width:1100px;max-height:92vh;overflow:auto;"><h3>Nạp file vật tư — đơn <b>'+esc(ord.code||'')+'</b></h3>'+
       '<p class="hint-txt" style="margin:0 0 6px;">File: <b>'+esc(file.name)+'</b> · sheet đầu tiên · '+rows.length+' dòng. Dò lại rồi bấm <b>Xác nhận</b> — chưa bấm thì web chưa ghi gì. Cột “Đối chiếu” chỉ hiện ở dòng đã có vật tư giống trong VT của đơn.</p>'+
-      '<div style="margin:6px 0;"><label style="font-size:13px;">Hạng mục: <select id="vtxItem" class="pqd-inp" style="min-width:260px;">'+ofItemOpts(ord, ofGuessItem(ord, file.name))+'</select></label></div>'+
+      '<div style="margin:6px 0;"><label style="font-size:13px;">Hạng mục: <select id="vtxItem" class="pqd-inp" style="min-width:260px;">'+ofItemOpts(ord, VTX_PRE || ofGuessItem(ord, file.name))+'</select></label></div>'+
       '<div style="overflow-x:auto;"><table class="mat-table" style="font-size:13px;width:100%!important;min-width:0!important;table-layout:auto!important;"><thead><tr><th></th><th>Tên gọi</th><th>Quy cách</th><th>ĐVT</th><th>SL</th><th>Ghi chú</th>'+(nCmp ? '<th>Đối chiếu với VT đã có</th>' : '')+'</tr></thead><tbody>';
     var lastSec = null;
     rows.forEach(function(r, i){
@@ -6312,12 +6337,20 @@
       var cur = STATE.orders[orderId]; acUndoSave(orderId, cur);
       var mats = (cur.materials || []).slice(); if (delAi) mats = vtxDropAi(mats);
       var maxNo = 0; mats.forEach(function(m){ var n = parseInt(m && m.no, 10); if (!isNaN(n) && n > maxNo) maxNo = n; });
-      var sec = null;
-      pick.forEach(function(r){
-        if (r.sec && r.sec !== sec){ maxNo++; mats.push({no:String(maxNo), name:r.sec, spec:null, unit:null, qty:null, status:null, supplier:null, note:null, reqDate:null, section:true}); }
-        sec = r.sec;
-        mats.push({no:'', name:r.name, spec:r.spec || null, unit:r.unit || null, qty:r.qty, status:null, supplier:null, note:r.note || null, reqDate:null, klCat:r.klCat, klMua:r.klMua});
-      });
+      var itemName = ''; tdckKeys(cur).forEach(function(k){ if (k.key === item) itemName = k.it.name; });
+      var rowsNew = pick.map(function(r){ return {no:'', name:r.name, spec:r.spec || null, unit:r.unit || null, qty:r.qty, status:null, supplier:null, note:r.note || null, reqDate:null, klCat:r.klCat, klMua:r.klMua}; });
+      if (itemName){
+        var si = -1; mats.forEach(function(m, i){ if (si < 0 && m && m.section && gcNorm(m.name) === gcNorm(itemName)) si = i; });
+        if (si < 0){ maxNo++; mats.push({no:String(maxNo), name:itemName, spec:null, unit:null, qty:null, status:null, supplier:null, note:null, reqDate:null, section:true}); si = mats.length - 1; }
+        var ei = si + 1; while (ei < mats.length && !(mats[ei] && mats[ei].section)) ei++;
+        Array.prototype.splice.apply(mats, [ei, 0].concat(rowsNew));
+      } else {
+        var sec = null;
+        pick.forEach(function(r, pi){
+          if (r.sec && r.sec !== sec){ maxNo++; mats.push({no:String(maxNo), name:r.sec, spec:null, unit:null, qty:null, status:null, supplier:null, note:null, reqDate:null, section:true}); }
+          sec = r.sec; mats.push(rowsNew[pi]);
+        });
+      }
       bd.remove();
       patchOrder(orderId, {materials: mats});
       ofUpload(orderId, file, 'vattu', 0, item);
