@@ -1771,7 +1771,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-16e-gon';
+  var BUILD_ID = '2026-12-16f-tonghop';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2597,6 +2597,26 @@
     return n<0 ? '<i class="late">trễ '+(-n)+' ngày</i>' : '<i>còn '+n+' ngày</i>';
   }
   // Tính tình trạng từng hạng mục
+  function gcJobStat(o, it){
+    var n = 0, x = 0;
+    (o.gcJobs || []).forEach(function(j){ if (j && j.item && gcNorm(j.item) === gcNorm(it.name)){ n++; if (gcRes(j) === 'xong') x++; } });
+    return {n:n, x:x};
+  }
+  function tdStatsHtml(o){
+    var its = tdckItems(o).filter(function(i){ return !i.hold; }), n = its.length, dn = 0, nobv = 0;
+    its.forEach(function(i){
+      var g = gcJobStat(o, {name:i.name});
+      if (i.done || (g.n > 0 && g.x === g.n)) dn++;
+      if (!i.tk.ok) nobv++;
+    });
+    var gj = (o.gcJobs || []).filter(Boolean), gx = gj.filter(function(j){ return gcRes(j) === 'xong'; }).length;
+    var pct = n ? Math.round(dn / n * 100) : 0;
+    return '<div class="ostat" title="Thống kê cả đơn">'+
+      '<span class="'+(dn === n && n ? 'ok' : '')+'">Hạng mục xong '+dn+'/'+n+' ('+pct+'%)</span>'+
+      '<span class="'+(nobv ? 'bad' : 'ok')+'">'+(nobv ? 'Thiếu bản vẽ '+nobv : 'Đủ bản vẽ')+'</span>'+
+      (gj.length ? '<span class="'+(gx === gj.length ? 'ok' : '')+'">Phay tiện '+gx+'/'+gj.length+' tờ xong · còn '+(gj.length - gx)+'</span>' : '')+
+      '</div>';
+  }
   function tdckItems(o){
     var x = o.tdx || {}, h = x.h || {}, all = x.it || {};
     return tdckKeys(o).map(function(r){
@@ -2605,6 +2625,8 @@
       var bvf = (o.bvMap || {})[r.key] || [];
       var tkOk = done || bvf.length>0 || r.it.bv===true || (tk.ok!=null ? !!tk.ok : (sx==='ĐANG SẢN XUẤT' || sx==='GIA CÔNG NGOÀI'));
       var gcSt = done ? 'xong' : !tkOk ? 'lock' : (gc.st!=null ? gc.st : (sx==='ĐANG SẢN XUẤT' ? 'dang' : ''));
+      var _gj = gcJobStat(o, r.it);
+      if (_gj.n && !done && gcSt !== 'lock'){ if (_gj.x === _gj.n) gcSt = 'xong'; else if (_gj.x > 0 && (gcSt === '' || gcSt === 'dang')) gcSt = 'dang'; }
       var lrSt = done ? 'xong' : !tkOk ? 'lock' : gcSt!=='xong' ? 'wait' : (lr.st || '');
       function who(f, rec){ return rec.who!=null ? rec.who : ((h[f]||{}).who!=null ? h[f].who : (f==='tk' ? 'Minh' : '')); }
       return {key:r.key, name:r.it.name, sx:sx, done:done, hold: sx==='TẠM HOÃN', ngoai: sx==='GIA CÔNG NGOÀI',
@@ -3463,7 +3485,7 @@
     html += '<div class="op-title-row"><h1>'+esc(orderTitle(o))+'</h1>'+(o.code?'<span class="op-code-tag">'+esc(o.code)+'</span>':'<span class="op-code-tag">chưa có mã</span>')+remainingPillForOrder(o)+'</div>';
     html += '<div class="op-sub">'+esc(o.customerInfo||'')+'</div>';
     html += '</div>';
-    html += compactBtn() + acLogBtn(o) + ofBtn(o) + hosoBtn(o) + (auOwner() ? '<button class="btn btn-sm" data-order-hist="'+esc(o.id)+'" data-order-code="'+esc(o.code||'')+'" title="Ai đã sửa gì trong đơn này (chỉ chủ xem)">🕘 Lịch sử đơn</button>' : '') + '<button class="btn btn-sm" data-kho-check="'+esc(o.id)+'" title="Dòng nào kho đã có đủ thì tự ghi Có tại kho">🔍 Kiểm kho</button>' + adjBtn(o) + adjBadge(o);
+    html += acLogBtn(o) + ofBtn(o) + hosoBtn(o) + (auOwner() ? '<button class="btn btn-sm" data-order-hist="'+esc(o.id)+'" data-order-code="'+esc(o.code||'')+'" title="Ai đã sửa gì trong đơn này (chỉ chủ xem)">🕘 Lịch sử đơn</button>' : '') + '<button class="btn btn-sm" data-kho-check="'+esc(o.id)+'" title="Dòng nào kho đã có đủ thì tự ghi Có tại kho">🔍 Kiểm kho</button>' + adjBtn(o) + adjBadge(o);
     if (!o.legacy && rollupStatus(o)!=='ĐÃ GIAO'){
       html += '<button class="btn-done-order" data-mark-order-done="'+esc(o.id)+'" style="margin-left:auto;">✓ Hoàn tất đơn (đánh dấu Đã giao)</button>';
     }
@@ -3573,28 +3595,46 @@
       '.hm-table td{font-size:15.5px;vertical-align:middle;} .hm-table .tdsel{font-size:15px;width:98px;} .hm-table .tdsel.st{width:130px;} .hm-table .tddate{font-size:15px;} .hm-table .tdtag{font-size:14px;} .hm-table select.status-cell{font-size:15px;}' +
       '.hm-table .gcleft{display:block;margin-top:3px;font-size:13.5px;}' +
       '.gc-tbl td,.gc-tbl th{font-size:15px;}' +
-      '#app main table.hm-table thead tr.hh th{position:sticky !important;top:calc(var(--topbar-h,64px) + 38px) !important;z-index:32;background:#1f4f86 !important;color:#fff !important;font-size:15px;font-weight:800;height:40px;border-left:2px solid #fff;text-align:left;}' +
+      '#app main table.hm-table thead tr.hh th{position:sticky !important;top:calc(var(--topbar-h,64px) + 102px) !important;z-index:32;background:#1f4f86 !important;color:#fff !important;font-size:15px;font-weight:800;height:40px;border-left:2px solid #fff;text-align:left;}' +
       '#app main table.hm-table thead tr.hh th.hT{background:#2f6fb5 !important;} #app main table.hm-table thead tr.hh th.hG{background:#c47a00 !important;}' +
       '.hm-table td.tk,.hm-table td.gc{vertical-align:middle;} .hm-table .cellstack{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;}' +
       '.hm-table .gcbtn{font-size:14.5px;font-weight:700;border:1px solid #e0b25c;background:#fff3d6;color:#7a4b00;border-radius:8px;padding:5px 11px;cursor:pointer;white-space:nowrap;}' +
       '.hm-table .gcbtn.on{background:#c47a00;color:#fff;border-color:#c47a00;}' +
       '.ord-stick .cbtn{float:right;font-size:13.5px;font-weight:700;background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:7px;padding:3px 11px;cursor:pointer;}' +
-      'html.pq-compact #app main .op-sub,html.pq-compact #app main .pqd-cap,html.pq-compact #app main .hangmuc-head,html.pq-compact #app main .dpane .toolbar-row .hint-txt,html.pq-compact #app main .mat-summary,html.pq-compact #app main .cluster-card-head,html.pq-compact #app main .progress-row .progress-field:not(.wide):not(:last-child){display:none !important;}' +
+      'tr.mat-hide{display:none !important;} .secsum{font-size:13.5px;font-weight:700;margin-right:10px;} .secfold{border:0;background:rgba(0,0,0,.10);border-radius:6px;cursor:pointer;font-size:14px;margin-right:6px;padding:2px 8px;color:inherit;}' +
+      '#app main table.hm-table thead tr.ctl th{position:sticky !important;top:calc(var(--topbar-h,64px) + 38px) !important;z-index:32;background:#eaf1fb !important;color:#1d2733 !important;text-align:left;font-weight:400;padding:4px 10px;border:0;height:64px;box-shadow:0 2px 4px rgba(19,33,50,.12);}' +
+      '.ctlw{display:flex;gap:8px 22px;align-items:center;flex-wrap:wrap;} .ctlw .progress-row{background:transparent;border:0;padding:0;margin:0;}' +
+      '.ostat{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;font-size:14.5px;} .ostat span{background:#fff;border:1px solid #c9d6e6;border-radius:999px;padding:3px 12px;font-weight:700;white-space:nowrap;} .ostat .bad{background:#fde4e1;color:#a3261c;border-color:#f3b8b2;} .ostat .ok{background:#d8f1df;color:#1b6b34;border-color:#a9d9b5;}' +
+      '.gcprog{font-size:13.5px;font-weight:700;color:#7a4b00;margin-top:3px;} .gcprog.ok{color:#1b6b34;}' +
       'html.pq-compact #app main .order-page-head{margin-bottom:6px;} html.pq-compact #app main .dpane .toolbar-row{padding:2px 0;margin:0;}' +
       'html.pq-m #app main table.mat-table thead tr.ord-stick{display:none;}';
     document.head.appendChild(st);
   })();
-  try { if (localStorage.getItem('pq_compact') === '1') document.documentElement.classList.add('pq-compact'); } catch(e){}
+  var _vc0 = false; try { _vc0 = localStorage.getItem('pq_vtcompact') === '1'; } catch(e){}
   function compactBtn(cls){
-    var on = document.documentElement.classList.contains('pq-compact');
-    return '<button type="button" class="'+(cls||'btn btn-sm')+'" data-compact-toggle="1" title="Gọn: ẩn bớt hướng dẫn và thanh số liệu để thấy nhiều dòng hơn">'+(on ? '⤢ Đầy đủ' : '⤡ Gọn')+'</button>';
+    var on = STATE.vtCompact == null ? _vc0 : !!STATE.vtCompact;
+    return '<button type="button" class="'+(cls||'btn btn-sm')+'" data-compact-toggle="1" title="Gọn: chỉ hiện dòng hạng mục + số liệu, ẩn chi tiết từng vật tư. Bấm ▾ ở từng hạng mục để mở riêng.">'+(on ? '⤢ Mở chi tiết vật tư' : '⤡ Gọn chi tiết vật tư')+'</button>';
   }
   document.addEventListener('click', function(e){
     var b = e.target && e.target.closest ? e.target.closest('[data-compact-toggle]') : null; if (!b) return;
-    var on = document.documentElement.classList.toggle('pq-compact');
-    try { localStorage.setItem('pq_compact', on ? '1' : '0'); } catch(x){}
-    document.querySelectorAll('[data-compact-toggle]').forEach(function(x){ x.textContent = on ? '⤢ Đầy đủ' : '⤡ Gọn'; });
+    STATE.vtCompact = !STATE.vtCompact; STATE.vtFold = {};
+    try { localStorage.setItem('pq_vtcompact', STATE.vtCompact ? '1' : '0'); } catch(x){}
+    renderAll();
   });
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-vt-fold]') : null; if (!b) return;
+    var k = b.getAttribute('data-vt-fold'); STATE.vtFold = STATE.vtFold || {};
+    STATE.vtFold[k] = b.getAttribute('data-folded') !== '1'; renderAll();
+  });
+  function vtSecStat(mats, idx){
+    var n = 0, have = 0;
+    for (var i = idx + 1; i < mats.length; i++){
+      var m = mats[i]; if (!m) continue; if (isMatSection(m)) break;
+      if (!String(m.name || '').trim()) continue;
+      n++; if (matStatusClass(m.status) === 'mst-good') have++;
+    }
+    return {n:n, have:have};
+  }
   document.addEventListener('click', function(e){
     var b = e.target && e.target.closest ? e.target.closest('[data-gc-row]') : null; if (!b) return;
     var k = b.getAttribute('data-gc-row'); STATE.gcOpen = STATE.gcOpen || {}; STATE.gcOpen[k] = !STATE.gcOpen[k]; renderAll();
@@ -3611,21 +3651,24 @@
       html += '<tr><td colspan="10" style="padding:16px;color:var(--text-faint);text-align:center;">Chưa có dòng vật tư nào. Bấm "+ Thêm dòng".</td></tr>';
     }
     var secN = 0, itemN = 0, ROMAN = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI','XVII','XVIII','XIX','XX'];
-    var lastCat = null;
+    var lastCat = null, curHide = false;
+    if (STATE.vtCompact == null) STATE.vtCompact = _vc0;
     mats.forEach(function(line, idx){
       if (isMatSection(line)){
         secN++; itemN = 0; lastCat = null;
+        var _fk = o.id+':'+idx, _vf = STATE.vtFold || {};
+        curHide = (_fk in _vf) ? !!_vf[_fk] : !!STATE.vtCompact;
         html += '<tr class="mat-section" data-line="'+idx+'" data-order="'+esc(o.id)+'"'+rowFmt(line)+'>';
-        html += '<td class="col-no"><span class="mat-no mat-no-sec">'+(ROMAN[secN-1]||secN)+'</span></td>';
+        html += '<td class="col-no"><button type="button" class="secfold" data-vt-fold="'+esc(_fk)+'" data-folded="'+(curHide?'1':'0')+'" title="Mở hoặc gấp chi tiết vật tư của hạng mục này">'+(curHide?'▸':'▾')+'</button><span class="mat-no mat-no-sec">'+(ROMAN[secN-1]||secN)+'</span></td>';
         html += '<td colspan="6"><input value="'+esc(line.name||'')+'" data-f="name" placeholder="TÊN HẠNG MỤC"></td>';
         html += '<td><input value="'+esc(line.note||'')+'" data-f="note" placeholder="Ghi chú"></td>';
-        html += '<td colspan="2" class="mat-sec-act"><button class="btn btn-sm" data-add-line-after="'+idx+'" data-order="'+esc(o.id)+'" title="Thêm 1 dòng vật tư vào cuối hạng mục này">+ dòng</button> <button class="btn btn-sm" data-vt-nap="'+esc(o.id)+'" data-line="'+idx+'" title="Nạp file vật tư (.xlsx) của hạng mục này">📊 Nạp file VT</button> <button class="row-del" data-del-line="'+idx+'" data-order="'+esc(o.id)+'" title="Xoá dòng">✕</button></td>';
+        html += '<td colspan="2" class="mat-sec-act">'+(function(){ var ss = vtSecStat(mats, idx); return '<span class="secsum">'+ss.n+' dòng'+(ss.n ? ' · đã có '+ss.have+'/'+ss.n : '')+'</span>'; })()+'<button class="btn btn-sm" data-add-line-after="'+idx+'" data-order="'+esc(o.id)+'" title="Thêm 1 dòng vật tư vào cuối hạng mục này">+ dòng</button> <button class="btn btn-sm" data-vt-nap="'+esc(o.id)+'" data-line="'+idx+'" title="Nạp file vật tư (.xlsx) của hạng mục này">📊 Nạp file VT</button> <button class="row-del" data-del-line="'+idx+'" data-order="'+esc(o.id)+'" title="Xoá dòng">✕</button></td>';
         html += '</tr>';
         return;
       }
       var _cat = matCat(line);
-      if (_cat !== lastCat){ lastCat = _cat; html += '<tr class="mat-cat"><td colspan="10">'+esc(_cat)+'</td></tr>'; }
-      html += '<tr data-line="'+idx+'" data-order="'+esc(o.id)+'"'+rowFmt(line)+'>';
+      if (_cat !== lastCat){ lastCat = _cat; html += '<tr class="mat-cat'+(curHide?' mat-hide':'')+'"><td colspan="10">'+esc(_cat)+'</td></tr>'; }
+      html += '<tr'+(curHide?' class="mat-hide"':'')+' data-line="'+idx+'" data-order="'+esc(o.id)+'"'+rowFmt(line)+'>';
       itemN++;
       html += '<td class="col-no"><span class="mat-no">'+itemN+'</span></td>';
       html += '<td>'+wmInput('value="'+esc(line.name||'')+'" data-f="name" placeholder="Tên gọi"', line.name)+'</td>';
@@ -3778,7 +3821,7 @@
       var snap = g.snapshot || {};
       var clKey = g.cluster || '';
       var cp = clusterProg(o, g.cluster);
-      html += '<div class="progress-row">';
+      var _htmlSave = html; html = '<div class="progress-row">';
       html += progOut('Bản vẽ', cp.banve);
       html += progOut('Vật tư', cp.vattu);
       html += progOut('Sản xuất', cp.tien);
@@ -3794,9 +3837,13 @@
       html += '<div class="progress-field"><label>Còn lại</label><div class="remain-out" style="'+(!_dlv&&!_pdone&&dr!==null&&dr<0?'color:var(--bad);':'')+'">'+(_dlv?'Đã giao':(_pdone?'Đã xong':(dr===null?'—':(dr<0?('Trễ '+Math.abs(dr)):(dr+' ngày')))))+'</div></div>';
       html += '<div class="progress-field" style="align-self:flex-end;"><button class="btn btn-sm'+(STATE.gcShow?' btn-primary':'')+'" data-gc-toggle="1" title="Hiện hoặc gấp các tờ GC (việc Phay tiện) nằm dưới từng hạng mục">🔧 '+(STATE.gcShow?'Ẩn':'Hiện')+' việc gia công ('+((o.gcJobs||[]).length)+')</button> <button class="btn btn-sm" data-add-item="'+esc(o.id)+'" data-cluster="'+esc(clKey)+'">＋ Thêm hạng mục</button></div>';
       html += '</div>';
+      var _prog = html; html = _htmlSave;
+      var _mob = document.documentElement.classList.contains('pq-m');
+      if (_mob) html += _prog;
       var _tdi = tdckItems(o), _tkk = tdckKeys(o);
       html += '<div class="tdck"><div class="table-wrap"><table class="mat-table hm-table"><thead>'+
-        '<tr class="ord-stick"><th colspan="7">'+compactBtn('cbtn')+esc(o.code||'')+' · '+esc(orderTitle(o))+(g.cluster ? '<span>Cụm: '+esc(g.cluster)+'</span>' : '')+'<span>Giao '+esc(tdckD(_sd)||'—')+' · '+(_dlv?'Đã giao':(dr===null?'—':(dr<0?('Trễ '+Math.abs(dr)+' ngày'):(dr+' ngày'))))+'</span></th></tr>'+
+        '<tr class="ord-stick"><th colspan="7">'+esc(o.code||'')+' · '+esc(orderTitle(o))+(g.cluster ? '<span>Cụm: '+esc(g.cluster)+'</span>' : '')+'<span>Giao '+esc(tdckD(_sd)||'—')+' · '+(_dlv?'Đã giao':(dr===null?'—':(dr<0?('Trễ '+Math.abs(dr)+' ngày'):(dr+' ngày'))))+'</span></th></tr>'+
+        (_mob ? '' : '<tr class="ctl"><th colspan="7"><div class="ctlw">'+_prog+tdStatsHtml(o)+'</div></th></tr>')+
         '<tr class="hh"><th style="border-left:0;">Thiết bị / Hạng mục</th><th title="Bản vẽ của hạng mục">Bản vẽ</th><th class="hT">THIẾT KẾ · người · hạn</th><th class="hG">GIA CÔNG · hạn · còn lại · tình trạng</th><th class="hG" title="Các tờ gia công phay tiện đọc từ bản vẽ">PHAY TIỆN</th><th title="Hạng mục đã sản xuất xong chưa">Xong</th><th></th></tr>'+
         '</thead><tbody>';
       if (!g.items.length){
@@ -3821,6 +3868,10 @@
           html += '<td colspan="2" style="text-align:center;color:var(--text-faint);">'+(_ti ? 'Tạm hoãn' : '—')+'</td>';
         }
         html += '<td class="gc">'+(_gi.length ? '<button type="button" class="gcbtn'+(_gopen?' on':'')+'" data-gc-row="'+esc(_gk)+'" title="Mở hoặc gấp các tờ phay tiện của hạng mục này">🔧 '+_gi.length+' tờ '+(_gopen?'▴':'▾')+'</button>' : '<span style="color:var(--text-faint);">—</span>')+'</td>';
+        if (_gi.length){
+          var _gx = 0; _gi.forEach(function(i){ if (gcRes(o.gcJobs[i]) === 'xong') _gx++; });
+          _xong = _xong.slice(0, -5) + '<div class="gcprog'+(_gx === _gi.length ? ' ok' : '')+'">'+(_gx === _gi.length ? '✓ ' : '')+'Phay tiện '+_gx+'/'+_gi.length+' xong</div></td>';
+        }
         html += _xong;
         html += '<td><button class="row-del" data-del-item="1" data-order="'+esc(o.id)+'" data-itemidx="'+idx+'">✕</button></td>';
         html += '</tr>';
