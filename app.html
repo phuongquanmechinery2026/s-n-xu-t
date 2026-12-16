@@ -1771,7 +1771,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-16h-tile';
+  var BUILD_ID = '2026-12-16i-bolr';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2607,7 +2607,7 @@
   /* ============ 13d: TIẾN ĐỘ CƠ KHÍ (Thiết kế → Vật tư → Gia công → Lắp ráp → Sơn) ============
      Dữ liệu riêng o.tdx = {h:{tk|vt|gc|lr|son:{who,dl,st}}, it:{<tên hạng mục>:{tk:{who,dl,ok}, gc:{who,dl,st}, lr:{who,dl,st}}}}.
      KHÔNG ghi vào tình trạng hạng mục (item.status) để không ảnh hưởng Sheet / các trang khác. */
-  var TDCK_STAGES = [['tk','Thiết kế'],['vt','Vật tư'],['gc','Gia công'],['lr','Lắp ráp'],['son','Sơn · chạy thử']];
+  var TDCK_STAGES = [['tk','Thiết kế'],['vt','Vật tư'],['gc','Gia công'],['son','Sơn · chạy thử']];
   function tdckCanEdit(){ var p = uPerm(); return !p || (deptCan('cokhi','edit') && can('edit_orders')); }
   function tdckKeys(o){
     var seen = {};
@@ -2742,7 +2742,7 @@
     var o = STATE.tdSel && STATE.orders[STATE.tdSel];
     return o ? renderTdckOrder(o) : renderTdckAll();
   }
-  var TDCK_PART = [['all','Tất cả'],['tk','Thiết kế'],['vt','Vật tư'],['gc','Gia công'],['lr','Lắp ráp']];
+  var TDCK_PART = [['all','Tất cả'],['tk','Thiết kế'],['vt','Vật tư'],['gc','Gia công']];
   function tdckDetail(o){
     var part = (STATE.tdPart||{})[o.id] || tdckStageOf(tdckF());
     var btns = '<div class="tdchips sm">'+TDCK_PART.map(function(c){
@@ -2752,7 +2752,7 @@
     if (part==='vt') body = tdckMatTable([o], true);
     else {
       var items = tdckPick(tdckNumbered(o), tdckStageOf(tdckF())===part ? tdckF() : part, tdckHideDone());
-      body = items.length ? tdckTable([{o:o, items:items}], part==='all' ? ['tk','gc','lr'] : [part], false)
+      body = items.length ? tdckTable([{o:o, items:items}], part==='all' ? ['tk','gc'] : [part], false)
                           : '<div class="empty-note">Không còn việc nào ở mục này (bỏ tích "Ẩn việc đã xong" để xem lại).</div>';
     }
     return btns+body;
@@ -2786,7 +2786,7 @@
   // Đơn thường trước, đơn DL sau (giữ thứ tự ngày giao trong từng khu)
   function tdckSplitDL(list){ return list.filter(function(o){ return !tdckIsDL(o); }).concat(list.filter(tdckIsDL)); }
   var TDCK_LOAI = [['tien','Tiện'],['phay','Phay'],['laser','Laser']];
-  var TDCK_FILTERS = [['all','Tất cả'],['tk','Thiết kế'],['vt','Vật tư'],['gc','Gia công'],['tien','· Tiện'],['phay','· Phay'],['laser','· Laser'],['lr','Lắp ráp']];
+  var TDCK_FILTERS = [['all','Tất cả'],['tk','Thiết kế'],['vt','Vật tư'],['gc','Gia công'],['tien','· Tiện'],['phay','· Phay'],['laser','· Laser']];
   function tdckF(){ return STATE.tdF || 'all'; }
   function tdckStageOf(f){ return (f==='tien'||f==='phay'||f==='laser') ? 'gc' : f; }
   function tdckHideDone(){ return STATE.tdHide !== false; }
@@ -2894,7 +2894,7 @@
       var lo = TDCK_LOAI.filter(function(l){ return l[0]===f; })[0];
       return '<div class="empty-note">'+(lo ? 'Chưa hạng mục nào được đánh dấu '+lo[1]+'. Vào lọc "Gia công", bấm nút '+lo[1]+' ở hạng mục cần làm.' : 'Không còn việc nào ở công đoạn này.')+'</div>';
     }
-    return tdckTable(groups, f==='all' ? ['tk','gc','lr'] : [tdckStageOf(f)], true);
+    return tdckTable(groups, f==='all' ? ['tk','gc'] : [tdckStageOf(f)], true);
   }
   // Lịch tháng: hạn từng công đoạn + ngày giao
   function tdckEvents(){
@@ -2941,7 +2941,7 @@
       '<span>'+esc(o.customerInfo||'')+' · <b>Giao '+(tdckD(ship)||'—')+'</b> '+tdckLeft(ship,false)+' · '+tdckCounts(items)+'</span>'+
       (ed && noDl && ship ? '<button type="button" class="btn btn-sm btn-primary" data-td="split" data-id="'+esc(o.id)+'">⏱ Chia hạn từ hôm nay</button>' : '')+'</div>'+
       '<div class="tdsum">'+TDCK_STAGES.map(function(s,n){ return '<div><span>'+(n+1)+'. '+s[1]+'</span>'+tdckBox(o, s[0], tdckHead(o, s[0], items))+'</div>'; }).join('')+'</div>'+
-      (items.length ? tdckTable([{o:o, items:items}], ['tk','gc','lr'], false) : '<div class="empty-note">Đơn chưa có hạng mục.</div>')+
+      (items.length ? tdckTable([{o:o, items:items}], ['tk','gc'], false) : '<div class="empty-note">Đơn chưa có hạng mục.</div>')+
       '</div></div>';
   }
   // Ghi 1 ô: key='' là ô công đoạn của cả đơn
