@@ -19,7 +19,7 @@ module.exports = function (ctx, auth) {
 
   const ACTIVE_HU = ['kt', 'gd', 'tq', 'xong'];
   const COMPANY = {
-    ten_cty: 'CÔNG TY TNHH TM SX U&I PHƯƠNG QUÂN', mst: '', dia_chi: '', cty_bank_bin: '', cty_account_no: '', cty_account_name: '',
+    ten_cty: 'CÔNG TY TNHH TM SX U&I PHƯƠNG QUÂN', mst: '0401449353', dia_chi: 'Thôn Đông Sơn, Xã Bà Nà, TP Đà Nẵng, Việt Nam', cty_bank_bin: '', cty_account_no: '', cty_account_name: '',
     nguong: 5000000, han_muc: 8000000
   };
 
@@ -39,6 +39,7 @@ module.exports = function (ctx, auth) {
     if (DB) return DB;
     const d = ctx.loadColl('hu');
     DB = (d && d.v) ? d : emptyDb();
+    if (!DB.settings.mst && !DB.settings.dia_chi) { DB.settings.mst = COMPANY.mst; DB.settings.dia_chi = COMPANY.dia_chi; }
     return DB;
   }
   function invalidate() { DB = null; }
@@ -56,7 +57,7 @@ module.exports = function (ctx, auth) {
   function meOf(req) {
     const m = auth.huMe(req);
     if (!m) return null;
-    return { id: m.id, name: m.name, role: m.role, phone: m.id, only: m.only };
+    return { id: m.id, name: m.name, role: m.role, phone: m.id, only: m.only, owner: !!m.owner };
   }
   function nameOf(id) { const u = auth.huUsers().filter(function (x) { return x.username === id; })[0]; return u ? u.name : id; }
 
@@ -65,6 +66,8 @@ module.exports = function (ctx, auth) {
   const sum = function (rows, k) { k = k || 'tien'; return rows.reduce(function (s, x) { return s + Number(x[k] || 0); }, 0); };
   const byStr = function (a, b) { return a < b ? -1 : a > b ? 1 : 0; };
   const kindOf = function (id) { return /\.TU-\d+$/.test(id) ? 'TU' : /\.HU-\d+$/.test(id) ? 'HU' : null; };
+  // Thiet lap (cai dat cong ty, danh muc cong trinh, tai khoan ngan hang nhan vien): ke toan hoac chu nha may
+  const isAdmin = function (user) { return user.role === 'kt' || !!user.owner; };
   const canView = function (user, empId) { return user.role !== 'nv' || user.id === empId; };
   const getAdv = function (d, id) { return d.advances.filter(function (a) { return a.id === id; })[0] || null; };
   const getSet = function (d, id) { return d.settlements.filter(function (s) { return s.id === id; })[0] || null; };
@@ -627,12 +630,12 @@ module.exports = function (ctx, auth) {
       const b = d.bank[u.username] || {};
       return { id: u.username, phone: u.username, name: u.name, role: u.role, active: true, bank_bin: b.bank_bin || null, account_no: b.account_no || null };
     }).sort(function (a, b) { return ((a.role === 'nv' ? 1 : 0) - (b.role === 'nv' ? 1 : 0)) || a.name.localeCompare(b.name); });
-    if (user.role === 'kt') return rows;
+    if (isAdmin(user)) return rows;
     if (user.role === 'nv') return rows.filter(function (x) { return x.id === user.id; });
     return rows.map(function (x) { return { id: x.id, name: x.name, role: x.role, active: x.active }; });
   }
   async function setBank(actor, userId, body) {
-    if (!(actor.id === userId || actor.role === 'kt')) throw forbidden();
+    if (!(actor.id === userId || isAdmin(actor))) throw forbidden();
     const bin = String(body.bank_bin || ''), no = String(body.account_no || '').replace(/\s+/g, '');
     if (bin && !/^\d{6}$/.test(bin)) throw bad('Ngân hàng không hợp lệ');
     if (no && !/^[0-9A-Za-z]{4,20}$/.test(no)) throw bad('Số tài khoản chỉ gồm chữ số, 4 đến 20 ký tự');
@@ -640,14 +643,14 @@ module.exports = function (ctx, auth) {
     await tx(async function (d) { d.bank[userId] = { bank_bin: bin, account_no: no }; });
   }
   async function updateUser(actor, userId, body) {
-    if (actor.role !== 'kt') throw forbidden();
+    if (!isAdmin(actor)) throw forbidden();
     if (!auth.huUsers().some(function (u) { return u.username === userId; })) throw notFound('Không tìm thấy người dùng');
     // Vai tro va khoa tai khoan do chu chinh o muc "Phan quyen" cua web chinh; o day chi sua tai khoan ngan hang
     if (body.bank_bin !== undefined || body.account_no !== undefined) await setBank(actor, userId, body);
   }
   async function updateSettings(actor, b) {
     const r = await rules();
-    if (actor.role !== 'kt') throw forbidden('Chỉ kế toán sửa cài đặt');
+    if (!isAdmin(actor)) throw forbidden('Chỉ kế toán sửa cài đặt');
     return tx(async function (d) {
       const cur = d.settings;
       const v = {
@@ -672,7 +675,7 @@ module.exports = function (ctx, auth) {
   }
   async function upsertCongTrinh(actor, ma, body) {
     const r = await rules();
-    if (actor.role !== 'kt') throw forbidden('Chỉ kế toán sửa danh mục công trình');
+    if (!isAdmin(actor)) throw forbidden('Chỉ kế toán sửa danh mục công trình');
     const newMa = String(body.ma !== undefined && body.ma !== null ? body.ma : (ma || '')).trim().toUpperCase();
     const ten = r.cleanName(body.ten);
     if (!/^[A-Z0-9][A-Z0-9._-]{1,30}$/.test(newMa)) throw bad('Mã công trình chỉ gồm chữ, số, dấu chấm, gạch');
@@ -859,7 +862,7 @@ module.exports = function (ctx, auth) {
     }
     if (p === '/api/hu/settings' && method === 'PUT') return send(200, await updateSettings(user, await body()));
     if (p === '/api/hu/cong-trinh' && method === 'POST') return send(201, await upsertCongTrinh(user, null, await body()));
-    if (p === '/api/hu/cong-trinh/next' && method === 'GET') { if (user.role !== 'kt') throw forbidden(); return send(200, { ma: await suggestNextMa() }); }
+    if (p === '/api/hu/cong-trinh/next' && method === 'GET') { if (!isAdmin(user)) throw forbidden(); return send(200, { ma: await suggestNextMa() }); }
     if ((m = p.match(/^\/api\/hu\/cong-trinh\/([^/]+)$/)) && method === 'PUT') return send(200, await upsertCongTrinh(user, decodeURIComponent(m[1]), await body()));
     if (p === '/api/hu/users' && method === 'GET') return send(200, listUsers(user));
     if ((m = p.match(/^\/api\/hu\/users\/([^/]+)$/)) && method === 'PUT') { await updateUser(user, decodeURIComponent(m[1]), await body()); return send(200, { ok: true }); }

@@ -183,7 +183,7 @@ module.exports = function (ctx) {
   function huMe(req) {
     const s = req.nmsxUser || sessionOf(req); if (!s) return null;
     const u = users()[s.username], role = huRoleOf(u); if (!role) return null;
-    return { id: u.username, name: u.name, role: role, only: !!effective(u).perms.hu_only && u.role !== 'owner' };
+    return { id: u.username, name: u.name, role: role, owner: u.role === 'owner', only: !!effective(u).perms.hu_only && u.role !== 'owner' };
   }
   function huUsers() {
     const U = users();
