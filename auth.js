@@ -120,6 +120,8 @@ module.exports = function (ctx) {
     dien: { name: 'Điện (kỹ sư)', view: BOTH, edit: ['dien'], perms: std(['dt_dien', 'hc_dien'], ENG) },
     ketoan: { name: 'Kế toán', view: BOTH, edit: BOTH, perms: std(['dt_ck', 'dt_dien', 'hs_mark'], ['edit_orders', 'purchase', 'warehouse', 'ask_ai', 'hu_kt']) },
     congnhan: { name: 'Công nhân (chỉ dùng Hoàn ứng)', view: [], edit: [], perms: std([], ['hu_only']) },
+    giamdoc: { name: 'Giám đốc', view: BOTH, edit: BOTH, perms: Object.assign(permsOf(true), { hu_gd: true }) },
+    thuquy: { name: 'Thủ quỹ', view: BOTH, edit: [], perms: std([], ['hu_tq']) },
     xem: { name: 'Chờ xếp vai (chỉ xem)', view: BOTH, edit: [], perms: std([], []) }
   };
   // vai cu: chi con hien khi van co tai khoan dang giu, doi het thi tu bien mat
@@ -147,6 +149,7 @@ module.exports = function (ctx) {
       R = F;
     }
     if (saved && !c.hu && !R.congnhan) R = Object.assign({}, R, { congnhan: DEFAULT_ROLES.congnhan });
+    if (saved && !c.hu2) { const add = {}; ['ketoan', 'giamdoc', 'thuquy'].forEach(function (id) { if (!R[id]) add[id] = DEFAULT_ROLES[id]; }); R = Object.assign({}, R, add); }
     const dbd = Object.assign({ cokhi: 'xem', dien: 'xem', kho: 'xem', khac: 'xem' }, saved ? c.defaultByDept || {} : {});
     return { autoApprove: c.autoApprove !== false, roles: R, defaultByDept: dbd };
   }
@@ -551,7 +554,7 @@ module.exports = function (ctx) {
       const U = users(); const lost = Object.keys(U).filter(function (k) { return U[k].role !== 'owner' && U[k].roleId && !roles[U[k].roleId]; });
       if (lost.length) return err(res, 400, 'Không xóa được vai trò đang có người dùng (' + lost.map(function (k) { return U[k].name; }).slice(0, 4).join(', ') + '). Hãy đổi vai trò của họ trước.');
       const dbd = {}; ['cokhi', 'dien', 'kho', 'khac'].forEach(function (k) { const v = b.defaultByDept && b.defaultByDept[k]; dbd[k] = roles[v] ? v : (roles.xem ? 'xem' : Object.keys(roles)[0]); });
-      saveAuthCfg({ v: 3, hu: 1, autoApprove: b.autoApprove !== false, roles: roles, defaultByDept: dbd });
+      saveAuthCfg({ v: 3, hu: 1, hu2: 1, autoApprove: b.autoApprove !== false, roles: roles, defaultByDept: dbd });
       adminLog(req, 'phân quyền', '-', 'Chủ cập nhật bảng phân quyền (' + Object.keys(roles).length + ' vai trò; ' + (b.autoApprove !== false ? 'đăng ký dùng ngay' : 'đăng ký chờ duyệt') + ')');
       return send({ ok: true });
     }
