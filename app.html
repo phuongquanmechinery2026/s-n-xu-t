@@ -1673,6 +1673,8 @@
       <div class="tab" data-view="nhatky" data-group="kehoach" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 9h1M12 9h4M8 13h1M12 13h4M8 17h1M12 17h4"/></svg>Nhật ký ngày</div>
       <div class="pq-navlbl">Tham khảo</div>
       <div class="tab" data-view="electric" data-group="sheets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg>Sheets tham khảo</div>
+      <div class="pq-navlbl">Văn phòng</div>
+      <div class="tab" data-view="hoanung" data-href="/hoanung/" title="Đề ứng, hoàn ứng chi phí đi công trình, ứng lương"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v11H4zM4 11h16M8 15h3"/></svg>Hoàn ứng</div>
     </div>
     <div class="tabs-groups" id="tabGroups">
     <div class="tab-group active" data-group="tongquan">Tổng quan</div>
@@ -1681,7 +1683,6 @@
     <div class="tab-group" data-group="vattukho">Vật tư &amp; Kho</div>
     <div class="tab-group" data-group="kehoach">Kế hoạch</div>
     <div class="tab-group" data-group="sheets">Sheets tham khảo</div>
-    <a class="tab-group" data-group="hoanung" href="/hoanung/" style="text-decoration:none;display:block" title="Đề ứng, hoàn ứng chi phí đi công trình, ứng lương">💸 Hoàn ứng</a>
   </div>
     <div class="pq-user" id="pqUser" role="button" tabindex="0" title="Người đang sử dụng — bấm để đổi tên"><i id="pqUserI">?</i><div><b id="pqUserN">Nhập tên</b><span>Người đang sử dụng</span></div></div>
   </aside>
@@ -1772,7 +1773,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-17b-hoanung';
+  var BUILD_ID = '2026-12-17c-hoanung';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -9598,7 +9599,7 @@
   }
 
   document.getElementById('tabs').addEventListener('click', function(e){
-    var t = e.target.closest('.tab'); if (!t) return; setView(t.getAttribute('data-view'));
+    var t = e.target.closest('.tab'); if (!t) return; if (t.getAttribute('data-href')){ location.href = t.getAttribute('data-href'); return; } setView(t.getAttribute('data-view'));
   });
   document.getElementById('deptBar').addEventListener('click', function(e){
     var b = e.target.closest('.dept-btn'); if (!b) return; setDept(b.getAttribute('data-dept'));
