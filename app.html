@@ -1681,6 +1681,7 @@
     <div class="tab-group" data-group="vattukho">Vật tư &amp; Kho</div>
     <div class="tab-group" data-group="kehoach">Kế hoạch</div>
     <div class="tab-group" data-group="sheets">Sheets tham khảo</div>
+    <a class="tab-group" data-group="hoanung" href="/hoanung/" style="text-decoration:none;display:block" title="Đề ứng, hoàn ứng chi phí đi công trình, ứng lương">💸 Hoàn ứng</a>
   </div>
     <div class="pq-user" id="pqUser" role="button" tabindex="0" title="Người đang sử dụng — bấm để đổi tên"><i id="pqUserI">?</i><div><b id="pqUserN">Nhập tên</b><span>Người đang sử dụng</span></div></div>
   </aside>
@@ -1732,7 +1733,7 @@
       if (A.token) x.setRequestHeader('Authorization', 'Bearer ' + A.token);
       x.send();
       var j = null; try{ j = JSON.parse(x.responseText); }catch(e){}
-      if (x.status === 200 && j && j.auth){ A.on = true; A.user = j.user; }
+      if (x.status === 200 && j && j.auth){ A.on = true; A.user = j.user; if (j.user && j.user.perm && j.user.perm.perms && j.user.perm.perms.hu_only && j.user.role !== 'owner'){ going = true; try{ window.stop(); }catch(e){} location.replace('/hoanung/'); } }
       else if (x.status === 401 && j && j.code === 'login'){ A.on = true; toLogin(!!A.token); }
       else if (x.status >= 500) waitServer();
     }catch(e){ waitServer(); }
@@ -1771,7 +1772,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-17a-dieuchinh';
+  var BUILD_ID = '2026-12-17b-hoanung';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào

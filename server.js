@@ -124,6 +124,7 @@ function readBody(req) {
 // Zalo Bot: nhan yeu cau xuat hang tu nhom vat tu (xem zalo.js)
 // Dang ky / dang nhap / lich su chinh sua (xem auth.js). Chua co tai khoan chu thi moi thu mo nhu cu.
 const auth = require('./auth.js')({ loadColl: loadColl, saveColl: saveColl, readBody: readBody, sendJson: sendJson, sendBytes: sendBytes, DATA_DIR: DATA_DIR });
+const hoanung = require('./hoanung.js')({ loadColl: loadColl, saveColl: saveColl, sendJson: sendJson, sendBytes: sendBytes, DATA_DIR: DATA_DIR }, auth);
 const zalo = require('./zalo.js')({ loadColl: loadColl, saveColl: saveColl, readBody: readBody, sendJson: sendJson, sendBytes: sendBytes, DATA_DIR: DATA_DIR, sessionOf: auth.sessionOf, authOn: auth.authOn });
 // File PDF gốc của đơn (hợp đồng / đơn hàng / bản vẽ): lưu trên đĩa dữ liệu, mở xem lại bất cứ lúc nào.
 // data/order_files/<mã đơn>/index.json + <id>.pdf. Trùng nội dung (cùng sha1) thì không lưu lại.
@@ -553,6 +554,7 @@ const server = http.createServer(function (req, res) {
       const g = auth.allow(req, p, method);
       if (!g.ok) return sendJson(res, g.status, { error: g.error, needLogin: g.status === 401, perm: !!g.perm });
     }
+    if (p.indexOf('/hoanung') === 0 || p.indexOf('/api/hu/') === 0) { if (await hoanung.handle(req, res, u, p, method)) return; }
 
     { const ma = p.match(/^\/api\/adjust\/([^/]+)$/); if (ma) return handleAdjust(req, res, decodeURIComponent(ma[1])); }
     { const mh = p.match(/^\/api\/hoso(?:\/([^/]+))?(?:\/([^/]+))?$/); if (mh) return handleHoso(req, res, u, mh[1] ? decodeURIComponent(mh[1]) : '', mh[2] ? decodeURIComponent(mh[2]) : '', method, false); }
@@ -639,7 +641,7 @@ const server = http.createServer(function (req, res) {
       const body = await readBody(req);
       const obj = JSON.parse(body);
       Object.keys(obj).forEach(function (n) { if (n !== 'sessions') saveColl(n, obj[n] || {}); });
-      auth.invalidate();
+      auth.invalidate(); hoanung.invalidate();
       return sendJson(res, 200, { ok: true, collections: Object.keys(obj) });
     }
 
