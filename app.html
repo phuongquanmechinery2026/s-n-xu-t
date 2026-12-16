@@ -1771,7 +1771,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-16i-bolr';
+  var BUILD_ID = '2026-12-17a-dieuchinh';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -7216,15 +7216,15 @@
       rows.push({type:'date', on: !!(dt && dt !== cur), date: dt || cur});
       items.forEach(function(it, i){
         if (used[i] && used[i].exact) rows.push({type:'keep', name:it.name, theirs:used[i].name});
-        else if (used[i]) rows.push({type:'add', on:false, near:it.name, name:used[i].name});
-        else rows.push({type:'cancel', on:false, name:it.name, inFile: !!parsed.names});
+        else if (used[i]){ rows.push({type:'add', on:true, near:it.name, name:used[i].name}); rows.push({type:'cancel', on:true, name:it.name, inFile:true, swap:true}); }
+        else rows.push({type:'cancel', on: !!parsed.names, name:it.name, inFile: !!parsed.names});
       });
       draw();
     }
     function draw(){
       $('#adjBody').innerHTML = rows.map(function(r, i){
         var chk = r.type==='keep' ? '' : '<input type="checkbox" data-r="'+i+'" style="width:19px;height:19px;"'+(r.on?' checked':'')+'>';
-        if (r.type==='add') return '<tr><td>'+chk+'</td>'+(r.near ? '<td style="color:#8a5300;font-weight:700;">Gần giống</td><td>'+esc(r.near)+'<div class="hint-txt">Tích nếu đây là hạng mục khác, cần thêm mới.</div></td>' : '<td style="color:#17693f;font-weight:700;">Thêm mới</td><td class="hint-txt">—</td>')+'<td><input class="pqd-inp" data-n="'+i+'" value="'+esc(r.name)+'" style="width:100%;" placeholder="Tên hạng mục"></td></tr>';
+        if (r.type==='add') return '<tr><td>'+chk+'</td>'+(r.near ? '<td style="color:#8a5300;font-weight:700;">Gần giống</td><td>'+esc(r.near)+'<div class="hint-txt">Đổi sang tên mới (hạng mục cũ ở dòng dưới sẽ bị bỏ). Bỏ tích nếu đây là hạng mục khác.</div></td>' : '<td style="color:#17693f;font-weight:700;">Thêm mới</td><td class="hint-txt">—</td>')+'<td><input class="pqd-inp" data-n="'+i+'" value="'+esc(r.name)+'" style="width:100%;" placeholder="Tên hạng mục"></td></tr>';
         if (r.type==='date') return '<tr><td>'+chk+'</td><td style="color:#8a5300;font-weight:700;">Ngày giao</td><td>'+(cur ? esc(fmtDate(cur)) : 'Chưa ghi')+'</td><td><input type="date" class="pqd-inp" data-d="'+i+'" value="'+esc(r.date)+'"></td></tr>';
         if (r.type==='keep') return '<tr><td></td><td class="hint-txt">Giữ nguyên</td><td>'+esc(r.name)+'</td><td class="hint-txt">'+esc(r.theirs)+'</td></tr>';
         return '<tr><td>'+chk+'</td><td style="color:#b3261e;font-weight:700;">'+(r.inFile ? 'Không còn' : 'Huỷ?')+'</td><td>'+esc(r.name)+'</td><td class="hint-txt">'+(r.inFile ? 'Không thấy trong file mới. Tích nếu muốn huỷ (không xoá).' : 'Tích nếu muốn huỷ (không xoá).')+'</td></tr>';
