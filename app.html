@@ -1643,6 +1643,7 @@
     </div>
     <button type="button" class="pq-mini-btn" id="pqNavMini" aria-label="Thu gọn hoặc mở rộng menu" title="Thu gọn / mở rộng menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg></button>
     <div class="dept-bar" id="deptBar"><span class="dept-lbl">Bộ phận:</span><button type="button" class="dept-btn active" data-dept="cokhi">Cơ khí</button><button type="button" class="dept-btn" data-dept="dien">Điện</button></div>
+    <a id="huLink" href="/hoanung/" title="Đề ứng, hoàn ứng chi phí đi công trình, ứng lương" style="display:flex;align-items:center;justify-content:center;gap:8px;margin:0 8px 8px;padding:9px 10px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap;"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M4 7h16v11H4zM4 11h16M8 15h3"/></svg>Hoàn ứng</a>
     <div class="tabs" id="tabs">
       <div class="tab active" data-view="dashboard" data-group="tongquan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 8h6V4h-6z"/></svg>Tổng quan</div>
       <div class="pq-navlbl" id="pqLblWork">Công việc</div>
@@ -1673,8 +1674,6 @@
       <div class="tab" data-view="nhatky" data-group="kehoach" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 9h1M12 9h4M8 13h1M12 13h4M8 17h1M12 17h4"/></svg>Nhật ký ngày</div>
       <div class="pq-navlbl">Tham khảo</div>
       <div class="tab" data-view="electric" data-group="sheets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg>Sheets tham khảo</div>
-      <div class="pq-navlbl">Văn phòng</div>
-      <div class="tab" data-view="hoanung" data-href="/hoanung/" title="Đề ứng, hoàn ứng chi phí đi công trình, ứng lương"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v11H4zM4 11h16M8 15h3"/></svg>Hoàn ứng</div>
     </div>
     <div class="tabs-groups" id="tabGroups">
     <div class="tab-group active" data-group="tongquan">Tổng quan</div>
@@ -1773,7 +1772,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-17c-hoanung';
+  var BUILD_ID = '2026-12-17d-hoanung';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
