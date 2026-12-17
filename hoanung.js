@@ -109,7 +109,6 @@ module.exports = function (ctx, auth) {
   }
   async function createAdvance(user, body) {
     const r = await rules();
-    if (user.role !== 'nv') throw forbidden('Chỉ nhân viên lập phiếu đề ứng');
     const v = await readAdvanceInput(body);
     return tx(async function (d) {
       const cfg = d.settings, open = sum(openAdvances(d, user.id));
@@ -128,7 +127,7 @@ module.exports = function (ctx, auth) {
     return tx(async function (d) {
       const a = getAdv(d, id);
       if (!a) throw notFound();
-      if (user.role !== 'nv' || a.emp_id !== user.id) throw forbidden();
+      if (a.emp_id !== user.id) throw forbidden();
       if (a.status !== 'tc') throw bad('Chỉ sửa được phiếu bị trả lại');
       const cfg = d.settings, open = sum(openAdvances(d, user.id, id));
       if (open + v.tien > cfg.han_muc) throw bad(await limitMessage(cfg, open), { code: 'han_muc', con_lai: Math.max(0, cfg.han_muc - open) });
@@ -144,6 +143,7 @@ module.exports = function (ctx, auth) {
       const a = getAdv(d, id);
       if (!a) throw notFound();
       if (['kt', 'gd'].indexOf(user.role) < 0 || a.status !== user.role) throw forbidden('Phiếu này không chờ bạn duyệt');
+      if (a.emp_id === user.id && !user.owner) throw forbidden('Không tự duyệt phiếu của mình, nhờ người khác duyệt');
       const cfg = d.settings;
       if (user.role === 'kt' && !a.ma_ct) throw bad('Gắn mã công trình trước khi duyệt', { code: 'ma_ct' });
       let tien = a.tien;
@@ -171,6 +171,7 @@ module.exports = function (ctx, auth) {
       const x = kind === 'TU' ? getAdv(d, id) : getSet(d, id);
       if (!x) throw notFound();
       if (['kt', 'gd'].indexOf(user.role) < 0 || x.status !== user.role) throw forbidden('Phiếu này không chờ bạn duyệt');
+      if (x.emp_id === user.id && !user.owner) throw forbidden('Không tự duyệt phiếu của mình, nhờ người khác duyệt');
       x.status = 'tc';
       addLog(d, id, user, 'Trả lại', note, true);
       return { id: id, status: 'tc' };
@@ -186,6 +187,7 @@ module.exports = function (ctx, auth) {
         const a = getAdv(d, id);
         if (!a) throw notFound();
         if (a.status !== 'tq') throw bad('Phiếu không ở bước chờ thủ quỹ');
+        if (a.emp_id === user.id && !user.owner) throw forbidden('Không tự xác nhận chi tiền phiếu của mình, nhờ người khác');
         a.status = 'xong'; a.paid_at = nowIso();
         addLog(d, id, user, 'Đã chi tiền');
         return { id: id, status: 'xong' };
@@ -193,6 +195,7 @@ module.exports = function (ctx, auth) {
       const s = getSet(d, id);
       if (!s) throw notFound();
       if (s.status !== 'tq') throw bad('Phiếu không ở bước chờ thủ quỹ');
+      if (s.emp_id === user.id && !user.owner) throw forbidden('Không tự xác nhận chi tiền phiếu của mình, nhờ người khác');
       const full = parts(d, s);
       const lbl = full.calc.chenh < 0 ? 'Đã thu lại tiền' : 'Đã chi tiền';
       s.status = 'xong'; s.paid_at = nowIso();
@@ -283,7 +286,6 @@ module.exports = function (ctx, auth) {
   }
   async function saveSettlement(user, id, body) {
     const r = await rules();
-    if (user.role !== 'nv') throw forbidden('Chỉ nhân viên lập phiếu hoàn ứng');
     const v = await readSettlementInput(body);
     const submit = body.action === 'submit';
     if (submit && !v.ngay_ve) throw bad('Nhập ngày về trước khi kết phiếu', { code: 'ngay_ve' });
@@ -335,7 +337,7 @@ module.exports = function (ctx, auth) {
     const out = await tx(async function (d) {
       const s = getSet(d, id);
       if (!s) throw notFound();
-      if (user.role !== 'nv' || s.emp_id !== user.id) throw forbidden();
+      if (s.emp_id !== user.id) throw forbidden();
       if (s.status !== 'nhap') throw bad('Chỉ xoá được phiếu đang cập nhật');
       const photos = (s.photos || []).map(function (p) { return p.url; });
       d.settlements = d.settlements.filter(function (x) { return x.id !== id; });
@@ -352,6 +354,7 @@ module.exports = function (ctx, auth) {
       const s = getSet(d, id);
       if (!s) throw notFound();
       if (['kt', 'gd'].indexOf(user.role) < 0 || s.status !== user.role) throw forbidden('Phiếu này không chờ bạn duyệt');
+      if (s.emp_id === user.id && !user.owner) throw forbidden('Không tự duyệt phiếu của mình, nhờ người khác duyệt');
       const isKt = user.role === 'kt';
       ['ma_ct', 'advance_ids', 'tien_di_nua', 'tien_ve_nua', 'nua_ok', 'pc_ok'].forEach(function (k) { if (b[k] !== undefined && !isKt) throw forbidden('Chỉ kế toán chỉnh mục này'); });
       const calc = parts(d, s).calc;
@@ -428,6 +431,7 @@ module.exports = function (ctx, auth) {
       const s = getSet(d, id);
       if (!s) throw notFound();
       if (['kt', 'gd'].indexOf(user.role) < 0 || s.status !== user.role) throw forbidden('Phiếu này không chờ bạn duyệt');
+      if (s.emp_id === user.id && !user.owner) throw forbidden('Không tự duyệt phiếu của mình, nhờ người khác duyệt');
       const pp = parts(d, s), expenses = pp.expenses, calc = pp.calc;
       if (user.role === 'kt' && !s.ma_ct) throw bad('Gắn mã công trình trước khi duyệt', { code: 'ma_ct' });
       const noReason = expenses.filter(function (e) { return e.bo && !String(e.bo_ly_do || '').trim(); });
@@ -465,7 +469,7 @@ module.exports = function (ctx, auth) {
   async function photoTarget(user, sid) {
     const s = getSet(db(), sid);
     if (!s) throw notFound();
-    if (user.role !== 'nv' || s.emp_id !== user.id) throw forbidden();
+    if (s.emp_id !== user.id) throw forbidden();
     if (['nhap', 'tc'].indexOf(s.status) < 0) throw bad('Phiếu đã gửi kế toán, không thêm ảnh được');
     if ((s.photos || []).length >= 30) throw bad('Mỗi phiếu tối đa 30 ảnh');
     return s;
@@ -507,7 +511,7 @@ module.exports = function (ctx, auth) {
   }
   async function deletePhoto(user, pid) {
     const f = await photoForView(user, pid);
-    if (user.role !== 'nv' || f.s.emp_id !== user.id || ['nhap', 'tc'].indexOf(f.s.status) < 0) throw forbidden();
+    if (f.s.emp_id !== user.id || ['nhap', 'tc'].indexOf(f.s.status) < 0) throw forbidden();
     const key = f.p.url;
     await tx(async function (d) { const x = findPhoto(d, pid); x.s.photos = x.s.photos.filter(function (p) { return p.id !== pid; }); });
     removePhotoFile(key);
@@ -557,8 +561,8 @@ module.exports = function (ctx, auth) {
   }
   async function listDocs(user, scope) {
     const r = await rules();
-    const d = db(), own = user.role === 'nv';
-    const want = function (x) { return (!own || x.emp_id === user.id) && (own || scope !== 'pending' || x.status === user.role); };
+    const d = db(), own = user.role === 'nv' || scope === 'mine';
+    const want = function (x) { return (!own || x.emp_id === user.id) && (own || scope !== 'pending' || (x.status === user.role && (x.emp_id !== user.id || !!user.owner))); };
     const cfg = d.settings, out = [];
     d.advances.filter(want).forEach(function (a) {
       const h = d.settlements.filter(function (s) { return s.status !== 'tc' && (s.advance_ids || []).indexOf(a.id) >= 0; })[0];
@@ -577,7 +581,12 @@ module.exports = function (ctx, auth) {
   function pendingCount(user) {
     const d = db();
     if (user.role === 'nv') return d.advances.filter(function (a) { return a.emp_id === user.id && a.status === 'tc'; }).length + d.settlements.filter(function (s) { return s.emp_id === user.id && s.status === 'tc'; }).length;
-    return d.advances.filter(function (a) { return a.status === user.role; }).length + d.settlements.filter(function (s) { return s.status === user.role; }).length;
+    const mineOk = function (x) { return x.emp_id !== user.id || !!user.owner; };
+    return d.advances.filter(function (a) { return a.status === user.role && mineOk(a); }).length + d.settlements.filter(function (s) { return s.status === user.role && mineOk(s); }).length;
+  }
+  function mineReturned(user) {
+    const d = db();
+    return d.advances.filter(function (a) { return a.emp_id === user.id && a.status === 'tc'; }).length + d.settlements.filter(function (s) { return s.emp_id === user.id && s.status === 'tc'; }).length;
   }
   function myDrafts(user) {
     return db().settlements.filter(function (s) { return s.emp_id === user.id && ['nhap', 'tc'].indexOf(s.status) >= 0; })
@@ -588,7 +597,7 @@ module.exports = function (ctx, auth) {
   async function payroll(user, month) {
     const r = await rules();
     if (!/^\d{4}-\d{2}$/.test(month || '')) throw bad('Tháng không hợp lệ');
-    const d = db(), own = user.role === 'nv';
+    const d = db(), own = user.role === 'nv' || user.role === 'tq';
     const S = d.settlements.filter(function (s) { return ['nhap', 'tc'].indexOf(s.status) < 0 && s.ngay_ve && String(s.ngay_ve).slice(0, 7) === month && (!own || s.emp_id === user.id); })
       .sort(function (a, b) { return nameOf(a.emp_id).localeCompare(nameOf(b.emp_id)) || byStr(a.ngay_ve, b.ngay_ve); });
     const held = {};
@@ -810,11 +819,11 @@ module.exports = function (ctx, auth) {
       const d = db();
       const bank = bankOf(d, user.id);
       return send(200, { me: Object.assign({}, user, { bank: bank }), settings: Object.assign({}, d.settings), cong_trinh: d.cong_trinh.slice().sort(function (a, b) { return byStr(a.ma, b.ma); }),
-        users: listUsers(user), pending: pendingCount(user), drafts: user.role === 'nv' ? myDrafts(user) : [],
-        open: user.role === 'nv' ? openAdvances(d, user.id) : [], banks: r.BANKS, today: r.todayVN() });
+        users: listUsers(user), pending: pendingCount(user), drafts: myDrafts(user), mine_tc: mineReturned(user),
+        open: openAdvances(d, user.id), banks: r.BANKS, today: r.todayVN() });
     }
     if (p === '/api/hu/me/bank' && method === 'PUT') { await setBank(user, user.id, await body()); return send(200, { ok: true }); }
-    if (p === '/api/hu/docs' && method === 'GET') return send(200, await listDocs(user, u.searchParams.get('scope') === 'pending' ? 'pending' : 'all'));
+    if (p === '/api/hu/docs' && method === 'GET') return send(200, await listDocs(user, ({ pending: 'pending', mine: 'mine' })[u.searchParams.get('scope')] || 'all'));
     if ((m = p.match(/^\/api\/hu\/docs\/([^/]+)$/)) && method === 'GET') return send(200, await getDoc(user, decodeURIComponent(m[1])));
     if ((m = p.match(/^\/api\/hu\/docs\/([^/]+)\/reject$/)) && method === 'POST') return send(200, await rejectDoc(user, decodeURIComponent(m[1]), await body()));
     if ((m = p.match(/^\/api\/hu\/docs\/([^/]+)\/pay$/)) && method === 'POST') return send(200, await payDoc(user, decodeURIComponent(m[1])));

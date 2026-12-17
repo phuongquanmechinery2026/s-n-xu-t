@@ -190,7 +190,7 @@ module.exports = function (ctx) {
     return Object.keys(U).map(function (k) { return U[k]; }).filter(function (u) { return u && u.status === 'active'; })
       .map(function (u) { return { username: u.username, name: u.name, role: huRoleOf(u) }; });
   }
-  function pub(u) { return { username: u.username, name: u.name, role: u.role, roleId: u.role === 'owner' ? 'owner' : effective(u).roleId, roleName: effective(u).roleName, regDept: u.regDept || '', status: u.status, createdAt: u.createdAt, lastLogin: u.lastLogin || 0, createdBy: u.createdBy || '' }; }
+  function pub(u) { return { username: u.username, name: u.name, role: u.role, roleId: u.role === 'owner' ? 'owner' : effective(u).roleId, roleName: effective(u).roleName, regDept: u.regDept || '', wantRole: u.wantRole || '', status: u.status, createdAt: u.createdAt, lastLogin: u.lastLogin || 0, createdBy: u.createdBy || '' }; }
   function denyMsg(e, what) { return 'Bạn không có quyền ' + what + ' (vai trò "' + e.roleName + '"). Nhờ anh Quốc cấp thêm quyền.'; }
   function permFor(req) { const s = req.nmsxUser || sessionOf(req); if (!s || s.role === 'owner') return null; return effective(users()[s.username]); }
   const DEPT_VN = { cokhi: 'Cơ khí', dien: 'Điện' };
@@ -437,7 +437,10 @@ module.exports = function (ctx) {
   async function handle(req, res, u, p, method) {
     const send = function (o) { ctx.sendJson(res, 200, o); return true; };
     if (p === '/api/auth/status' && method === 'GET') {
-      return send({ ok: true, hasOwner: authOn(), autoApprove: settings().autoApprove });
+      const RR = settings().roles;
+      // danh sach vai de nguoi dang ky chon (vai xin), chu nha may duyet sau
+      const regRoles = Object.keys(RR).filter(function (k) { return k !== 'xem' && k !== 'nv_tatca'; }).map(function (k) { return { id: k, name: RR[k].name }; });
+      return send({ ok: true, hasOwner: authOn(), autoApprove: settings().autoApprove, regRoles: regRoles, startRole: RR.congnhan ? RR.congnhan.name : '' });
     }
     if (p === '/api/auth/me' && method === 'GET') {
       if (!authOn()) return send({ ok: true, auth: false });
@@ -460,11 +463,13 @@ module.exports = function (ctx) {
       const first = !authOn();
       const salt = newSalt(), CF = settings(), dept = ['cokhi', 'dien', 'kho', 'khac'].indexOf(b.dept) >= 0 ? b.dept : 'khac';
       const auto = first || CF.autoApprove;
-      const rid = CF.defaultByDept[dept]; const roleId = CF.roles[rid] ? rid : (CF.roles.xem ? 'xem' : 'nv_tatca');
-      U[username] = { username: username, name: name, salt: salt, hash: hashPw(pw, salt), role: first ? 'owner' : 'user', roleId: first ? undefined : roleId, regDept: first ? '' : dept, status: auto ? 'active' : 'pending', createdAt: Date.now(), lastLogin: auto ? Date.now() : 0 };
+      // Dang ky moi: mac dinh vai Cong nhan (chi dung Hoan ung) cho den khi chu nha may xep vai; ghi lai vai nguoi do xin
+      const want = (typeof b.want === 'string' && CF.roles[b.want] && b.want !== 'xem' && b.want !== 'nv_tatca') ? b.want : '';
+      const rid = CF.defaultByDept[dept]; const roleId = CF.roles.congnhan ? 'congnhan' : (CF.roles[rid] ? rid : (CF.roles.xem ? 'xem' : 'nv_tatca'));
+      U[username] = { username: username, name: name, salt: salt, hash: hashPw(pw, salt), role: first ? 'owner' : 'user', roleId: first ? undefined : roleId, regDept: first ? '' : dept, wantRole: first ? '' : want, status: auto ? 'active' : 'pending', createdAt: Date.now(), lastLogin: auto ? Date.now() : 0 };
       saveUsers(); addFail('reg:' + ipOf(req));
       if (first) { const token = createSession(username, true, req); return send({ ok: true, owner: true, token: token, user: { username: username, name: name, role: 'owner' } }); }
-      if (auto) { const token = createSession(username, true, req); writeAudit({ t: Date.now(), u: username, n: name, op: 'đăng ký', c: 'auth', id: username, lb: 'Tự đăng ký (bộ phận ' + dept + ', vai trò ' + roleId + ')', ch: [] }); return send({ ok: true, auto: true, token: token, user: { username: username, name: name, role: 'user' } }); }
+      if (auto) { const token = createSession(username, true, req); writeAudit({ t: Date.now(), u: username, n: name, op: 'đăng ký', c: 'auth', id: username, lb: 'Tự đăng ký (vai trò ' + roleId + (want ? ', xin vai ' + want : '') + ')', ch: [] }); return send({ ok: true, auto: true, token: token, user: { username: username, name: name, role: 'user' } }); }
       return send({ ok: true, pending: true });
     }
     if (p === '/api/auth/login' && method === 'POST') {

@@ -1772,7 +1772,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-17d-hoanung';
+  var BUILD_ID = '2026-12-17e-vaixin';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -12978,7 +12978,7 @@
       Promise.all([auApi('/api/auth/users'), auApi('/api/auth/roles')]).then(function(rr){
         var j = rr[0], ROLES = rr[1].ok ? rr[1].roles : {};
         if (!j.ok){ $('auUList').textContent = j.error||'Không tải được.'; return; }
-        var roleCell = function(x){ if (x.role==='owner') return '<span class="pqd-cap">Chủ</span>'; return '<select class="pqd-inp" data-aurole="'+esc(x.username)+'" style="width:auto;max-width:190px;">'+Object.keys(ROLES).map(function(id){ return '<option value="'+esc(id)+'"'+(id===x.roleId?' selected':'')+'>'+esc(ROLES[id].name)+'</option>'; }).join('')+'</select>'; };
+        var roleCell = function(x){ if (x.role==='owner') return '<span class="pqd-cap">Chủ</span>'; return '<select class="pqd-inp" data-aurole="'+esc(x.username)+'" style="width:auto;max-width:190px;">'+Object.keys(ROLES).map(function(id){ return '<option value="'+esc(id)+'"'+(id===x.roleId?' selected':'')+'>'+esc(ROLES[id].name)+'</option>'; }).join('')+'</select>'+((x.wantRole && x.wantRole!==x.roleId && ROLES[x.wantRole]) ? '<div style="font-size:12px;color:#b45309;margin-top:3px">Xin vai: <b>'+esc(ROLES[x.wantRole].name)+'</b></div>' : ''); };
         var h = '<div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th>Họ tên</th><th>Tên đăng nhập</th><th>Vai trò</th><th>Trạng thái</th><th>Đăng nhập gần nhất</th><th></th></tr></thead><tbody>';
         j.users.forEach(function(x){
           var st = AU_ST[x.status] || [x.status,''];
