@@ -94,7 +94,45 @@ module.exports = function (ctx, auth) {
     const r = await rules();
     return 'Vượt hạn mức ' + r.vnd(cfg.han_muc) + '. Chỉ còn ứng được ' + r.vnd(Math.max(0, cfg.han_muc - open)) + ', hoặc làm hoàn ứng trước';
   }
-  async function autoMa(d, text) { const r = await rules(); const m = r.matchCongTrinh(text, d.cong_trinh.filter(function (c) { return c.active !== false; })); return m ? m.ma : null; }
+  // Danh mục công trình = danh mục riêng của Hoàn ứng + mã đơn hàng của web Nhà máy (collection "orders").
+  // Mã đơn hàng (ví dụ 2026-058) dùng luôn làm mã công trình, tên lấy dòng đầu "Thông tin khách hàng".
+  let ORD_CACHE = { at: 0, list: [] };
+  function ordersCt() {
+    if (Date.now() - ORD_CACHE.at < 60000) return ORD_CACHE.list;
+    let O = {};
+    try { O = ctx.loadColl('orders') || {}; } catch (e) { O = {}; }
+    const seen = {}, out = [];
+    Object.keys(O).forEach(function (k) {
+      const o = O[k];
+      if (!o || o.legacy || !o.code) return;
+      const ma = String(o.code).trim();
+      if (!ma || seen[ma]) return;
+      const ten = String(o.customerInfo || o.title || '').split(/[\r\n]+/).map(function (x) { return x.trim(); }).filter(Boolean)[0] || ('Đơn hàng ' + ma);
+      seen[ma] = 1;
+      out.push({ ma: ma, ten: ten.replace(/\s+/g, ' ').slice(0, 120), active: true, nguon: 'nmsx' });
+    });
+    out.sort(function (a, b) { return a.ma < b.ma ? 1 : a.ma > b.ma ? -1 : 0; });
+    ORD_CACHE = { at: Date.now(), list: out };
+    return out;
+  }
+  function allCt(d) {
+    const own = d.cong_trinh.map(function (c) { return Object.assign({ active: true }, c); });
+    const has = {}; own.forEach(function (c) { has[c.ma] = 1; });
+    return own.concat(ordersCt().filter(function (c) { return !has[c.ma]; }));
+  }
+  const ctExists = function (d, ma) { return allCt(d).some(function (c) { return c.ma === ma; }); };
+  // Nhiều mã công trình trong 1 phiếu: lưu "2026-058, 2026-059"
+  function normMa(d, v) {
+    if (!v) return null;
+    const out = [];
+    String(v).split(/\s*[,;]\s*/).map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (m) {
+      if (!ctExists(d, m)) throw bad('Mã công trình ' + m + ' không có trong danh mục');
+      if (out.indexOf(m) < 0) out.push(m);
+    });
+    return out.length ? out.join(', ') : null;
+  }
+
+  async function autoMa(d, text) { const r = await rules(); const m = r.matchCongTrinh(text, allCt(d).filter(function (c) { return c.active !== false; })); return m ? m.ma : null; }
 
   /* ---------- De ung ---------- */
   async function readAdvanceInput(b) {
@@ -145,7 +183,6 @@ module.exports = function (ctx, auth) {
       if (['kt', 'gd'].indexOf(user.role) < 0 || a.status !== user.role) throw forbidden('Phiếu này không chờ bạn duyệt');
       if (a.emp_id === user.id && !user.owner) throw forbidden('Không tự duyệt phiếu của mình, nhờ người khác duyệt');
       const cfg = d.settings;
-      if (user.role === 'kt' && !a.ma_ct) throw bad('Gắn mã công trình trước khi duyệt', { code: 'ma_ct' });
       let tien = a.tien;
       if (body.tien !== undefined && body.tien !== null && body.tien !== '') { tien = r.toInt(body.tien); if (!tien) throw bad('Nhập số tiền duyệt'); }
       if (tien !== a.tien) {
@@ -204,15 +241,14 @@ module.exports = function (ctx, auth) {
     });
   }
   async function setMaCongTrinh(user, id, ma) {
-    if (user.role !== 'kt') throw forbidden('Chỉ kế toán gắn mã công trình');
+    if (['kt', 'gd'].indexOf(user.role) < 0 && !user.owner) throw forbidden('Chỉ kế toán, Giám Đốc hoặc quản lý gắn mã công trình');
     const kind = kindOf(id);
     if (!kind) throw notFound();
     return tx(async function (d) {
       const x = kind === 'TU' ? getAdv(d, id) : getSet(d, id);
       if (!x) throw notFound();
-      if (x.status !== 'kt') throw bad('Chỉ gắn mã ở bước kế toán duyệt');
-      const v = ma ? String(ma) : null;
-      if (v && !d.cong_trinh.some(function (c) { return c.ma === v; })) throw bad('Mã công trình không có trong danh mục');
+      if (x.status === 'nhap') throw bad('Phiếu nháp chưa gửi, chưa gắn mã được');
+      const v = normMa(d, ma);
       if ((x.ma_ct || null) === v) return { id: id };
       const old = x.ma_ct; x.ma_ct = v;
       addLog(d, id, user, v ? 'Gắn mã công trình ' + v : 'Bỏ mã công trình ' + old, '', !v);
@@ -359,8 +395,7 @@ module.exports = function (ctx, auth) {
       ['ma_ct', 'advance_ids', 'tien_di_nua', 'tien_ve_nua', 'nua_ok', 'pc_ok'].forEach(function (k) { if (b[k] !== undefined && !isKt) throw forbidden('Chỉ kế toán chỉnh mục này'); });
       const calc = parts(d, s).calc;
       if (b.ma_ct !== undefined) {
-        const v = b.ma_ct ? String(b.ma_ct) : null;
-        if (v && !d.cong_trinh.some(function (c) { return c.ma === v; })) throw bad('Mã công trình không có trong danh mục');
+        const v = normMa(d, b.ma_ct);
         if ((s.ma_ct || null) !== v) { const old = s.ma_ct; s.ma_ct = v; addLog(d, id, user, v ? 'Gắn mã công trình ' + v : 'Bỏ mã công trình ' + old, '', !v); }
       }
       if (Array.isArray(b.advance_ids)) {
@@ -433,7 +468,6 @@ module.exports = function (ctx, auth) {
       if (['kt', 'gd'].indexOf(user.role) < 0 || s.status !== user.role) throw forbidden('Phiếu này không chờ bạn duyệt');
       if (s.emp_id === user.id && !user.owner) throw forbidden('Không tự duyệt phiếu của mình, nhờ người khác duyệt');
       const pp = parts(d, s), expenses = pp.expenses, calc = pp.calc;
-      if (user.role === 'kt' && !s.ma_ct) throw bad('Gắn mã công trình trước khi duyệt', { code: 'ma_ct' });
       const noReason = expenses.filter(function (e) { return e.bo && !String(e.bo_ly_do || '').trim(); });
       if (noReason.length) throw bad('Ghi lý do không duyệt cho khoản "' + (noReason[0].ten || 'chi phí') + '"', { code: 'bo_ly_do', expense_id: noReason[0].id });
       if (user.role === 'kt') {
@@ -607,7 +641,7 @@ module.exports = function (ctx, auth) {
       const u = unsettledMap[a.emp_id] || (unsettledMap[a.emp_id] = { emp_id: a.emp_id, emp_name: nameOf(a.emp_id), tien: 0, n: 0 });
       u.tien += a.tien; u.n++;
     });
-    const cts = d.cong_trinh, byEmp = {}, byCt = {}, tickets = [];
+    const cts = allCt(d), byEmp = {}, byCt = {}, tickets = [];
     const empBlank = function (id, name) { return { emp_id: id, name: name, n: 0, days: 0, phucap: 0, cong: 0, chi: 0, done: 0, tam_ung_chua_hoan: 0 }; };
     S.forEach(function (s) {
       const lk = (s.advance_ids || []).map(function (aid) { const a = getAdv(d, aid); return a ? { tien: a.tien } : null; }).filter(Boolean);
@@ -698,7 +732,7 @@ module.exports = function (ctx, auth) {
         cur.ma = newMa; cur.ten = ten; cur.active = active;
         if (newMa !== ma) { d.advances.forEach(function (a) { if (a.ma_ct === ma) a.ma_ct = newMa; }); d.settlements.forEach(function (s) { if (s.ma_ct === ma) s.ma_ct = newMa; }); }
       } else {
-        if (d.cong_trinh.some(function (c) { return c.ma === newMa; })) throw bad('Mã công trình đã có');
+        if (ctExists(d, newMa)) throw bad('Mã công trình đã có (trùng danh mục hoặc mã đơn hàng Nhà máy)');
         d.cong_trinh.push({ ma: newMa, ten: ten, active: active });
       }
       return d.cong_trinh.slice().sort(function (a, b) { return byStr(a.ma, b.ma); });
@@ -818,7 +852,7 @@ module.exports = function (ctx, auth) {
     if (p === '/api/hu/bootstrap' && method === 'GET') {
       const d = db();
       const bank = bankOf(d, user.id);
-      return send(200, { me: Object.assign({}, user, { bank: bank }), settings: Object.assign({}, d.settings), cong_trinh: d.cong_trinh.slice().sort(function (a, b) { return byStr(a.ma, b.ma); }),
+      return send(200, { me: Object.assign({}, user, { bank: bank }), settings: Object.assign({}, d.settings), cong_trinh: d.cong_trinh.slice().sort(function (a, b) { return byStr(a.ma, b.ma); }).concat(allCt(d).slice(d.cong_trinh.length)),
         users: listUsers(user), pending: pendingCount(user), drafts: myDrafts(user), mine_tc: mineReturned(user),
         open: openAdvances(d, user.id), banks: r.BANKS, today: r.todayVN() });
     }

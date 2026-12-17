@@ -135,7 +135,10 @@ export const shortCode = (id) => { // 26.TMT.HU-0001 -> "26 TMT HU0001"
 export const matchCongTrinh = (text, list) => {
   const k = noDau(text);
   if (!k) return null;
-  return (list || []).find((c) => c.active !== false && noDau(c.ten) === k) || null;
+  const L = (list || []).filter((c) => c.active !== false);
+  // Khớp đúng tên, hoặc gõ mã công trình (mã đơn hàng Nhà máy, ví dụ 2026-058) ở đầu
+  return L.find((c) => noDau(c.ten) === k)
+    || L.find((c) => { const m = noDau(c.ma); return m && (k === m || k.startsWith(m + ' ')); }) || null;
 };
 
 // ---------- Tính tiền phiếu hoàn ứng ----------
