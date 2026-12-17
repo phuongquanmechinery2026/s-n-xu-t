@@ -1784,6 +1784,23 @@
   table.gcx-tb th,table.gcx-tb td{border:1px solid var(--border);padding:4px 10px;text-align:left;font-size:12.5px;}
   table.gcx-tb th{background:var(--surface-2);font-weight:600;}
     tr.mat-skip{display:none!important;}
+  /* 18k: Tiến độ cơ khí giãn kín bề ngang, chữ to hơn khi xem màn lớn / TV */
+  .tdck .tdall,.tdck .tdall.one{width:100%;max-width:none!important;}
+  .tdck .tdit,.tdck .tdit.one{width:100%;}
+  .tdck tr.det .tdit.one{width:100%;}
+  .tdck .gcsum{grid-template-columns:repeat(auto-fit,minmax(260px,1fr));}
+  table.gcx-tb{width:100%!important;}
+  .tdck .tdit td.nm{min-width:260px;}
+  @media (min-width:1500px){
+    .tdck .tdall td.o span,.tdck .tdall td.o small{font-size:14px;}
+    .tdck .tdall .tdc{min-height:64px;padding:8px 12px;font-size:15px;}
+    .tdck .tdall .tdc b{font-size:19px;}
+    .tdck .tdit td,.tdck .tdit th{font-size:15.5px;}
+    .tdck .tdit tr.grp b{font-size:17px;}
+    .tdck .gcsum .t{font-size:15px;} .tdck .gcsum .n b{font-size:36px;} .tdck .gcsum .n small,.tdck .gcsum .sub{font-size:13.5px;}
+    table.gcx-tb th,table.gcx-tb td{font-size:14.5px;padding:6px 12px;}
+    .tdck .tdchips button{font-size:14px;padding:5px 14px;}
+  }
   .lich-need{display:block;font-weight:800;font-size:16px;color:var(--text);line-height:1.5;}
   .lich-need .lich-what{font-weight:600;font-size:14px;color:var(--text-muted);}
 .lich-names{display:block;font-weight:500;font-size:12.5px;color:var(--text-muted);margin-top:2px;line-height:1.5;}
@@ -1946,7 +1963,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-18j-fiori';
+  var BUILD_ID = '2026-12-18k-fiori';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
