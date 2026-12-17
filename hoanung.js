@@ -68,6 +68,8 @@ module.exports = function (ctx, auth) {
   const kindOf = function (id) { return /\.TU-\d+$/.test(id) ? 'TU' : /\.HU-\d+$/.test(id) ? 'HU' : null; };
   // Thiet lap (cai dat cong ty, danh muc cong trinh, tai khoan ngan hang nhan vien): ke toan hoac chu nha may
   const isAdmin = function (user) { return user.role === 'kt' || !!user.owner; };
+  // Lich su nguoi dung: chu nha may + nguoi duoc chu cho xem (settings.xem_lich_su)
+  const canAudit = function (user, d) { return !!user.owner || ((d || db()).settings.xem_lich_su || []).indexOf(user.id) >= 0; };
   const canView = function (user, empId) { return user.role !== 'nv' || user.id === empId; };
   const getAdv = function (d, id) { return d.advances.filter(function (a) { return a.id === id; })[0] || null; };
   const getSet = function (d, id) { return d.settlements.filter(function (s) { return s.id === id; })[0] || null; };
@@ -683,7 +685,13 @@ module.exports = function (ctx, auth) {
     if (bin && !/^\d{6}$/.test(bin)) throw bad('Ngân hàng không hợp lệ');
     if (no && !/^[0-9A-Za-z]{4,20}$/.test(no)) throw bad('Số tài khoản chỉ gồm chữ số, 4 đến 20 ký tự');
     if (!auth.huUsers().some(function (u) { return u.username === userId; })) throw notFound('Không tìm thấy người dùng');
-    await tx(async function (d) { d.bank[userId] = { bank_bin: bin, account_no: no }; });
+    await tx(async function (d) {
+      const old = d.bank[userId] || {};
+      if ((old.bank_bin || '') === bin && (old.account_no || '') === no) return;
+      d.bank[userId] = { bank_bin: bin, account_no: no };
+      const tail = no ? '…' + no.slice(-4) : 'trống';
+      addLog(d, 'TAI-KHOAN', actor, 'Sửa tài khoản ngân hàng của ' + nameOf(userId), 'Số tài khoản ' + tail);
+    });
   }
   async function updateUser(actor, userId, body) {
     if (!isAdmin(actor)) throw forbidden();
@@ -712,6 +720,11 @@ module.exports = function (ctx, auth) {
       const ch = [];
       if (v.nguong !== cur.nguong) ch.push('Ngưỡng ' + r.vnd(cur.nguong) + ' → ' + r.vnd(v.nguong));
       if (v.han_muc !== cur.han_muc) ch.push('Hạn mức ' + r.vnd(cur.han_muc) + ' → ' + r.vnd(v.han_muc));
+      if (v.ten_cty !== cur.ten_cty) ch.push('Tên công ty');
+      if (v.mst !== cur.mst) ch.push('MST');
+      if (v.dia_chi !== cur.dia_chi) ch.push('Địa chỉ');
+      if (v.cty_bank_bin !== cur.cty_bank_bin || v.cty_account_no !== cur.cty_account_no || v.cty_account_name !== cur.cty_account_name) ch.push('Tài khoản công ty');
+      v.xem_lich_su = cur.xem_lich_su || [];
       if (ch.length) addLog(d, 'CAI-DAT', actor, 'Sửa cài đặt', ch.join('; '));
       return Object.assign({}, v);
     });
@@ -729,15 +742,89 @@ module.exports = function (ctx, auth) {
         const cur = d.cong_trinh.filter(function (c) { return c.ma === ma; })[0];
         if (!cur) throw notFound('Không tìm thấy mã công trình');
         if (newMa !== ma && d.cong_trinh.some(function (c) { return c.ma === newMa; })) throw bad('Mã công trình đã có');
+        if (cur.ma !== newMa || cur.ten !== ten || cur.active !== active) addLog(d, 'DANH-MUC', actor, 'Sửa công trình ' + ma, (newMa !== ma ? 'Mã → ' + newMa + '; ' : '') + ten + (active ? '' : ' (ngưng dùng)'));
         cur.ma = newMa; cur.ten = ten; cur.active = active;
         if (newMa !== ma) { d.advances.forEach(function (a) { if (a.ma_ct === ma) a.ma_ct = newMa; }); d.settlements.forEach(function (s) { if (s.ma_ct === ma) s.ma_ct = newMa; }); }
       } else {
         if (ctExists(d, newMa)) throw bad('Mã công trình đã có (trùng danh mục hoặc mã đơn hàng Nhà máy)');
         d.cong_trinh.push({ ma: newMa, ten: ten, active: active });
+        addLog(d, 'DANH-MUC', actor, 'Thêm công trình ' + newMa, ten);
       }
       return d.cong_trinh.slice().sort(function (a, b) { return byStr(a.ma, b.ma); });
     });
   }
+  /* ---------- Lich su nguoi dung ---------- */
+  function auditCat(l) {
+    const a = l.action || '';
+    if (/mã công trình/.test(a)) return 'ma';
+    if (['CAI-DAT', 'DANH-MUC', 'TAI-KHOAN', 'QUYEN'].indexOf(l.doc_id) >= 0) return 'caidat';
+    if (/^Trả lại/.test(a)) return 'tralai';
+    if (/^Đã (chi|thu)/.test(a)) return 'chi';
+    if (/^(Lập phiếu|Kết phiếu|Sửa và gửi|Cập nhật chi phí|Thêm ảnh|Xoá phiếu)/.test(a)) return 'lap';
+    return 'duyet';
+  }
+  function vnDate(iso) { return new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 10); }
+  function auditRows(user, q) {
+    const d = db();
+    if (!canAudit(user, d)) throw forbidden('Chỉ chủ nhà máy và người được cho phép xem lịch sử người dùng');
+    const proj = {};
+    d.advances.concat(d.settlements).forEach(function (x) { proj[x.id] = { proj: x.proj_text || '', ma: x.ma_ct || '', emp: x.emp_id }; });
+    const from = /^\d{4}-\d\d-\d\d$/.test(q.from || '') ? q.from : '', to = /^\d{4}-\d\d-\d\d$/.test(q.to || '') ? q.to : '';
+    const k = String(q.q || '').trim().toLowerCase();
+    const rows = [];
+    for (let i = d.logs.length - 1; i >= 0 && rows.length < 3000; i--) {
+      const l = d.logs[i], day = vnDate(l.at), cat = auditCat(l), pj = proj[l.doc_id] || {};
+      if (from && day < from) continue;
+      if (to && day > to) continue;
+      if (q.who && l.who_user_id !== q.who) continue;
+      if (q.cat && cat !== q.cat) continue;
+      const row = { id: l.id, at: l.at, who: l.who_user_id, who_name: l.who_name || nameOf(l.who_user_id), who_role: l.who_role, action: l.action, note: l.note || '', neg: !!l.is_negative,
+        doc_id: kindOf(l.doc_id) ? l.doc_id : null, proj: pj.proj || '', ma_ct: pj.ma || '', emp_name: pj.emp ? nameOf(pj.emp) : '', cat: cat };
+      if (k && (row.action + ' ' + row.note + ' ' + (row.doc_id || '') + ' ' + row.proj + ' ' + row.ma_ct + ' ' + row.who_name + ' ' + row.emp_name).toLowerCase().indexOf(k) < 0) continue;
+      rows.push(row);
+    }
+    rows.sort(function (a, b) { return byStr(b.at, a.at) || (b.id - a.id); });
+    const seen = {}, users = [];
+    d.logs.forEach(function (l) { if (l.who_user_id && !seen[l.who_user_id]) { seen[l.who_user_id] = 1; users.push({ id: l.who_user_id, name: l.who_name || nameOf(l.who_user_id) }); } });
+    users.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    return { rows: rows, users: users, more: rows.length >= 3000 };
+  }
+  async function auditXlsx(data, cfg, q) {
+    const RN = { nv: 'Nhân viên', kt: 'Kế toán', gd: 'Giám Đốc', tq: 'Thủ quỹ', he_thong: 'Hệ thống' };
+    const tm = function (iso) { const x = new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString(); return x.slice(11, 16) + ' ' + x.slice(8, 10) + '/' + x.slice(5, 7) + '/' + x.slice(0, 4); };
+    const rows = [[{ v: cfg.ten_cty, s: 1 }], [{ v: 'Lịch sử người dùng — Hoàn ứng' + (q.from || q.to ? ' (' + (q.from || '…') + ' đến ' + (q.to || '…') + ')' : ''), s: 6 }], [],
+      ['Thời gian', 'Người', 'Vai', 'Thao tác', 'Ghi chú', 'Phiếu', 'Nhân viên của phiếu', 'Mã CT', 'Công trình'].map(function (l) { return { v: l, s: 2 }; })];
+    data.rows.forEach(function (x) { rows.push([tm(x.at), x.who_name, RN[x.who_role] || x.who_role, x.action, x.note, x.doc_id || '', x.emp_name, x.ma_ct, x.proj]); });
+    const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE9EEF5"/></patternFill></fill></fills>' +
+      '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+      '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+    return zip([
+      { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>' },
+      { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Lịch sử" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+      { name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+      { name: 'xl/styles.xml', data: styles },
+      { name: 'xl/worksheets/sheet1.xml', data: sheetXml(rows, [18, 22, 12, 40, 36, 18, 22, 16, 40]) }
+    ]);
+  }
+  async function setAuditViewers(user, ids) {
+    if (!user.owner) throw forbidden('Chỉ chủ nhà máy chọn người xem lịch sử');
+    const all = auth.huUsers().map(function (u) { return u.username; });
+    const want = (Array.isArray(ids) ? ids : []).map(String).filter(function (x, i, a) { return all.indexOf(x) >= 0 && a.indexOf(x) === i; });
+    return tx(async function (d) {
+      const old = d.settings.xem_lich_su || [];
+      d.settings.xem_lich_su = want;
+      const add = want.filter(function (x) { return old.indexOf(x) < 0; }), rem = old.filter(function (x) { return want.indexOf(x) < 0; });
+      if (add.length || rem.length) addLog(d, 'QUYEN', user, 'Sửa người xem lịch sử', (add.length ? 'Thêm: ' + add.map(nameOf).join(', ') : '') + (add.length && rem.length ? '; ' : '') + (rem.length ? 'Bỏ: ' + rem.map(nameOf).join(', ') : ''));
+      return { xem_lich_su: want };
+    });
+  }
+
   async function suggestNextMa() {
     const r = await rules();
     const y = r.todayVN().slice(2, 4);
@@ -854,7 +941,7 @@ module.exports = function (ctx, auth) {
       const bank = bankOf(d, user.id);
       return send(200, { me: Object.assign({}, user, { bank: bank }), settings: Object.assign({}, d.settings), cong_trinh: d.cong_trinh.slice().sort(function (a, b) { return byStr(a.ma, b.ma); }).concat(allCt(d).slice(d.cong_trinh.length)),
         users: listUsers(user), pending: pendingCount(user), drafts: myDrafts(user), mine_tc: mineReturned(user),
-        open: openAdvances(d, user.id), banks: r.BANKS, today: r.todayVN() });
+        open: openAdvances(d, user.id), banks: r.BANKS, today: r.todayVN(), audit: canAudit(user, d) });
     }
     if (p === '/api/hu/me/bank' && method === 'PUT') { await setBank(user, user.id, await body()); return send(200, { ok: true }); }
     if (p === '/api/hu/docs' && method === 'GET') return send(200, await listDocs(user, ({ pending: 'pending', mine: 'mine' })[u.searchParams.get('scope')] || 'all'));
@@ -908,6 +995,16 @@ module.exports = function (ctx, auth) {
     if (p === '/api/hu/cong-trinh/next' && method === 'GET') { if (!isAdmin(user)) throw forbidden(); return send(200, { ma: await suggestNextMa() }); }
     if ((m = p.match(/^\/api\/hu\/cong-trinh\/([^/]+)$/)) && method === 'PUT') return send(200, await upsertCongTrinh(user, decodeURIComponent(m[1]), await body()));
     if (p === '/api/hu/users' && method === 'GET') return send(200, listUsers(user));
+    if ((p === '/api/hu/audit' || p === '/api/hu/audit.xlsx') && method === 'GET') {
+      const q = { from: u.searchParams.get('from') || '', to: u.searchParams.get('to') || '', who: u.searchParams.get('who') || '', cat: u.searchParams.get('cat') || '', q: u.searchParams.get('q') || '' };
+      const data = auditRows(user, q);
+      if (p === '/api/hu/audit') return send(200, data);
+      const buf = await auditXlsx(data, db().settings, q);
+      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="lich-su-nguoi-dung.xlsx"', 'Content-Length': buf.length });
+      return res.end(buf);
+    }
+    if (p === '/api/hu/audit-viewers' && method === 'GET') { if (!user.owner) throw forbidden(); return send(200, { xem_lich_su: db().settings.xem_lich_su || [] }); }
+    if (p === '/api/hu/audit-viewers' && method === 'PUT') return send(200, await setAuditViewers(user, (await body()).ids));
     if ((m = p.match(/^\/api\/hu\/users\/([^/]+)$/)) && method === 'PUT') { await updateUser(user, decodeURIComponent(m[1]), await body()); return send(200, { ok: true }); }
     throw HttpError(404, 'Không có API này');
   }
