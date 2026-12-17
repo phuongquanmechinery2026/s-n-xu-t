@@ -1770,6 +1770,11 @@
   html.pq-m body #qaBtn{bottom:92px;}
   html.pq-m div:has(>#nmsxDlBackup){bottom:92px!important;}
   html.pq-m .panel,html.pq-m .pqt8-c{border-radius:24px;}
+  /* 18f: nhãn nhóm menu (Đơn hàng, Vật tư & Kho...) màu sáng dễ nhìn */
+  html:not(.pq-m) .pq-side .pq-navlbl{color:#0a4fa8;background:#e8f1fd;border-radius:6px;font-weight:700;padding:5px 10px;margin:10px 4px 4px;}
+  html:not(.pq-m) .pq-side .pq-navlbl:first-child{margin-top:0;}
+  html.pq-nav-mini:not(.pq-m) .pq-navlbl{background:var(--border);}
+  .lich-names{display:block;font-weight:500;font-size:12.5px;color:var(--text-muted);margin-top:2px;line-height:1.5;}
   /* ---- Vật tư / Kho / Kế hoạch theo mẫu: tiêu đề trang, bảng Kế hoạch, thẻ số liệu nhạt ---- */
   .pq-ph{display:flex;align-items:center;gap:8px;margin:0 0 12px;}
   .pq-ph h1{font-size:20px;line-height:28px;margin:0;font-weight:700;}
@@ -1929,7 +1934,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-18e-fiori';
+  var BUILD_ID = '2026-12-18g-fiori';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2946,7 +2951,7 @@
   }
   // 17h: tổng đơn / hạng mục / tờ gia công và số chưa xong (đếm theo đúng bộ lọc Tiện/Phay/Laser nếu đang chọn)
   function tdckGcSum(f){
-    var o1 = 0, o0 = 0, i1 = 0, i0 = 0, idang = 0, ilock = 0, j1 = 0, j0 = 0;
+    var o1 = 0, o0 = 0, i1 = 0, i0 = 0, idang = 0, ilock = 0, j1 = 0, j0 = 0, b0 = 0;
     tdckOrders().forEach(function(o){
       var its = tdckItems(o).filter(function(i){ return !i.hold; });
       if (f==='tien'||f==='phay'||f==='laser') its = its.filter(function(i){ return i.gc.loai.indexOf(f) >= 0; });
@@ -2955,6 +2960,7 @@
       var left = its.filter(function(i){ return i.gc.st !== 'xong'; });
       if (left.length) o0++;
       i1 += its.length; i0 += left.length;
+      its.forEach(function(i){ if (!(i.tk && i.tk.ok)) b0++; });
       left.forEach(function(i){ if (i.gc.st === 'dang') idang++; else if (i.gc.st === 'lock') ilock++; });
       (o.gcJobs || []).forEach(function(j){ if (!j) return; j1++; if (gcRes(j) !== 'xong') j0++; });
     });
@@ -2966,6 +2972,7 @@
     var nm = f==='tien' ? ' (Tiện)' : f==='phay' ? ' (Phay)' : f==='laser' ? ' (Laser)' : '';
     return '<div class="gcsum">'+
       box('main', '🔧 Đơn gia công'+nm, o1, o0, '') +
+      (!nm ? box('', '📐 Bản vẽ thiết kế', i1, b0, 'chưa có bản vẽ: '+b0+' hạng mục') : '') +
       box('', 'Hạng mục gia công'+nm, i1, i0, (idang ? idang+' đang làm' : '')+(idang && ilock ? ' · ' : '')+(ilock ? ilock+' chờ bản vẽ' : '')) +
       (j1 && !nm ? box('', 'Tờ GC Phay/Tiện', j1, j0, '') : '') +
       '</div>';
@@ -3112,11 +3119,12 @@
   // Lịch tháng: hạn từng công đoạn + ngày giao
   function tdckEvents(){
     var f = 'all', st = 'all', ev = {};
-    function add(date, o, kind, label, done){
+    function add(date, o, kind, label, done, nm){
       if (!date) return;
       var day = ev[date] = ev[date] || {}, k = o.id+'|'+kind;
       var e = day[k] = day[k] || {o:o, kind:kind, label:label, n:0, done:true};
       e.n++; if (!done) e.done = false;
+      if (nm){ (e.names = e.names || []).push(nm); }
     }
     tdckOrders().forEach(function(o){
       var items = tdckItems(o);
@@ -3126,7 +3134,7 @@
         if (f!=='all' && key!==st) return;
         if (key==='vt' || key==='son'){ var h = tdckHead(o,key,items); add(h.dl, o, key, s[1], h.st==='xong'); return; }
         var list = tdckPick(items, f, false).filter(function(i){ return !i.hold && !(key!=='tk' && i.done); });
-        list.forEach(function(i){ add(i[key].dl, o, key, s[1], key==='tk' ? i.tk.ok : i[key].st==='xong'); });
+        list.forEach(function(i){ add(i[key].dl, o, key, s[1], key==='tk' ? i.tk.ok : i[key].st==='xong', i.name); });
       });
     });
     return ev;
@@ -4601,7 +4609,7 @@
     html += '<button class="btn btn-sm" data-lich-nav="0">Về tháng này</button>';
     html += '<span style="margin-left:auto"><button class="btn btn-sm" data-lich-meet="1">📺 Chiếu phòng họp</button></span>';
     html += '</div>';
-    var LT = [['prog','e-giao','Xuất hàng',1],['tk','e-tk','Thiết kế',isCK],['gc','e-gc','Gia công cơ khí',isCK],['mat','e-vt','Vật tư phải về',1],['ck','e-ck','Hạn cơ khí',isCK]].filter(function(x){ return x[3]; });
+    var LT = [['prog','e-giao','Xuất hàng',1],['tk','e-tk','Thiết kế',isCK],['gc','e-gc','Gia công chi tiết',isCK],['mat','e-vt','Vật tư phải về',1],['ck','e-ck','Hạn cơ khí',isCK]].filter(function(x){ return x[3]; });
     html += '<div class="pq-ltog"><strong>Chọn hiển thị:</strong>'+LT.map(function(x){ var on = (x[0]==='prog'||x[0]==='mat') ? !!SH[x[0]] : SH[x[0]]!==false; return '<button type="button" class="'+x[1]+(on?'':' off')+'" data-lich-toggle="'+x[0]+'" aria-pressed="'+on+'"><i>'+(on?'✓':'')+'</i>'+x[2]+'</button>'; }).join('')+'<button type="button" class="all" data-lich-all="1">Hiện tất cả</button></div>';
 
     html += '<div class="stat-grid" style="margin:4px 0 14px;">';
@@ -4648,7 +4656,7 @@
     showDays.forEach(function(dk){
       var ev = byDay[dk];
       html += '<div class="lich-day-grp"><div class="lich-day-hd">'+fmtDate(dk)+' — '+(daysRemaining(dk)<0?('<span style="color:var(--bad);">quá hạn '+Math.abs(daysRemaining(dk))+' ngày</span>'):(daysRemaining(dk)===0?'hôm nay':('còn '+daysRemaining(dk)+' ngày'))) + '</div>';
-      (ev.ck||[]).forEach(function(e){ html += '<div class="lich-row" data-td="lich" data-id="'+esc(e.o.id)+'"><span class="cal-chip tdl '+e.kind+'">'+e.label+'</span><span class="code">'+esc(e.o.code||'—')+'</span><span class="title">'+esc(orderTitle(e.o))+(e.n>1?' · '+e.n+' hạng mục':'')+'</span></div>'; });
+      (ev.ck||[]).forEach(function(e){ html += '<div class="lich-row" data-td="lich" data-id="'+esc(e.o.id)+'"><span class="cal-chip tdl '+e.kind+'">'+e.label+'</span><span class="code">'+esc(e.o.code||'—')+'</span><span class="title">'+esc(orderTitle(e.o))+(e.names && e.names.length ? '<span class="lich-names"> · '+e.names.map(function(x){ return esc(x); }).join(' · ')+'</span>' : (e.n>1?' · '+e.n+' hạng mục':''))+'</span></div>'; });
       ev.ords.forEach(function(x){
         html += '<div class="lich-row" data-goto-td="'+esc(x.o.id)+'"><span class="lc-dot '+lichChipCls(x.o,x.cluster,dk)+'"></span><span class="code">'+esc(x.o.code||'—')+'</span><span class="title">'+esc(orderTitle(x.o))+(x.cluster?' · <b>'+esc(x.cluster)+'</b>':'')+planCust(x.o)+'</span>'+remainingPillForOrder(x.o)+'</div>';
       });
