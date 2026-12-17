@@ -1784,7 +1784,8 @@
   table.gcx-tb th,table.gcx-tb td{border:1px solid var(--border);padding:4px 10px;text-align:left;font-size:12.5px;}
   table.gcx-tb th{background:var(--surface-2);font-weight:600;}
     tr.mat-skip{display:none!important;}
-  .lich-need{display:block;font-weight:700;color:var(--text);line-height:1.45;}
+  .lich-need{display:block;font-weight:800;font-size:16px;color:var(--text);line-height:1.5;}
+  .lich-need .lich-what{font-weight:600;font-size:14px;color:var(--text-muted);}
 .lich-names{display:block;font-weight:500;font-size:12.5px;color:var(--text-muted);margin-top:2px;line-height:1.5;}
   /* ---- Vật tư / Kho / Kế hoạch theo mẫu: tiêu đề trang, bảng Kế hoạch, thẻ số liệu nhạt ---- */
   .pq-ph{display:flex;align-items:center;gap:8px;margin:0 0 12px;}
@@ -1945,7 +1946,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-18i-fiori';
+  var BUILD_ID = '2026-12-18j-fiori';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -4689,7 +4690,7 @@
     showDays.forEach(function(dk){
       var ev = byDay[dk];
       html += '<div class="lich-day-grp"><div class="lich-day-hd">'+fmtDate(dk)+' — '+(daysRemaining(dk)<0?('<span style="color:var(--bad);">quá hạn '+Math.abs(daysRemaining(dk))+' ngày</span>'):(daysRemaining(dk)===0?'hôm nay':('còn '+daysRemaining(dk)+' ngày'))) + '</div>';
-      (ev.ck||[]).forEach(function(e){ html += '<div class="lich-row" data-td="lich" data-id="'+esc(e.o.id)+'"><span class="cal-chip tdl '+e.kind+'">'+e.label+'</span><span class="code">'+esc(e.o.code||'—')+'</span><span class="title">'+(e.names && e.names.length ? '<b class="lich-need">'+(e.kind==='tk'?'Còn thiếu bản vẽ: ':'Còn gia công: ')+e.names.map(function(x){ return esc(x); }).join(' · ')+'</b><span class="lich-names">'+esc(orderTitle(e.o))+'</span>' : esc(orderTitle(e.o))+(e.kind==='tk'||e.kind==='gc' ? ' · đã xong hết' : (e.n>1?' · '+e.n+' hạng mục':'')))+'</span></div>'; });
+      (ev.ck||[]).forEach(function(e){ html += '<div class="lich-row" data-td="lich" data-id="'+esc(e.o.id)+'"><span class="cal-chip tdl '+e.kind+'">'+e.label+'</span><span class="code">'+esc(e.o.code||'—')+'</span><span class="title">'+(e.names && e.names.length ? '<b class="lich-need">'+e.names.map(function(x){ return esc(x); }).join(' · ')+'<span class="lich-what"> — '+(e.kind==='tk'?'hạn thiết kế bản vẽ':'hạn gia công')+'</span></b>' : esc(orderTitle(e.o))+(e.kind==='tk'||e.kind==='gc' ? ' · đã xong hết' : (e.n>1?' · '+e.n+' hạng mục':'')))+'</span></div>'; });
       ev.ords.forEach(function(x){
         html += '<div class="lich-row" data-goto-td="'+esc(x.o.id)+'"><span class="lc-dot '+lichChipCls(x.o,x.cluster,dk)+'"></span><span class="code">'+esc(x.o.code||'—')+'</span><span class="title">'+esc(orderTitle(x.o))+(x.cluster?' · <b>'+esc(x.cluster)+'</b>':'')+planCust(x.o)+'</span>'+remainingPillForOrder(x.o)+'</div>';
       });
