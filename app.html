@@ -1770,6 +1770,23 @@
   html.pq-m body #qaBtn{bottom:92px;}
   html.pq-m div:has(>#nmsxDlBackup){bottom:92px!important;}
   html.pq-m .panel,html.pq-m .pqt8-c{border-radius:24px;}
+  /* ---- Vật tư / Kho / Kế hoạch theo mẫu: tiêu đề trang, bảng Kế hoạch, thẻ số liệu nhạt ---- */
+  .pq-ph{display:flex;align-items:center;gap:8px;margin:0 0 12px;}
+  .pq-ph h1{font-size:20px;line-height:28px;margin:0;font-weight:700;}
+  html.pq-m .pq-ph h1{font-size:30px;line-height:36px;}
+  .mrp-note,.plan-note{background:var(--accent-soft);border:0;border-radius:8px;padding:8px 12px;font-size:14px;color:var(--text);}
+  .plan-cols,.plan-row{display:grid;grid-template-columns:100px minmax(0,1fr) 240px 130px 120px;gap:10px;align-items:center;}
+  .plan-cols{padding:6px 14px;background:var(--surface-2);border:1px solid var(--border);border-bottom:0;font-size:13px;font-weight:600;color:var(--text-muted);}
+  .plan-week-head{border-radius:0;}
+  .plan-row .title{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;}
+  .plan-row .pc-ship{display:flex;flex-wrap:wrap;gap:4px;align-items:center;}
+  .plan-row .pc-act .btn{margin-left:0!important;}
+  html.pq-m .plan-cols{display:none;}
+  html.pq-m .plan-row{grid-template-columns:minmax(0,1fr);gap:4px;}
+  .stat-card{--k:#0064d9;background:linear-gradient(135deg,color-mix(in srgb,var(--k) 14%,var(--surface)),var(--surface) 70%);}
+  .stat-card.accent-good{--k:#3f7f42;} .stat-card.accent-warn{--k:#d69a1f;} .stat-card.accent-bad{--k:#c23b3b;} .stat-card.accent-info{--k:#0064d9;}
+  table.pc-table thead th{background:var(--surface-2);color:var(--text);font-weight:600;}
+  table.pc-table tr.pc-grp td{background:var(--accent-soft);}
 </style>
 
 <div id="app">
@@ -1912,7 +1929,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-18d-fiori';
+  var BUILD_ID = '2026-12-18e-fiori';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2682,7 +2699,17 @@
     }
     d.querySelector('.pq-tabbar').innerHTML = T.map(function(t){ return '<button type="button" data-dock="'+t[0]+'" class="'+(v===t[0] ? 'on' : '')+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+t[2]+'</svg><span>'+t[1]+'</span></button>'; }).join('');
   }
-  function renderAll(){ renderAll0(); try { pq16Layout(); } catch(e){} try { pqDock(); } catch(e){} }
+  /* 18e: tiêu đề trang (h1) như bản mẫu cho các trang chưa có tiêu đề */
+  function pqPageTitle(){
+    var m = document.getElementById('main'); if (!m) return;
+    var old = m.querySelector(':scope > .pq-ph'); if (old) old.remove();
+    var T = {mrp:'Vật tư cần mua', reqdate:'Vật tư theo ngày yêu cầu', xuat:'Yêu cầu mua / xuất hàng', issue:'Cấp phát vật tư', plan:'Kế hoạch'};
+    var t = T[STATE.view]; if (!t) return;
+    if (m.querySelector('h1,.pqd-head')) return;
+    var d = document.createElement('div'); d.className = 'pq-ph'; d.innerHTML = '<h1>'+t+'</h1>';
+    m.insertBefore(d, m.firstChild);
+  }
+  function renderAll(){ renderAll0(); try { pq16Layout(); } catch(e){} try { pqDock(); } catch(e){} try { pqPageTitle(); } catch(e){} }
   function renderAll0(){
     try { document.documentElement.classList.toggle('pq-dept-ck', STATE.dept!=='dien'); if (STATE.dept!=='dien' && !document.documentElement.classList.contains('pq-show-later') && ['tasks','kanban','alerts','tcal'].indexOf(STATE.view)>=0) STATE.view = 'dashboard'; if (STATE.dept!=='dien' && (STATE.view==='donthuc' || STATE.view==='thumay')) STATE.view = 'dashboard'; document.querySelectorAll('.tab[data-view="donthuc"],.tab[data-view="thumay"]').forEach(function(dtt){ dtt.style.setProperty('display', STATE.dept==='dien' ? '' : 'none', STATE.dept==='dien' ? '' : 'important'); }); } catch(e){}
     if (STATE.dept==='dien' && STATE.view==='tdck') STATE.view = 'dashboard';
@@ -4475,16 +4502,16 @@
       var items = buckets[k].sort(function(a,b){ return daysRemaining(a.snap.deliveryDate)-daysRemaining(b.snap.deliveryDate); });
       var wsDate = new Date(k); var weDate = new Date(wsDate); weDate.setDate(weDate.getDate()+6);
       var overdue = items.some(function(x){ return daysRemaining(x.snap.deliveryDate)<0; });
-      html += '<div class="plan-week"><div class="plan-week-head'+(overdue?' overdue':'')+'">Tuần '+fmtDate(wsDate.toISOString().slice(0,10))+' – '+fmtDate(weDate.toISOString().slice(0,10))+' <span style="font-weight:600;opacity:.85;">('+items.length+' mục)</span></div><div class="plan-week-body">';
+      html += '<div class="plan-week"><div class="plan-week-head'+(overdue?' overdue':'')+'">Tuần '+fmtDate(wsDate.toISOString().slice(0,10))+' – '+fmtDate(weDate.toISOString().slice(0,10))+' <span style="font-weight:600;opacity:.85;">('+items.length+' mục)</span></div><div class="plan-week-body"><div class="plan-cols"><span>Mã</span><span>Đơn · Khách</span><span>Ngày giao</span><span>Hạn</span><span>Thao tác</span></div>';
       items.forEach(function(x){
-        html += '<div class="plan-row" data-goto-td="'+esc(x.o.id)+'"><span class="code">'+esc(x.o.code||'—')+'</span><span class="title">'+esc(orderTitle(x.o))+(x.snap.cluster?' · '+esc(x.snap.cluster):'')+planCust(x.o)+'</span>'+(x.snap && x.snap.deliveryDate ? '<span class="pill pill-neutral" style="white-space:nowrap;">Giao '+esc(fmtDate(x.snap.deliveryDate))+'</span> ' : '')+(orderProdDone(x.o)?'<span class="pill pill-info">Đã sản xuất xong · chờ giao</span> ':'')+schedPill(x.o)+remainingPillForOrder(x.o)+holdBtn(x.o)+'</div>';
+        html += '<div class="plan-row" data-goto-td="'+esc(x.o.id)+'"><span class="code">'+esc(x.o.code||'—')+'</span><span class="title">'+esc(orderTitle(x.o))+(x.snap.cluster?' · '+esc(x.snap.cluster):'')+planCust(x.o)+'</span>'+'<span class="pc-ship">'+(x.snap && x.snap.deliveryDate ? '<span class="pill pill-neutral" style="white-space:nowrap;">Giao '+esc(fmtDate(x.snap.deliveryDate))+'</span> ' : '')+(orderProdDone(x.o)?'<span class="pill pill-info">Đã sản xuất xong · chờ giao</span> ':'')+schedPill(x.o)+'</span><span class="pc-left">'+remainingPillForOrder(x.o)+'</span><span class="pc-act">'+holdBtn(x.o)+'</span></div>';
       });
       html += '</div></div>';
     });
     if (noDate.length){
-      html += '<div class="plan-week"><div class="plan-week-head">Chưa có ngày giao <span style="font-weight:600;opacity:.85;">('+noDate.length+' mục)</span></div><div class="plan-week-body">';
+      html += '<div class="plan-week"><div class="plan-week-head">Chưa có ngày giao <span style="font-weight:600;opacity:.85;">('+noDate.length+' mục)</span></div><div class="plan-week-body"><div class="plan-cols"><span>Mã</span><span>Đơn · Khách</span><span>Ngày giao</span><span>Hạn</span><span>Thao tác</span></div>';
       noDate.forEach(function(x){
-        html += '<div class="plan-row" data-goto-td="'+esc(x.o.id)+'"><span class="code">'+esc(x.o.code||'—')+'</span><span class="title">'+esc(orderTitle(x.o))+planCust(x.o)+'</span>'+(orderProdDone(x.o)?'<span class="pill pill-info">Đã sản xuất xong · chờ giao</span> ':'')+schedPill(x.o)+remainingPillForOrder(x.o)+holdBtn(x.o)+'</div>';
+        html += '<div class="plan-row" data-goto-td="'+esc(x.o.id)+'"><span class="code">'+esc(x.o.code||'—')+'</span><span class="title">'+esc(orderTitle(x.o))+planCust(x.o)+'</span>'+'<span class="pc-ship">'+(orderProdDone(x.o)?'<span class="pill pill-info">Đã sản xuất xong · chờ giao</span> ':'')+schedPill(x.o)+'</span><span class="pc-left">'+remainingPillForOrder(x.o)+'</span><span class="pc-act">'+holdBtn(x.o)+'</span></div>';
       });
       html += '</div></div>';
     }
@@ -4494,9 +4521,9 @@
       html += '<div class="panel"><div class="empty-note">Không còn việc sản xuất nào cần làm. Các đơn bên dưới đã làm xong, chỉ chờ giao.</div></div>';
     }
     if (waiting.length){
-      html += '<div class="plan-week"><div class="plan-week-head">Đã sản xuất xong · chờ giao <span style="font-weight:600;opacity:.85;">('+waiting.length+' mục)</span></div><div class="plan-week-body">';
+      html += '<div class="plan-week"><div class="plan-week-head">Đã sản xuất xong · chờ giao <span style="font-weight:600;opacity:.85;">('+waiting.length+' mục)</span></div><div class="plan-week-body"><div class="plan-cols"><span>Mã</span><span>Đơn · Khách</span><span>Ngày giao</span><span>Hạn</span><span>Thao tác</span></div>';
       waiting.forEach(function(x){
-        html += '<div class="plan-row" data-goto-td="'+esc(x.o.id)+'"><span class="code">'+esc(x.o.code||'—')+'</span><span class="title">'+esc(orderTitle(x.o))+planCust(x.o)+'</span>'+(x.snap && x.snap.deliveryDate ? '<span class="pill pill-neutral">Giao '+esc(fmtDate(x.snap.deliveryDate))+'</span> ' : '')+schedPill(x.o)+remainingPillForOrder(x.o)+'</div>';
+        html += '<div class="plan-row" data-goto-td="'+esc(x.o.id)+'"><span class="code">'+esc(x.o.code||'—')+'</span><span class="title">'+esc(orderTitle(x.o))+planCust(x.o)+'</span>'+'<span class="pc-ship">'+(x.snap && x.snap.deliveryDate ? '<span class="pill pill-neutral">Giao '+esc(fmtDate(x.snap.deliveryDate))+'</span> ' : '')+schedPill(x.o)+'</span><span class="pc-left">'+remainingPillForOrder(x.o)+'</span><span class="pc-act"></span></div>';
       });
       html += '</div></div>';
     }
@@ -14183,7 +14210,7 @@ function stockMatch(name, spec, rows) {
       var snap = headlineSnapshot(o), dd = snap && snap.deliveryDate ? snap.deliveryDate : '';
       return '<div class="plan-row" data-goto-td="'+esc(o.id)+'"><span class="code">'+esc(o.code||'—')+'</span><span class="title">'+esc(orderTitle(o))+planCust(o)+'</span>'+(dd ? '<span class="pill pill-neutral" style="white-space:nowrap;">Giao '+esc(fmtDate(dd))+'</span> ' : '')+'<span class="pill pill-warn" style="white-space:nowrap;">Tạm hoãn từ '+esc(fmtDate(o.hold.since))+'</span>'+(o.hold.reason ? ' <span class="pqd-cap" style="margin-left:6px;">'+esc(o.hold.reason)+'</span>' : '')+'<button class="btn btn-sm" type="button" data-unhold="'+esc(o.id)+'" style="margin-left:8px;white-space:nowrap;">▶ Tiếp tục</button></div>';
     }).join('');
-    return '<details class="plan-week" id="holdDet"'+(STATE.holdOpen?' open':'')+'><summary class="plan-week-head" style="cursor:pointer;">⏸ Tạm hoãn — chưa sản xuất <span style="font-weight:600;opacity:.85;">('+L.length+' đơn)</span></summary><div class="plan-week-body">'+(rows || '<div class="empty-note">Chưa có đơn nào tạm hoãn. Ở mỗi dòng của Kế hoạch có nút <b>⏸ Tạm hoãn</b>.</div>')+holdPanel()+'</div></details>';
+    return '<details class="plan-week" id="holdDet"'+(STATE.holdOpen?' open':'')+'><summary class="plan-week-head" style="cursor:pointer;">⏸ Tạm hoãn — chưa sản xuất <span style="font-weight:600;opacity:.85;">('+L.length+' đơn)</span></summary><div class="plan-week-body"><div class="plan-cols"><span>Mã</span><span>Đơn · Khách</span><span>Ngày giao</span><span>Hạn</span><span>Thao tác</span></div>'+(rows || '<div class="empty-note">Chưa có đơn nào tạm hoãn. Ở mỗi dòng của Kế hoạch có nút <b>⏸ Tạm hoãn</b>.</div>')+holdPanel()+'</div></details>';
   }
   document.addEventListener('click', function(e){
     var b = e.target.closest && e.target.closest('[data-hold],[data-unhold]'); if (!b) return;
