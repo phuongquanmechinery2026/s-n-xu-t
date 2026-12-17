@@ -1783,7 +1783,9 @@
   table.gcx-tb{width:auto!important;min-width:0!important;border-collapse:collapse;}
   table.gcx-tb th,table.gcx-tb td{border:1px solid var(--border);padding:4px 10px;text-align:left;font-size:12.5px;}
   table.gcx-tb th{background:var(--surface-2);font-weight:600;}
-  .lich-names{display:block;font-weight:500;font-size:12.5px;color:var(--text-muted);margin-top:2px;line-height:1.5;}
+    tr.mat-skip{display:none!important;}
+  .lich-need{display:block;font-weight:700;color:var(--text);line-height:1.45;}
+.lich-names{display:block;font-weight:500;font-size:12.5px;color:var(--text-muted);margin-top:2px;line-height:1.5;}
   /* ---- Vật tư / Kho / Kế hoạch theo mẫu: tiêu đề trang, bảng Kế hoạch, thẻ số liệu nhạt ---- */
   .pq-ph{display:flex;align-items:center;gap:8px;margin:0 0 12px;}
   .pq-ph h1{font-size:20px;line-height:28px;margin:0;font-weight:700;}
@@ -1943,7 +1945,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-18h-fiori';
+  var BUILD_ID = '2026-12-18i-fiori';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3156,7 +3158,7 @@
         if (f!=='all' && key!==st) return;
         if (key==='vt' || key==='son'){ var h = tdckHead(o,key,items); add(h.dl, o, key, s[1], h.st==='xong'); return; }
         var list = tdckPick(items, f, false).filter(function(i){ return !i.hold && !(key!=='tk' && i.done); });
-        list.forEach(function(i){ add(i[key].dl, o, key, s[1], key==='tk' ? i.tk.ok : i[key].st==='xong', i.name); });
+        list.forEach(function(i){ var _dn = key==='tk' ? i.tk.ok : i[key].st==='xong'; add(i[key].dl, o, key, s[1], _dn, _dn ? '' : i.name); });
       });
     });
     return ev;
@@ -3903,6 +3905,13 @@
   })();
   var _vc0 = false; try { _vc0 = localStorage.getItem('pq_vtcompact') === '1'; } catch(e){}
   function compactBtn(cls){
+    return compactBtn0(cls)+' <button type="button" class="'+(cls||'btn btn-sm')+(STATE.vtOnlyBv?' btn-primary':'')+'" data-vt-onlybv="1" title="Chỉ hiện hạng mục đã có bản vẽ để rà soát vật tư">📐 Chỉ hạng mục có bản vẽ'+(STATE.vtOnlyBv?' ✓':'')+'</button>';
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-vt-onlybv]') : null; if (!b) return;
+    STATE.vtOnlyBv = !STATE.vtOnlyBv; renderAll();
+  });
+  function compactBtn0(cls){
     var on = STATE.vtCompact == null ? _vc0 : !!STATE.vtCompact;
     return '<button type="button" class="'+(cls||'btn btn-sm')+'" data-compact-toggle="1" title="Gọn: chỉ hiện dòng hạng mục + số liệu, ẩn chi tiết từng vật tư. Bấm ▾ ở từng hạng mục để mở riêng.">'+(on ? '⤢ Mở chi tiết vật tư' : '⤡ Gọn chi tiết vật tư')+'</button>';
   }
@@ -3942,14 +3951,15 @@
       html += '<tr><td colspan="10" style="padding:16px;color:var(--text-faint);text-align:center;">Chưa có dòng vật tư nào. Bấm "+ Thêm dòng".</td></tr>';
     }
     var secN = 0, itemN = 0, ROMAN = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI','XVII','XVIII','XIX','XX'];
-    var lastCat = null, curHide = false;
+    var lastCat = null, curHide = false, curSkip = false;
     if (STATE.vtCompact == null) STATE.vtCompact = _vc0;
     mats.forEach(function(line, idx){
       if (isMatSection(line)){
         secN++; itemN = 0; lastCat = null;
+        curSkip = !!STATE.vtOnlyBv && !pqSecHasBv(o, line);
         var _fk = o.id+':'+idx, _vf = STATE.vtFold || {};
         curHide = (_fk in _vf) ? !!_vf[_fk] : !!STATE.vtCompact;
-        html += '<tr class="mat-section" data-line="'+idx+'" data-order="'+esc(o.id)+'"'+rowFmt(line)+'>';
+        html += '<tr class="mat-section'+(curSkip?' mat-skip':'')+'" data-line="'+idx+'" data-order="'+esc(o.id)+'"'+rowFmt(line)+'>';
         html += '<td class="col-no"><button type="button" class="secfold" data-vt-fold="'+esc(_fk)+'" data-folded="'+(curHide?'1':'0')+'" title="Mở hoặc gấp chi tiết vật tư của hạng mục này">'+(curHide?'▸':'▾')+'</button><span class="mat-no mat-no-sec">'+(ROMAN[secN-1]||secN)+'</span></td>';
         html += '<td colspan="6"><input value="'+esc(line.name||'')+'" data-f="name" placeholder="TÊN HẠNG MỤC"></td>';
         html += '<td><input value="'+esc(line.note||'')+'" data-f="note" placeholder="Ghi chú">'+pqSecBv(o, line)+'</td>';
@@ -3958,8 +3968,8 @@
         return;
       }
       var _cat = matCat(line);
-      if (_cat !== lastCat){ lastCat = _cat; html += '<tr class="mat-cat'+(curHide?' mat-hide':'')+'"><td colspan="10">'+esc(_cat)+'</td></tr>'; }
-      html += '<tr'+(curHide?' class="mat-hide"':'')+' data-line="'+idx+'" data-order="'+esc(o.id)+'"'+rowFmt(line)+'>';
+      if (_cat !== lastCat){ lastCat = _cat; html += '<tr class="mat-cat'+(curHide?' mat-hide':'')+(curSkip?' mat-skip':'')+'"><td colspan="10">'+esc(_cat)+'</td></tr>'; }
+      html += '<tr class="'+(curHide?'mat-hide':'')+(curSkip?' mat-skip':'')+'" data-line="'+idx+'" data-order="'+esc(o.id)+'"'+rowFmt(line)+'>';
       itemN++;
       html += '<td class="col-no"><span class="mat-no">'+itemN+'</span></td>';
       html += '<td>'+wmInput('value="'+esc(line.name||'')+'" data-f="name" placeholder="Tên gọi"', line.name)+'</td>';
@@ -4679,7 +4689,7 @@
     showDays.forEach(function(dk){
       var ev = byDay[dk];
       html += '<div class="lich-day-grp"><div class="lich-day-hd">'+fmtDate(dk)+' — '+(daysRemaining(dk)<0?('<span style="color:var(--bad);">quá hạn '+Math.abs(daysRemaining(dk))+' ngày</span>'):(daysRemaining(dk)===0?'hôm nay':('còn '+daysRemaining(dk)+' ngày'))) + '</div>';
-      (ev.ck||[]).forEach(function(e){ html += '<div class="lich-row" data-td="lich" data-id="'+esc(e.o.id)+'"><span class="cal-chip tdl '+e.kind+'">'+e.label+'</span><span class="code">'+esc(e.o.code||'—')+'</span><span class="title">'+esc(orderTitle(e.o))+(e.names && e.names.length ? '<span class="lich-names"> · '+e.names.map(function(x){ return esc(x); }).join(' · ')+'</span>' : (e.n>1?' · '+e.n+' hạng mục':''))+'</span></div>'; });
+      (ev.ck||[]).forEach(function(e){ html += '<div class="lich-row" data-td="lich" data-id="'+esc(e.o.id)+'"><span class="cal-chip tdl '+e.kind+'">'+e.label+'</span><span class="code">'+esc(e.o.code||'—')+'</span><span class="title">'+(e.names && e.names.length ? '<b class="lich-need">'+(e.kind==='tk'?'Còn thiếu bản vẽ: ':'Còn gia công: ')+e.names.map(function(x){ return esc(x); }).join(' · ')+'</b><span class="lich-names">'+esc(orderTitle(e.o))+'</span>' : esc(orderTitle(e.o))+(e.kind==='tk'||e.kind==='gc' ? ' · đã xong hết' : (e.n>1?' · '+e.n+' hạng mục':'')))+'</span></div>'; });
       ev.ords.forEach(function(x){
         html += '<div class="lich-row" data-goto-td="'+esc(x.o.id)+'"><span class="lc-dot '+lichChipCls(x.o,x.cluster,dk)+'"></span><span class="code">'+esc(x.o.code||'—')+'</span><span class="title">'+esc(orderTitle(x.o))+(x.cluster?' · <b>'+esc(x.cluster)+'</b>':'')+planCust(x.o)+'</span>'+remainingPillForOrder(x.o)+'</div>';
       });
@@ -6881,6 +6891,11 @@
     return '<td class="itf-check" style="white-space:nowrap;"><span style="background:#fde4e1;color:#a3261c;border-radius:999px;padding:2px 8px;font-weight:700;font-size:12px;">Chưa có</span> '+nap+'</td>';
   }
   /* 18h: trạng thái bản vẽ của hạng mục ngay trong dòng hạng mục ở tab Vật tư */
+  function pqSecHasBv(o, line){
+    var nm = gcNorm(line && line.name), got = false;
+    (o.items || []).forEach(function(it){ if (got || !it) return; var n2 = gcNorm(it.name); if (n2 && (n2 === nm || n2.indexOf(nm) >= 0 || nm.indexOf(n2) >= 0)){ var k = tdckKeys(o).filter(function(r){ return r.it === it; })[0]; if (k && o.bvMap && (o.bvMap[k.key] || []).length) got = true; } });
+    return got;
+  }
   function pqSecBv(o, line){
     var nm = gcNorm(line && line.name), idx = -1;
     if (!nm) return '';
