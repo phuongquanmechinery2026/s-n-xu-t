@@ -633,7 +633,7 @@ module.exports = function (ctx, auth) {
   async function payroll(user, month) {
     const r = await rules();
     if (!/^\d{4}-\d{2}$/.test(month || '')) throw bad('Tháng không hợp lệ');
-    const d = db(), own = user.role === 'nv' || user.role === 'tq';
+    const d = db(), own = user.role === 'nv'; // 17/12: thu quy thay het (anh Quoc)
     const S = d.settlements.filter(function (s) { return ['nhap', 'tc'].indexOf(s.status) < 0 && s.ngay_ve && String(s.ngay_ve).slice(0, 7) === month && (!own || s.emp_id === user.id); })
       .sort(function (a, b) { return nameOf(a.emp_id).localeCompare(nameOf(b.emp_id)) || byStr(a.ngay_ve, b.ngay_ve); });
     const held = {};
