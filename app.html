@@ -205,6 +205,15 @@
   .tdck .tdc.lk{background:#fff;border:1.5px dashed #9aa7b6;color:#6b7889;}
   @media (max-width:700px){ .tdck .tdall>thead>tr>th:first-child{width:150px;} .tdck .tdall td.o span{font-size:12px;} .tdck .tdsum{grid-template-columns:repeat(2,1fr);} }
   .tdck .tdbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:14px;}
+  .tdck .gcsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:0 0 12px;}
+  .tdck .gcsum>div{border-radius:12px;padding:10px 14px;background:#f1f5f9;border:1px solid #d5dee9;}
+  .tdck .gcsum .t{font-size:13px;font-weight:700;color:#14253a;margin:0 0 4px;}
+  .tdck .gcsum .n{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;}
+  .tdck .gcsum .n b{font-size:30px;line-height:1.1;font-weight:800;}
+  .tdck .gcsum .n small{display:block;font-size:12px;font-weight:600;color:#5b6b7f;}
+  .tdck .gcsum .tot b{color:#14253a;} .tdck .gcsum .bad b{color:#c0392b;} .tdck .gcsum .ok b{color:#1e8a4c;}
+  .tdck .gcsum .sub{font-size:12px;color:#5b6b7f;margin-top:4px;}
+  .tdck .gcsum>div.main{background:#fff7df;border-color:#f0c64a;}
   .tdck .tdsum{display:grid;grid-template-columns:repeat(5,minmax(130px,1fr));gap:8px;margin:0 0 12px;overflow-x:auto;}
   .tdck .tdsum span{display:block;font-size:12px;font-weight:700;margin:0 0 3px;}
   .tdck .tdit{min-width:1080px;}
@@ -1772,7 +1781,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-17e-vaixin';
+  var BUILD_ID = '2026-12-17h-gcsum';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2758,6 +2767,32 @@
     }
     return btns+body;
   }
+  // 17h: tổng đơn / hạng mục / tờ gia công và số chưa xong (đếm theo đúng bộ lọc Tiện/Phay/Laser nếu đang chọn)
+  function tdckGcSum(f){
+    var o1 = 0, o0 = 0, i1 = 0, i0 = 0, idang = 0, ilock = 0, j1 = 0, j0 = 0;
+    tdckOrders().forEach(function(o){
+      var its = tdckItems(o).filter(function(i){ return !i.hold; });
+      if (f==='tien'||f==='phay'||f==='laser') its = its.filter(function(i){ return i.gc.loai.indexOf(f) >= 0; });
+      if (!its.length) return;
+      o1++;
+      var left = its.filter(function(i){ return i.gc.st !== 'xong'; });
+      if (left.length) o0++;
+      i1 += its.length; i0 += left.length;
+      left.forEach(function(i){ if (i.gc.st === 'dang') idang++; else if (i.gc.st === 'lock') ilock++; });
+      (o.gcJobs || []).forEach(function(j){ if (!j) return; j1++; if (gcRes(j) !== 'xong') j0++; });
+    });
+    function box(cls, t, a, b, sub){
+      return '<div class="'+cls+'"><div class="t">'+t+'</div><div class="n"><span class="tot"><b>'+a+'</b><small>tổng</small></span>'+
+        '<span class="'+(b ? 'bad' : 'ok')+'"><b>'+b+'</b><small>chưa xong</small></span>'+
+        '<span class="ok"><b>'+(a - b)+'</b><small>đã xong</small></span></div>'+(sub ? '<div class="sub">'+sub+'</div>' : '')+'</div>';
+    }
+    var nm = f==='tien' ? ' (Tiện)' : f==='phay' ? ' (Phay)' : f==='laser' ? ' (Laser)' : '';
+    return '<div class="gcsum">'+
+      box('main', '🔧 Đơn gia công'+nm, o1, o0, '') +
+      box('', 'Hạng mục gia công'+nm, i1, i0, (idang ? idang+' đang làm' : '')+(idang && ilock ? ' · ' : '')+(ilock ? ilock+' chờ bản vẽ' : '')) +
+      (j1 && !nm ? box('', 'Tờ GC Phay/Tiện', j1, j0, '') : '') +
+      '</div>';
+  }
   function renderTdckAll(){
     var f = tdckF(), open = STATE.tdOpen || {};
     var cols = TDCK_STAGES.filter(function(s){ return f==='all' || s[0]===tdckStageOf(f); });
@@ -2777,7 +2812,7 @@
     }).join('');
     var body = rows ? '<div class="tdwrap"><table class="tdall'+(cols.length>1?'':' one')+'"><thead><tr><th>Đơn hàng</th>'+cols.map(function(s){ return '<th>'+s[1]+'</th>'; }).join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'
       : '<div class="empty-note">Không có đơn nào khớp bộ lọc.</div>';
-    return '<div class="panel tdck"><div class="panel-head"><h2>Tiến độ cơ khí tại xưởng</h2></div><div class="panel-body">'+chips+
+    return '<div class="panel tdck"><div class="panel-head"><h2>Tiến độ cơ khí tại xưởng</h2></div><div class="panel-body">'+chips+tdckGcSum(f)+
       '<p class="tdnote"><b>Có bản vẽ mới được gia công, lắp ráp.</b> Bấm mã đơn để mở hoặc thu gọn. Vàng = đang làm, xanh = xong, ô nét đứt = chờ bản vẽ.</p>'+body+'</div></div>';
   }
   function tdckNoWho(f){ return f==='vt' || f==='gc' || f==='lr'; }
@@ -5837,7 +5872,8 @@
     }, Promise.resolve()).then(function(){ var b = acPdfBuild(pages); b.files = fileNames; b.nPages = nPages; b.nText = chars; b.nSheet = pages.filter(function(p){ return p; }).length; return b; });
   }
   /* ---- Việc gia công (tờ GC): đọc khung tên PDF (không AI), mỗi tờ GC một dòng: tổ, người làm, nút PDF, kết quả ---- */
-  var GC_RX = /\b((?:PQ\d{2}-\d{2}|\d{4}-\d{2,4})-(?:HT\d+\s*-)?GC-[A-Z0-9][A-Z0-9.]*)/;
+  var GC_RX = /\b((?:PQ\d{2}-\d{2}|\d{4}-\d{2,4})-(?:HT\d+(?:\s*-\s*\d+)*\s*-\s*)?GC-[A-Z0-9][A-Z0-9.]*)/;
+  var GC_LOOSE = /(?:^|[^A-Z])GC\s*[-_.]?\s*\d/i;
   function gcReadPage(items){
     var arr = acPdfItems(items); if (!arr.length) return null;
     var first = -1; arr.forEach(function(x, i){ if (first < 0 && x.s === 'CÔNG TRÌNH') first = i; });
@@ -5846,7 +5882,15 @@
     var labels = arr.slice(first, last+1).map(function(x){ return x.s; });
     var seq = arr.slice(last+1, last+17).map(function(x){ return x.s; });
     var code = ''; for (var i=0;i<seq.length;i++){ var m = GC_RX.exec(seq[i]); if (m){ code = m[1].replace(/\s+/g, ''); break; } }
-    if (!code) return null;
+    var loose = false;
+    if (!code){
+      // 17g: tờ đánh mã chưa đúng chuẩn — vẫn nhận là GC nếu ô PHÂN KHU ghi GC / GIA CÔNG CƠ, hoặc có mã chứa GC + số
+      var isGc = seq.some(function(v){ return /^GC$/i.test(v) || /^GIA\s*CÔNG\s*CƠ/i.test(v) || GC_LOOSE.test(v); });
+      if (!isGc) return null;
+      var sh = ''; seq.forEach(function(v){ if (!sh && GC_LOOSE.test(v)) sh = v; });
+      if (!sh) seq.forEach(function(v){ if (!sh && /\d{3,4}\s*-\s*\d/.test(v) && !/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(v)) sh = v; });
+      code = sh ? sh.replace(/\s+/g, '') : ''; loose = true;
+    }
     var ten = '', pos = 0;
     for (var l=0; l<labels.length && pos < seq.length; l++){
       var lb = labels[l], v = seq[pos];
@@ -5854,7 +5898,7 @@
       if (lb === 'TÊN BẢN VẼ') ten = v;
       pos += (lb === 'PHÂN KHU') ? 2 : 1;
     }
-    return {sheet: code, ten: ten};
+    return {sheet: code, ten: ten, loose: loose};
   }
   function gcReadFiles(files, onProgress){
     var jobs = [], nPages = 0, nText = 0, fi = 0;
@@ -5867,7 +5911,7 @@
           for (var pn=1; pn<=pdf.numPages; pn++){ (function(pn){
             inner = inner.then(function(){ return pdf.getPage(pn).then(function(pg){ return pg.getTextContent(); }).then(function(tc){
               nText += tc.items.length;
-              var r = gcReadPage(tc.items); if (r){ r.page = pn; r.file = f.name; r.srcFile = f; jobs.push(r); }
+              var r = gcReadPage(tc.items); if (r){ r.page = pn; r.file = f.name; r.srcFile = f; if (!r.sheet) r.sheet = 'GC-' + f.name.replace(/\.pdf$/i, '').slice(0, 30) + '-tr' + pn; jobs.push(r); }
               if (onProgress) onProgress(f.name, fi, files.length, pn, pdf.numPages);
             }); });
           })(pn); }
@@ -5880,7 +5924,8 @@
   var BVR = {busy:{}, tried:{}};
   function bvSheetRead(items){
     var s = items.map(function(x){ return String(x.str || '').trim(); }).filter(Boolean);
-    var m = /(\d{4}-\d{2,4}-(?:HT\d+\s*-)?([A-Z]{2})-\d+)/.exec(s.join(' ')); if (!m) return null;
+    var m = /(\d{4}-\d{2,4}-(?:HT\d+(?:\s*-\s*\d+)*\s*-\s*)?([A-Z]{2})-\d+)/.exec(s.join(' '));
+    if (!m){ var g = gcReadPage(items); return g ? {code: g.sheet, type: 'GC', ten: g.ten, loose: true} : null; }
     var d = s.indexOf('DUYỆT'), ten = '';
     if (d >= 0){ var a = s.slice(d+1, d+4); ten = /^[A-Z]{2}$/.test(a[1] || '') ? (a[0] || '') : (a[1] || ''); if (/^[A-Z]{2}$/.test(ten)) ten = ''; }
     return {code: m[1].replace(/\s+/g, ''), type: m[2], ten: ten};
@@ -5901,7 +5946,7 @@
               var sheets = [], nText = 0, inner = Promise.resolve();
               for (var pn=1; pn<=pdf.numPages; pn++){ (function(pn){
                 inner = inner.then(function(){ return pdf.getPage(pn).then(function(pg){ return pg.getTextContent(); }).then(function(tc){
-                  nText += tc.items.length; var sh = bvSheetRead(tc.items); if (sh){ sh.page = pn; sheets.push(sh); }
+                  nText += tc.items.length; var sh = bvSheetRead(tc.items); if (sh){ sh.page = pn; if (!sh.code) sh.code = 'GC-' + String(f.name).replace(/\.pdf$/i, '').slice(0, 30) + '-tr' + pn; sheets.push(sh); }
                 }); });
               })(pn); }
               return inner.then(function(){ return {n: pdf.numPages, text: nText, sheets: sheets}; });
@@ -6072,7 +6117,7 @@
     var h = '<table class="gc-tbl" style="width:100%;margin:2px 0 6px;"><thead><tr><th>Tờ</th><th>Tiêu đề</th><th>Tổ</th><th>Người thực hiện</th><th>PDF</th><th>Kết quả</th><th></th></tr></thead><tbody>';
     idxs.forEach(function(i){
       var j = o.gcJobs[i], r = gcRes(j), bg = ''; GC_RES.forEach(function(x){ if (x[0] === r) bg = 'background:'+x[2]+';'; });
-      var short = String(j.sheet).replace(/^.*?-(?=(?:HT\d+-)?GC-)/, ''), d = 'data-gc-i="'+i+'" data-order="'+esc(o.id)+'"';
+      var short = String(j.sheet).replace(/^.*?-(?=(?:HT\d+(?:-\d+)*-)?GC-)/, ''), d = 'data-gc-i="'+i+'" data-order="'+esc(o.id)+'"';
       h += '<tr style="'+bg+'"><td style="white-space:nowrap;font-weight:700;" title="'+esc(j.sheet)+'">'+esc(short)+'</td><td style="min-width:150px;">'+esc(j.ten || '—')+'</td>'+
         '<td><select '+d+' data-gc-f="team">'+gcOpts(GC_TEAMS, j.team || '', '— chọn tổ —')+'</select></td>'+
         '<td><select '+d+' data-gc-f="person">'+gcOpts(gcPeopleAll(j.person), j.person || '', '— chọn thợ —')+'<option value="__new">＋ Thêm tên mới…</option></select></td>'+
@@ -6095,7 +6140,7 @@
     h += '<div style="overflow:auto;"><table class="gc-tbl"><thead><tr><th>Tờ</th><th>Tiêu đề</th><th>Hạng mục</th><th>Tổ</th><th>Người thực hiện</th><th>PDF</th><th>Kết quả</th><th></th></tr></thead><tbody>';
     J.forEach(function(j, i){
       if (only && !only[i]) return;
-      var short = String(j.sheet).replace(/^.*?-(?=(?:HT\d+-)?GC-)/, ''), r = gcRes(j);
+      var short = String(j.sheet).replace(/^.*?-(?=(?:HT\d+(?:-\d+)*-)?GC-)/, ''), r = gcRes(j);
       var bg = ''; GC_RES.forEach(function(x){ if (x[0] === r) bg = 'background:'+x[2]+';'; });
       var d = 'data-gc-i="'+i+'" data-order="'+esc(o.id)+'"';
       h += '<tr style="'+bg+'"><td style="white-space:nowrap;font-weight:700;" title="'+esc(j.sheet)+'">'+esc(short)+'</td><td style="min-width:150px;">'+esc(j.ten || '—')+'</td><td style="font-size:12px;">'+esc(j.item || '')+'</td>'+
