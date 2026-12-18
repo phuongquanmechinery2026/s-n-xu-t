@@ -1963,7 +1963,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-18m-phaytien';
+  var BUILD_ID = '2026-12-18n-dien-cho-ck';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2348,7 +2348,13 @@
   // 13a: đơn tạm hoãn = bấm nút Tạm hoãn HOẶC mọi hạng mục đều Tạm hoãn -> ẩn khỏi danh sách và vật tư (xem lại ở nút lọc Tạm hoãn)
   function isPaused(o){ return isHeld(o) || rollupStatus(o)==='TẠM HOÃN'; }
   function pausedOrders(){ return activeOrders().filter(function(o){ return !o.shop && rollupStatus(o)!=='ĐÃ GIAO' && isPaused(o); }); }
-  function currentWorkOrders(){ return activeOrders().filter(function(o){return !o.shop && rollupStatus(o)!=='ĐÃ GIAO' && !isPaused(o);}); }
+  /* 18n: đơn Điện trùng mã với đơn Cơ khí chưa giao thì vẫn hiện cho tới khi Cơ khí đã giao */
+  function dienChoCoKhi(o){
+    if (!o || orderDept(o)!=='dien' || isDlCode(o.code)) return false;
+    var code = String(o.code||''); if (!code) return false;
+    return Object.keys(STATE.orders).some(function(k){ var q = STATE.orders[k]; return q && q!==o && !q.legacy && !q.shop && orderDept(q)==='cokhi' && String(q.code||'')===code && rollupStatus(q)!=='ĐÃ GIAO'; });
+  }
+  function currentWorkOrders(){ return activeOrders().filter(function(o){return !o.shop && (rollupStatus(o)!=='ĐÃ GIAO' || dienChoCoKhi(o)) && !isPaused(o);}); }
   // Mã Nhà xưởng (NX): vật tư tiêu hao dùng chung — luôn có mặt ở các trang vật tư để kế toán biết mà mua
   function shopOrders(){ return activeOrders().filter(function(o){ return o.shop===true; }); }
   // Đơn đã SẢN XUẤT XONG toàn bộ hạng mục (chưa giao hoặc đã giao): vẫn nằm ở Kế hoạch / Đơn hàng để nhắc việc giao,
