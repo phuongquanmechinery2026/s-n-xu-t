@@ -125,8 +125,10 @@ export function docSo(n) {
 }
 
 // ---------- Mã phiếu ----------
-export const codePrefix = (kind, name, date) => `${String(date).slice(2, 4)}.${initials(name)}.${kind === 'TU' ? 'TU' : 'HU'}-`;
+export const codePrefix = (kind) => (kind === 'TU' ? 'T-' : 'H-'); // H-001 (hoàn ứng), T-001 (tạm ứng)
 export const shortCode = (id) => { // 26.TMT.HU-0001 -> "26 TMT HU0001"
+  const n = String(id).match(/^([TH])-(\d+)$/);
+  if (n) return `${n[1]}${n[2]}`;
   const m = String(id).match(/^(\d\d)\.([A-Z0-9]+)\.(TU|HU)-(\d+)$/);
   return m ? `${m[1]} ${m[2]} ${m[3]}${m[4]}` : noDau(id);
 };

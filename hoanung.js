@@ -39,8 +39,35 @@ module.exports = function (ctx, auth) {
     if (DB) return DB;
     const d = ctx.loadColl('hu');
     DB = (d && d.v) ? d : emptyDb();
+    try { migrateCodes(DB); } catch (e) { console.error('[hoanung] doi ma phieu loi:', e && e.message); }
     if (!DB.settings.mst && !DB.settings.dia_chi) { DB.settings.mst = COMPANY.mst; DB.settings.dia_chi = COMPANY.dia_chi; }
     return DB;
+  }
+  // Doi ma phieu cu (26.TMT.HU-0001) sang H-001 / T-001 theo thu tu lap. Chay mot lan, sao luu hu.json truoc.
+  function migrateCodes(d) {
+    const OLD = /^\d\d\.[A-Z0-9]+\.(TU|HU)-\d+$/;
+    const hasOld = d.advances.some(function (a) { return OLD.test(a.id); }) || d.settlements.some(function (s) { return OLD.test(s.id); });
+    if (!hasOld) return;
+    try {
+      const src = path.join(ctx.DATA_DIR, 'hu.json');
+      if (fs.existsSync(src)) fs.copyFileSync(src, path.join(ctx.DATA_DIR, 'hu.json.truoc-doi-ma-' + Date.now()));
+    } catch (e) { console.error('[hoanung] khong sao luu duoc hu.json:', e && e.message); throw e; }
+    const key = function (x, y) { return byStr(x.created_at || '', y.created_at || '') || byStr(x.id, y.id); };
+    const map = {};
+    const seq = { T: 0, H: 0 };
+    // ma moi da co (neu co) giu nguyen so, ma cu xep tiep sau
+    d.advances.concat(d.settlements).forEach(function (x) { const m = /^([TH])-(\d+)$/.exec(x.id); if (m) seq[m[1]] = Math.max(seq[m[1]], Number(m[2])); });
+    d.advances.filter(function (a) { return OLD.test(a.id); }).sort(key).forEach(function (a) { seq.T++; map[a.id] = 'T-' + String(seq.T).padStart(3, '0'); });
+    d.settlements.filter(function (a) { return OLD.test(a.id); }).sort(key).forEach(function (a) { seq.H++; map[a.id] = 'H-' + String(seq.H).padStart(3, '0'); });
+    let txt = JSON.stringify(d);
+    Object.keys(map).forEach(function (o) { txt = txt.split('"' + o + '"').join('"' + map[o] + '"'); });
+    const out = JSON.parse(txt);
+    out.code_seq = { 'T-': seq.T, 'H-': seq.H };
+    out.code_map = Object.assign(out.code_map || {}, map);
+    Object.keys(d).forEach(function (k) { delete d[k]; });
+    Object.assign(d, out);
+    ctx.saveColl('hu', d);
+    console.log('[hoanung] da doi ma ' + Object.keys(map).length + ' phieu sang H-/T-');
   }
   function invalidate() { DB = null; }
   const clone = function (o) { return JSON.parse(JSON.stringify(o)); };
@@ -65,7 +92,7 @@ module.exports = function (ctx, auth) {
   const nowIso = function () { return new Date().toISOString(); };
   const sum = function (rows, k) { k = k || 'tien'; return rows.reduce(function (s, x) { return s + Number(x[k] || 0); }, 0); };
   const byStr = function (a, b) { return a < b ? -1 : a > b ? 1 : 0; };
-  const kindOf = function (id) { return /\.TU-\d+$/.test(id) ? 'TU' : /\.HU-\d+$/.test(id) ? 'HU' : null; };
+  const kindOf = function (id) { id = String(id); return /^T-\d+$/.test(id) || /\.TU-\d+$/.test(id) ? 'TU' : /^H-\d+$/.test(id) || /\.HU-\d+$/.test(id) ? 'HU' : null; };
   // Thiet lap (cai dat cong ty, danh muc cong trinh, tai khoan ngan hang nhan vien): ke toan hoac chu nha may
   const isAdmin = function (user) { return user.role === 'kt' || !!user.owner; };
   // Lich su nguoi dung: chu nha may + nguoi duoc chu cho xem (settings.xem_lich_su)
@@ -78,7 +105,7 @@ module.exports = function (ctx, auth) {
     const r = await rules();
     const prefix = r.codePrefix(kind, name, date);
     d.code_seq[prefix] = (d.code_seq[prefix] || 0) + 1;
-    return prefix + String(d.code_seq[prefix]).padStart(4, '0');
+    return prefix + String(d.code_seq[prefix]).padStart(3, '0');
   }
   function addLog(d, docId, user, action, note, neg, at) {
     d.seq.log++;
@@ -148,6 +175,7 @@ module.exports = function (ctx, auth) {
     return { proj: proj, ngay_di: ngay_di, tien: tien, nhan: nhan, ly_do: ly_do };
   }
   async function createAdvance(user, body) {
+    if (user.role === 'tq') throw forbidden('Thủ quỹ không lập phiếu đề ứng');
     const r = await rules();
     const v = await readAdvanceInput(body);
     return tx(async function (d) {
@@ -197,6 +225,7 @@ module.exports = function (ctx, auth) {
       }
       const next = user.role === 'kt' ? (tien > cfg.nguong ? 'gd' : 'tq') : 'tq';
       a.status = next;
+      if (user.role === 'kt') a.gd_return = null;
       addLog(d, id, user, user.role === 'kt' ? 'Duyệt chi' : 'Đồng ý', String(body.note || '').trim());
       return { id: id, status: next };
     });
@@ -211,7 +240,14 @@ module.exports = function (ctx, auth) {
       if (!x) throw notFound();
       if (['kt', 'gd'].indexOf(user.role) < 0 || x.status !== user.role) throw forbidden('Phiếu này không chờ bạn duyệt');
       if (x.emp_id === user.id && !user.owner) throw forbidden('Không tự duyệt phiếu của mình, nhờ người khác duyệt');
+      if (body.to === 'kt' && user.role === 'gd') {
+        x.status = 'kt';
+        x.gd_return = { note: note, at: nowIso() };
+        addLog(d, id, user, 'Trả lại kế toán', note, true);
+        return { id: id, status: 'kt' };
+      }
       x.status = 'tc';
+      x.gd_return = null;
       addLog(d, id, user, 'Trả lại', note, true);
       return { id: id, status: 'tc' };
     });
@@ -323,6 +359,7 @@ module.exports = function (ctx, auth) {
     if (sameDay) last.at = nowIso(); else addLog(d, id, user, 'Cập nhật chi phí');
   }
   async function saveSettlement(user, id, body) {
+    if (user.role === 'tq') throw forbidden('Thủ quỹ không lập phiếu hoàn ứng');
     const r = await rules();
     const v = await readSettlementInput(body);
     const submit = body.action === 'submit';
@@ -493,6 +530,7 @@ module.exports = function (ctx, auth) {
       });
       const next = user.role === 'kt' ? 'gd' : 'tq';
       s.status = next;
+      if (user.role === 'kt') s.gd_return = null;
       addLog(d, id, user, user.role === 'kt' ? 'Duyệt' : 'Đồng ý', String(b.note || '').trim());
       return { id: id, status: next };
     });
