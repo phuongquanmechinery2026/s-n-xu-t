@@ -1247,6 +1247,7 @@ module.exports = function (ctx) {
       const o = O[id]; if (!o || o.dept === 'dien' || o.shop || o.legacy || (o.hold && o.hold.since)) return;
       const jobs = (o.gcJobs || []).filter(Boolean); if (!jobs.length) return;
       const X = o.tdx || {}, items = o.items || [], groups = {}, order = [];
+      if (!items.filter(function (i) { return i && String(i.name || '').trim() && i.status !== 'ĐÃ GIAO' && i.status !== 'TẠM HOÃN'; }).length) return;   // đơn đã giao / tạm hoãn hết
       jobs.forEach(function (j) {
         const res = j.result === 'ok' ? 'xong' : (j.result === 'no' ? 'tk' : (j.result || '')); if (res === 'xong') return;
         const it = items.filter(function (i) { return i && nrm(i.name) === nrm(j.item); })[0];
