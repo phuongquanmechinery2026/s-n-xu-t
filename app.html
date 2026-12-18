@@ -1963,7 +1963,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-18l-fiori';
+  var BUILD_ID = '2026-12-18m-phaytien';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3025,7 +3025,7 @@
     }).join('');
     var body = rows ? '<div class="tdwrap"><table class="tdall'+(cols.length>1?'':' one')+'"><thead><tr><th>Đơn hàng</th>'+cols.map(function(s){ return '<th>'+s[1]+'</th>'; }).join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'
       : '<div class="empty-note">Không có đơn nào khớp bộ lọc.</div>';
-    return '<div class="panel tdck"><div class="panel-head"><h2>Tiến độ cơ khí tại xưởng</h2></div><div class="panel-body">'+chips+tdckGcSum(f)+
+    return '<div class="panel tdck"><div class="panel-head"><h2>Tiến độ cơ khí tại xưởng</h2></div><div class="panel-body">'+ptPanel()+chips+tdckGcSum(f)+
       '<p class="tdnote"><b>Có bản vẽ mới được gia công, lắp ráp.</b> Bấm mã đơn để mở hoặc thu gọn. Vàng = đang làm, xanh = xong, ô nét đứt = chờ bản vẽ.</p>'+body+'</div></div>';
   }
   function tdckNoWho(f){ return f==='vt' || f==='gc' || f==='lr'; }
@@ -11231,6 +11231,50 @@
     return h + '<div class="panel" style="margin-bottom:14px;"><div class="panel-head"><h2 style="color:var(--bad,#c0362c);">🚨 Đơn Điện chưa đặt vỏ tủ ('+rows.length+')</h2></div><div class="panel-body" style="padding:6px 12px;"><div class="table-wrap" style="border:none;"><table class="mrp-table pqd-table"><thead><tr><th style="width:90px;">Đơn</th><th>Tình trạng vỏ tủ</th><th style="width:120px;">Nhận đơn</th><th style="width:130px;">Đã qua</th></tr></thead><tbody>'+
       rows.map(function(r){ return '<tr data-goto-vt="'+esc(r.o.id)+'" style="cursor:pointer;"><td class="num pqd-cap">'+esc(r.o.code||'')+'</td><td><b>'+esc(orderTitle(r.o))+'</b><div class="pqd-cap">'+(r.V.n ? 'Có '+r.V.n+' dòng vỏ tủ nhưng chưa "Yêu cầu đặt"' : 'Vật tư chưa có dòng vỏ tủ')+'</div></td><td>'+esc(fmtDate(r.o.route.recv))+'</td><td><span class="pill pill-bad">'+r.V.since+' ngày</span>'+(r.V.alarm ? '' : '<div class="pqd-cap">quá hạn thiết kế '+r.V.late1+' ngày</div>')+'</td></tr>'; }).join('')+'</tbody></table></div></div></div>';
   }
+  /* 18m: BAO CAO NHAC VIEC PHAY TIEN (bot 3) — xem truoc chu + anh, chon nhom, bat/tat, gui thu (chi chu) */
+  var PZ = {d:null, busy:false};
+  function ptLoad(){ if (PZ.busy) return; PZ.busy = true; auApi('/api/zalo/remind/xuong').then(function(j){ PZ.busy = false; PZ.d = j && j.ok && j.pt ? j : {err:(j&&j.error)||'Không tải được'}; try { renderAll(); } catch(e){} }, function(){ PZ.busy = false; PZ.d = {err:'Không tải được'}; }); }
+  function ptPanel(){
+    if (!(window.NMSX_AUTH && window.NMSX_AUTH.on) || !auOwner()) return '';
+    if (!PZ.d){ ptLoad(); return ''; }
+    var y = PZ.d, c = y.pt || {}, chats = y.tkChats || [], cur = c.chatId || '';
+    var opts = '<option value="">— chọn nhóm Zalo Phay tiện —</option>'+chats.map(function(h){ return '<option value="'+esc(h.id)+'"'+(h.id===cur?' selected':'')+'>'+esc((h.type==='GROUP'?'Nhóm Zalo':'Chat riêng')+' · tin gần nhất của '+(h.last||'?')+' · …'+String(h.id).slice(-5))+'</option>'; }).join('');
+    var st = y.err ? '<b style="color:var(--bad,#c0362c);">'+esc(y.err)+'</b>' : !y.tkToken ? '<b style="color:var(--bad,#c0362c);">Chưa có mã bot 3 trên máy chủ</b>' : (c.on ? '<b style="color:var(--good,#1f8a4c);">ĐANG BẬT</b> — 7:30 sáng thứ Hai mỗi tuần' : '<b>ĐANG TẮT</b> — chưa tự gửi');
+    return '<div id="pzBox" style="border:1px solid var(--border,#dde1dd);border-radius:10px;padding:10px 14px;margin:0 0 12px;"><div style="font-weight:700;margin-bottom:4px;">🤖 Bot 3 — báo cáo nhắc việc Phay tiện</div>'+
+      '<div class="pqd-cap" style="margin-bottom:8px;">'+st+(c.lastDate ? ' · lần gửi gần nhất '+esc(c.lastDate) : '')+(c.lastError ? '<br><span style="color:var(--bad,#c0362c);">Lỗi lần trước: '+esc(c.lastError)+'</span>' : '')+
+      '<br>Hiện có <b>'+(c.items||0)+' tờ gia công chưa xong</b> ở '+(c.orders||0)+' đơn.'+
+      '<br><i>Nguồn số liệu:</i> tờ GC (mã tờ, tên chi tiết, Phay/Tiện, thợ, tình trạng) lấy từ bản vẽ PDF đã nạp trong tab TD của từng đơn; hạn gia công lấy từ bảng Tiến độ cơ khí; ngày xuất lấy từ lịch giao của đơn. Đơn đã giao hoặc tạm hoãn không hiện.'+(chats.length ? '' : '<br><b>Chưa thấy nhóm nào:</b> vào nhóm Zalo Phay tiện, tag bot 3 một lần rồi bấm "Tải lại".')+'</div>'+
+      '<div class="pqd-bar" style="padding:0;flex-wrap:wrap;gap:10px;"><select id="pzChat" class="pqd-inp" style="width:auto;max-width:100%;">'+opts+'</select>'+
+      '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="pzOn"'+(c.on?' checked':'')+'> Tự gửi 7:30 sáng thứ Hai</label>'+
+      '<button class="btn btn-primary btn-sm" id="pzSave" type="button">Lưu</button><button class="btn btn-sm" id="pzPrev" type="button">Xem trước (chữ + ảnh)</button><button class="btn btn-sm" id="pzReload" type="button">Tải lại</button><button class="btn btn-sm" id="pzNow" type="button">Gửi thử vào nhóm</button></div><div class="pqd-cap" id="pzMsg" style="min-height:18px;margin-top:6px;"></div></div>';
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('#pzSave,#pzPrev,#pzNow,#pzReload') : null; if (!b) return;
+    var $ = function(id){ return document.getElementById(id); };
+    var msg = function(t, bad){ var m = $('pzMsg'); if (m){ m.style.color = bad ? 'var(--bad,#c0362c)' : 'var(--good,#1f8a4c)'; m.textContent = t; } };
+    var body = {kind:'pt', on:$('pzOn').checked, chatId:$('pzChat').value};
+    if (b.id==='pzReload'){ PZ.d = null; return ptLoad(); }
+    if (b.id==='pzPrev'){
+      msg('Đang lập báo cáo…');
+      return auApi('/api/zalo/remind/xuong').then(function(j){
+        if (!j.ok || !j.pt) return msg(j.error||'Không xem được.', true);
+        msg('');
+        var bd = auModal('<h3>Báo cáo Phay tiện — nếu gửi thứ Hai tới</h3><div class="pqd-cap">'+(j.pt.parts||[]).length+' tin chữ + 1 ảnh · '+(j.pt.items||0)+' tờ GC · '+(j.pt.orders||0)+' đơn.</div><pre style="white-space:pre-wrap;font:inherit;font-size:13px;max-height:38vh;overflow:auto;background:var(--surface-2,#f1f3f4);padding:10px 12px;border-radius:8px;">'+esc((j.pt.parts||[]).join('\n\n— — — (tin tiếp) — — —\n\n')||'(không có tờ GC nào — bot sẽ không gửi)')+'</pre><div class="pqd-cap" style="margin-top:8px;">Ảnh đính kèm:</div><div id="pzImg" class="pqd-cap">Đang tải ảnh…</div><div style="text-align:right;margin-top:8px;"><button class="btn btn-sm" id="pzPrevX" type="button">Đóng</button></div>', true);
+        $('pzPrevX').onclick = function(){ bd.remove(); };
+        fetch('/api/zalo/remind/xuong/pt.png').then(function(r){ if (!r.ok) throw 0; return r.blob(); }).then(function(bl){ var d = $('pzImg'); if (d) d.innerHTML = '<img style="max-width:100%;max-height:50vh;border:1px solid var(--border,#dde1dd);border-radius:8px;" src="'+URL.createObjectURL(bl)+'">'; }).catch(function(){ var d = $('pzImg'); if (d) d.textContent = 'Không có ảnh (không có tờ GC nào).'; });
+      });
+    }
+    if (b.id==='pzSave'){
+      if (body.on && !body.chatId) return msg('Chọn nhóm Zalo trước khi bật.', true);
+      return auPost('/api/zalo/remind/xuong', body).then(function(j){ if (j.ok){ PZ.d = null; ptLoad(); msg('Đã lưu.'); } else msg(j.error||'Không lưu được.', true); });
+    }
+    if (!body.chatId) return msg('Chọn nhóm Zalo trước.', true);
+    if (body.chatId !== ((PZ.d && PZ.d.pt && PZ.d.pt.chatId) || '')) return msg('Bấm "Lưu" nhóm này trước rồi mới gửi thử.', true);
+    var name = $('pzChat').options[$('pzChat').selectedIndex].text;
+    if (!window.confirm('Gửi THỬ (có chữ DEMO) báo cáo Phay tiện vào: '+name+' ?\n\nTin sẽ hiện thật trong nhóm Zalo.')) return;
+    b.disabled = true; msg('Đang gửi…');
+    auPost('/api/zalo/remind/xuong/demo', {kind:'pt'}).then(function(j){ b.disabled = false; msg(j.ok ? 'Đã gửi thử vào nhóm.' : (j.error||'Không gửi được.'), !j.ok); });
+  });
   /* 08e: BOT SAN XUAT DIEN — bao cao cong viec Dien thu Hai 7:30 (chon nhom, bat/tat, xem truoc) */
   var DZ = {d:null, busy:false};
   function dienLoad(){ if (DZ.busy) return; DZ.busy = true; auApi('/api/zalo/remind/dien').then(function(j){ DZ.busy = false; DZ.d = j && j.ok ? j : {err:(j&&j.error)||'Không tải được'}; if (typeof render==='function') render(); }, function(){ DZ.busy = false; DZ.d = {err:'Không tải được'}; }); }
