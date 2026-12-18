@@ -1963,7 +1963,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-18k-fiori';
+  var BUILD_ID = '2026-12-18l-fiori';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -6193,7 +6193,7 @@
     if (!o || BVR.busy[o.id]) return;
     BVR.busy[o.id] = true;
     auApi('/api/ofile/'+encodeURIComponent(o.id)).then(function(r){
-      var todo = ((r && r.files) || []).filter(function(f){ return f.kind === 'banve' && /\.pdf$/i.test(f.name) && !(o.bvRead && o.bvRead[f.id]) && !BVR.tried[o.id+'/'+f.id]; });
+      var todo = ((r && r.files) || []).filter(function(f){ return f.kind === 'banve' && /\.pdf$/i.test(f.name) && !(o.bvRead && o.bvRead[f.id] && ((o.bvRead[f.id].sheets || []).length || !o.bvRead[f.id].text)) && !BVR.tried[o.id+'/'+f.id]; });
       if (!todo.length){ BVR.busy[o.id] = false; return; }
       var changed = false;
       return todo.reduce(function(ch, f){
