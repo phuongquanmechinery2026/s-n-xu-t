@@ -404,6 +404,58 @@ function prodPng(list, base) {
   return g.png();
 }
 
+/* ---------- ảnh VIỆC PHAY TIỆN (tờ GC chưa xong theo đơn / hạng mục, gửi nhóm Phay tiện) ---------- */
+function ptPng(list, base) {
+  const W = 1400, RH = 40, GH = 46, HH = 84;
+  const RES = { '': ['chưa làm', MUTE], lam: ['đang làm', BLUE], phoi: ['chờ phôi / vật tư', ORG], tk: ['đợi chỉnh thiết kế', RED] };
+  const all = []; list.forEach(function (o) { o.groups.forEach(function (gr) { gr.jobs.forEach(function (j) { all.push(j); }); }); });
+  const cnt = function (k) { return all.filter(function (j) { return (j.res || '') === k; }).length; };
+  const nGroup = list.reduce(function (s, o) { return s + o.groups.length; }, 0);
+  const top = 330, gh = 20 + list.length * HH + nGroup * GH + all.length * RH, H = top + gh + 200;
+  const g = new Canvas(W, H, [244, 247, 251]);
+  g.rect(0, 0, W, 140, NAVY);
+  g.text('VIỆC PHAY TIỆN — TỜ GIA CÔNG CHƯA XONG', 40, 16, 46, [255, 255, 255], true);
+  g.text('Tính đến ' + dm(base) + '/' + base.slice(0, 4) + '  ·  ' + list.length + ' đơn, ' + all.length + ' tờ GC', 40, 88, 28, [255, 214, 120], true);
+  [[all.length, 'tờ GC chưa xong', NAVY], [cnt('lam'), 'đang làm', BLUE], [cnt('') + cnt('phoi') + cnt('tk'), 'chưa làm / đang chờ', MUTE]].forEach(function (t, i) {
+    const x = 40 + i * 447;
+    g.rrect(x, 160, 427, 120, 16, [255, 255, 255]); g.rrect(x, 160, 427, 120, 16, LINE, 2);
+    g.text(String(t[0]), x + 22, 164, 60, t[2], true); g.text(t[1], x + 22, 240, 24, MUTE, false);
+  });
+  g.text('Mỗi dòng là một tờ GC trong bản vẽ  ·  hạn gia công lấy ở Tiến độ cơ khí', 40, 294, 23, MUTE, false);
+  g.rrect(20, top, W - 40, gh, 16, [255, 255, 255]); g.rrect(20, top, W - 40, gh, 16, LINE, 2);
+  let y = top + 16;
+  list.forEach(function (o) {
+    const d = o.due ? diffDays(o.due, base) : null;
+    g.rect(22, y, W - 44, HH - 8, [228, 236, 248]);
+    g.text(o.code, 40, y + 8, 28, BLUE, true);
+    g.text(d == null ? 'chưa có ngày xuất' : 'xuất ' + dm(o.due) + (d < 0 ? ' · trễ ' + (-d) + ' ngày' : ' · còn ' + d + ' ngày'), 240, y + 12, 23, d != null && d < 0 ? RED : INK, true);
+    g.text(o.groups.reduce(function (s, x) { return s + x.jobs.length; }, 0) + ' tờ', W - 40, y + 8, 30, NAVY, true, 'r');
+    g.text(g.fit(o.title || '', 22, false, W - 90), 40, y + 48, 22, INK, false);
+    y += HH;
+    o.groups.forEach(function (gr) {
+      const dg = gr.dl ? diffDays(gr.dl, base) : null;
+      g.rect(30, y + 4, W - 60, GH - 6, [240, 243, 249]);
+      g.text(g.fit(gr.name, 24, true, 900), 48, y + 10, 24, NAVY, true);
+      g.text(gr.dl ? 'hạn gia công ' + dm(gr.dl) + (dg < 0 ? ' · TRỄ ' + (-dg) + ' ngày' : ' · còn ' + dg + ' ngày') : 'chưa có hạn gia công', W - 40, y + 12, 21, dg != null && dg < 0 ? RED : MUTE, true, 'r');
+      y += GH;
+      gr.jobs.forEach(function (j) {
+        const k = RES[j.res || ''] || RES[''];
+        g.text(g.fit(j.sheet, 21, true, 190), 64, y + 8, 21, BLUE, true);
+        g.text(g.fit(j.ten, 22, false, 640), 270, y + 7, 22, INK, false);
+        g.text(g.fit((j.team ? j.team + ' · ' : '') + (j.person || 'chưa có thợ'), 21, false, 330), 930, y + 8, 21, j.person ? INK : ORG, false);
+        g.text(k[0], W - 40, y + 8, 21, k[1], true, 'r');
+        y += RH;
+      });
+    });
+  });
+  const by = top + gh + 24, late = list.reduce(function (s, o) { return s + o.groups.filter(function (x) { return x.dl && x.dl < base; }).reduce(function (a, x) { return a + x.jobs.length; }, 0); }, 0);
+  g.rrect(20, by, W - 40, 100, 16, NAVY);
+  g.text('TỔNG KẾT: ' + all.length + ' tờ GC chưa xong · ' + list.length + ' đơn', 44, by + 12, 34, [255, 255, 255], true);
+  g.text(cnt('lam') + ' đang làm · ' + (all.length - cnt('lam')) + ' chưa làm / đang chờ · ' + late + ' tờ quá hạn gia công', 44, by + 58, 26, [255, 214, 120], true);
+  g.text('Nhà Máy Sản Xuất Phương Quân', 40, H - 52, 22, MUTE, false);
+  return g.png();
+}
+
 /* ---------- ảnh CÔNG VIỆC ĐIỆN (liệt kê từng hạng mục theo đơn, gửi nhóm Thiết bị điện) ---------- */
 function dienPng(D) {
   const base = D.base, W = 1400, X0 = 800, gw = W - 40 - X0, RH = 44, HH = 92;
@@ -472,4 +524,4 @@ function dienPng(D) {
   return g.png();
 }
 
-module.exports = { dienPng: dienPng, prodPng: prodPng, designPng: designPng, buildData: buildData, messages: messages, dashboardPng: dashboardPng, addDays: addDays, buildDien: buildDien, dienMessage: dienMessage };
+module.exports = { ptPng: ptPng, dienPng: dienPng, prodPng: prodPng, designPng: designPng, buildData: buildData, messages: messages, dashboardPng: dashboardPng, addDays: addDays, buildDien: buildDien, dienMessage: dienMessage };
