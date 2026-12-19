@@ -1963,7 +1963,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-18n-dien-cho-ck';
+  var BUILD_ID = '2026-12-19a-loc-vt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2749,7 +2749,7 @@
     var d = document.createElement('div'); d.className = 'pq-ph'; d.innerHTML = '<h1>'+t+'</h1>';
     m.insertBefore(d, m.firstChild);
   }
-  function renderAll(){ renderAll0(); try { pq16Layout(); } catch(e){} try { pqDock(); } catch(e){} try { pqPageTitle(); } catch(e){} }
+  function renderAll(){ renderAll0(); try { pq16Layout(); } catch(e){} try { pqVtfApply(); } catch(e){} try { pqDock(); } catch(e){} try { pqPageTitle(); } catch(e){} }
   function renderAll0(){
     try { document.documentElement.classList.toggle('pq-dept-ck', STATE.dept!=='dien'); if (STATE.dept!=='dien' && !document.documentElement.classList.contains('pq-show-later') && ['tasks','kanban','alerts','tcal'].indexOf(STATE.view)>=0) STATE.view = 'dashboard'; if (STATE.dept!=='dien' && (STATE.view==='donthuc' || STATE.view==='thumay')) STATE.view = 'dashboard'; document.querySelectorAll('.tab[data-view="donthuc"],.tab[data-view="thumay"]').forEach(function(dtt){ dtt.style.setProperty('display', STATE.dept==='dien' ? '' : 'none', STATE.dept==='dien' ? '' : 'important'); }); } catch(e){}
     if (STATE.dept==='dien' && STATE.view==='tdck') STATE.view = 'dashboard';
@@ -3963,11 +3963,106 @@
     var b = e.target && e.target.closest ? e.target.closest('[data-gc-row]') : null; if (!b) return;
     var k = b.getAttribute('data-gc-row'); STATE.gcOpen = STATE.gcOpen || {}; STATE.gcOpen[k] = !STATE.gcOpen[k]; renderAll();
   });
+  /* 19a: LOC / RA SOAT VAT TU TRONG DON (motor, bi, bu long...) + cong don so luong; va sua giao dien dien thoai tab Vat tu */
+  function vtfNorm(x){ return stripDiacritics(String(x == null ? '' : x)).toLowerCase(); }
+  function vtfQty(v){ var n = parseFloat(String(v == null ? '' : v).replace(/\./g, '').replace(',', '.')); if (isNaN(n)) n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; }
+  function vtfState(o){ if (STATE.vtQo !== o.id){ STATE.vtQo = o.id; STATE.vtQ = ''; STATE.vtCat = ''; STATE.vtNeed = false; } }
+  function vtfBar(o, mats){
+    vtfState(o);
+    var cats = [], cnt = {};
+    (mats || []).forEach(function(m){ if (!m || isMatSection(m) || !String(m.name || '').trim()) return; var c = matCat(m); if (!(c in cnt)){ cnt[c] = 0; cats.push(c); } cnt[c]++; });
+    var chips = '<button type="button" class="vtf-chip'+(!STATE.vtCat && !STATE.vtNeed ? ' on' : '')+'" data-vtf-cat="">Tất cả</button>' +
+      '<button type="button" class="vtf-chip vtf-need'+(STATE.vtNeed ? ' on' : '')+'" data-vtf-need="1" title="Chỉ hiện vật tư chưa có tại công ty">⚠ Chưa có</button>' +
+      cats.map(function(c){ return '<button type="button" class="vtf-chip'+(STATE.vtCat === c ? ' on' : '')+'" data-vtf-cat="'+esc(c)+'">'+esc(c)+' <i>'+cnt[c]+'</i></button>'; }).join('');
+    return '<div class="vtf" id="vtf"><div class="vtf-row"><input type="search" id="vtfQ" class="vtf-q" autocomplete="off" placeholder="🔎 Lọc vật tư trong đơn: motor, bi, bu lông… (nhiều từ cách nhau bằng dấu cách)" value="'+esc(STATE.vtQ || '')+'">'+
+      '<button type="button" class="btn btn-sm" id="vtfClear" data-vtf-clear="1">✕ Bỏ lọc</button></div>'+
+      '<div class="vtf-chips">'+chips+'</div><div class="vtf-sum" id="vtfSum"></div></div>';
+  }
+  function pqVtfApply(){
+    var bar = document.getElementById('vtf'); if (!bar) return;
+    var tb = bar.parentNode ? bar.parentNode.querySelector('table.mat-table') : null; if (!tb) return;
+    var sum = document.getElementById('vtfSum');
+    var terms = vtfNorm(STATE.vtQ || '').split(/\s+/).filter(Boolean), cat = STATE.vtCat || '', need = !!STATE.vtNeed;
+    var active = !!(terms.length || cat || need);
+    var rows = [].slice.call(tb.querySelectorAll('tbody > tr'));
+    var clr = document.getElementById('vtfClear'); if (clr) clr.style.display = active ? '' : 'none';
+    var c0 = bar.querySelector('[data-vtf-cat=""]'); if (c0) c0.classList.toggle('on', !active);
+    rows.forEach(function(tr){ tr.classList.remove('vtf-hide'); });
+    if (!active){ if (sum) sum.innerHTML = ''; return; }
+    var oid = null; rows.some(function(tr){ oid = tr.getAttribute('data-order'); return !!oid; });
+    var o = oid && STATE.orders ? STATE.orders[oid] : null, mats = (o && o.materials) || [];
+    var hit = [], secRow = null, secHit = 0, catRow = null, catHit = 0;
+    var closeSec = function(){ if (secRow && !secHit) secRow.classList.add('vtf-hide'); };
+    var closeCat = function(){ if (catRow && !catHit) catRow.classList.add('vtf-hide'); };
+    rows.forEach(function(tr){
+      if (tr.classList.contains('mat-section')){ closeCat(); closeSec(); secRow = tr; secHit = 0; catRow = null; return; }
+      if (tr.classList.contains('mat-cat')){ closeCat(); catRow = tr; catHit = 0; return; }
+      var idx = parseInt(tr.getAttribute('data-line'), 10); var m = mats[idx];
+      if (!m){ tr.classList.add('vtf-hide'); return; }
+      var ok = true;
+      if (terms.length){ var hay = vtfNorm([m.name, m.spec, m.note, m.supplier, m.unit].join(' ')); ok = terms.every(function(t){ return hay.indexOf(t) >= 0; }); }
+      if (ok && cat) ok = matCat(m) === cat;
+      if (ok && need) ok = matStatusClass(m.status) !== 'mst-good';
+      if (ok){ tr.classList.remove('mat-hide'); tr.classList.remove('mat-skip'); hit.push(m); secHit++; catHit++; if (catRow) catRow.classList.remove('mat-hide'); if (secRow) secRow.classList.remove('mat-hide'); }
+      else tr.classList.add('vtf-hide');
+    });
+    closeCat(); closeSec();
+    var byUnit = {}, uLab = {}, have = 0, groups = {}, order = [];
+    hit.forEach(function(m){
+      var u = String(m.unit || '').trim() || '—', q = vtfQty(m.qty), uk = u.toLowerCase(); if (!(uk in uLab)) uLab[uk] = u; byUnit[uk] = (byUnit[uk] || 0) + q;
+      if (matStatusClass(m.status) === 'mst-good') have++;
+      var k = vtfNorm(m.name).replace(/\s+/g, ' ').trim() + '|' + vtfNorm(m.spec).replace(/\s+/g, ' ').trim() + '|' + uk;
+      if (!groups[k]){ groups[k] = {name: String(m.name || '').trim(), spec: String(m.spec || '').trim(), unit: u, q: 0, n: 0, have: 0}; order.push(k); }
+      groups[k].q += q; groups[k].n++; if (matStatusClass(m.status) === 'mst-good') groups[k].have++;
+    });
+    var fmt = function(n){ return (Math.round(n * 100) / 100).toString().replace('.', ','); };
+    var units = Object.keys(byUnit).map(function(u){ return '<b>'+fmt(byUnit[u])+'</b> '+esc(uLab[u] || u); }).join(' · ');
+    var gl = order.slice(0, 60).map(function(k){ var g = groups[k]; return '<tr><td>'+esc(g.name)+(g.spec ? ' <span class="vtf-sp">'+esc(g.spec)+'</span>' : '')+'</td><td class="vtf-n">'+fmt(g.q)+' '+esc(g.unit)+'</td><td class="vtf-n">'+g.have+'/'+g.n+'</td></tr>'; }).join('');
+    if (sum) sum.innerHTML = hit.length ?
+      '<div><b>'+hit.length+' dòng</b> khớp · tổng số lượng: '+(units || '0')+' · đã có <b>'+have+'</b>/'+hit.length+' · cần mua thêm <b>'+(hit.length - have)+'</b> dòng</div>'+
+      '<details class="vtf-det"><summary>Cộng dồn theo loại ('+order.length+')</summary><table class="vtf-tb"><thead><tr><th>Vật tư · quy cách</th><th>Tổng SL</th><th>Đã có</th></tr></thead><tbody>'+gl+'</tbody></table>'+(order.length > 60 ? '<div class="pqd-cap">Chỉ hiện 60 loại đầu.</div>' : '')+'</details>'
+      : '<div style="color:var(--bad,#c0362c);">Không có dòng vật tư nào khớp bộ lọc.</div>';
+  }
+  document.addEventListener('input', function(e){ var t = e.target; if (!t || t.id !== 'vtfQ') return; STATE.vtQ = t.value; pqVtfApply(); });
+  document.addEventListener('click', function(e){
+    var el = e.target && e.target.closest ? e.target.closest('[data-vtf-cat],[data-vtf-need],[data-vtf-clear]') : null; if (!el) return;
+    if (el.hasAttribute('data-vtf-clear')){ STATE.vtQ = ''; STATE.vtCat = ''; STATE.vtNeed = false; }
+    else if (el.hasAttribute('data-vtf-need')){ STATE.vtNeed = !STATE.vtNeed; }
+    else { var c = el.getAttribute('data-vtf-cat') || ''; if (!c){ STATE.vtCat = ''; STATE.vtNeed = false; STATE.vtQ = ''; } else STATE.vtCat = (STATE.vtCat === c ? '' : c); }
+    renderAll();
+    var q = document.getElementById('vtfQ'); if (q && el.hasAttribute('data-vtf-clear')) q.focus();
+  });
+  (function(){
+    var st = document.createElement('style'); st.id = 'pq19a';
+    st.textContent =
+      '.vtf{border:1px solid var(--border,#dde1dd);border-radius:10px;padding:8px 10px;margin:0 0 10px;background:var(--surface,#fff);position:sticky;top:0;z-index:30;}' +
+      '.vtf-row{display:flex;gap:8px;align-items:center;} .vtf-q{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--border,#cfd6df);border-radius:8px;font-size:15px;}' +
+      '.vtf-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;} .vtf-chip{border:1px solid var(--border,#cfd6df);background:var(--surface-2,#f4f6f8);border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer;white-space:nowrap;} .vtf-chip i{font-style:normal;opacity:.65;font-size:12px;} .vtf-chip.on{background:var(--accent,#1f6fd1);border-color:var(--accent,#1f6fd1);color:#fff;} .vtf-need{border-color:#e0a030;}' +
+      '.vtf-sum{margin-top:6px;font-size:13.5px;} .vtf-det{margin-top:4px;} .vtf-det summary{cursor:pointer;color:var(--accent,#1f6fd1);font-weight:600;} .vtf-tb{border-collapse:collapse;width:100%;margin-top:4px;font-size:13px;max-height:40vh;} .vtf-tb th,.vtf-tb td{border-bottom:1px solid var(--border,#e3e7ec);padding:3px 6px;text-align:left;} .vtf-tb .vtf-n{white-space:nowrap;text-align:right;} .vtf-sp{color:var(--text-muted,#6b7785);font-size:12px;}' +
+      'tr.vtf-hide{display:none !important;}' +
+      /* ---- dien thoai: tab Vat tu ---- */
+      'html.pq-m .vtf{top:0;} html.pq-m .vtf-chips{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;} html.pq-m .vtf-det{max-height:45vh;overflow:auto;}' +
+      'html.pq-m .vt-hint,html.pq-m .vt-xlhint{display:none !important;}' +
+      'html.pq-m table.mat-table tr[data-line]:not(.mat-section) td:nth-child(1){grid-row:1 / span 5;}' +
+      'html.pq-m table.mat-table tr[data-line]:not(.mat-section) td:nth-child(2){align-self:start;}' +
+      'html.pq-m table.mat-table tr[data-line]:not(.mat-section) td:nth-child(8){grid-column:2 / 7;grid-row:4;}' +
+      'html.pq-m table.mat-table tr[data-line]:not(.mat-section) td:nth-child(9){grid-column:2 / 7;grid-row:5;}' +
+      'html.pq-m table.mat-table tr[data-line] td.col-date input,html.pq-m table.mat-table tr[data-line] input[type=date]{max-width:100%;min-width:0;width:100%;box-sizing:border-box;-webkit-appearance:none;appearance:none;}' +
+      'html.pq-m table.mat-table tr[data-line] td select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis;font-size:15px;}' +
+      'html.pq-m #app main table.mat-table tr.mat-section[data-line] td:nth-child(1){grid-row:1 / span 3;}' +
+      'html.pq-m #app main table.mat-table tr.mat-section[data-line] td:nth-child(3){grid-column:2 / 7;grid-row:2;}' +
+      'html.pq-m #app main table.mat-table tr.mat-section[data-line] td:nth-child(4){grid-column:2 / 7;grid-row:3;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;}' +
+      'html.pq-m #app main table.mat-table tr.mat-section[data-line] td:nth-child(4) .secsum{flex:1 1 100%;}' +
+      'html.pq-m #app main table.mat-table tr.mat-section[data-line] td:nth-child(4) .secsum{text-align:left;margin:0;white-space:normal;} html.pq-m #app main table.mat-table tr.mat-section[data-line] td:nth-child(4) .secbtns{flex:1 1 100%;justify-content:flex-start;flex-wrap:wrap;} html.pq-m #app main table.mat-table tr.mat-section[data-line] td.mat-sec-act{min-width:0;}' +
+      'html.pq-m #app main::after{content:"";display:block;height:190px;}';
+    document.head.appendChild(st);
+  })();
   function renderMaterialsPane(o){
     var mats = o.materials || [];
-    var html = '<div class="toolbar-row"><span class="hint-txt">Chạm vào ô để sửa — tự lưu. <b>Chuột phải vào 1 dòng</b> để chèn dòng trên/dưới, xoá, tô nền, in đậm (như Excel). "+ dòng" ở hàng tiêu đề để thêm đúng chỗ.</span><div style="display:flex;gap:8px;">';
+    var html = '<div class="toolbar-row"><span class="hint-txt vt-hint">Chạm vào ô để sửa — tự lưu. <b>Chuột phải vào 1 dòng</b> để chèn dòng trên/dưới, xoá, tô nền, in đậm (như Excel). "+ dòng" ở hàng tiêu đề để thêm đúng chỗ.</span><div style="display:flex;gap:8px;">';
     html += (AC_UNDO[o.id] ? '<button class="btn btn-sm" data-ac-undo="'+esc(o.id)+'" title="Trả lại dữ liệu như trước lần nạp gần nhất">↶ Hoàn tác lần nạp</button>' : '')+'</div></div>';
-    html += '<div class="pqd-cap" style="margin:0 0 6px;">⌨ Nhập như Excel: <b>↑ ↓ Enter</b> đổi dòng · <b>← →</b> đổi ô · <b>Dán nhiều ô</b> từ Excel/Sheet (Ctrl+V) tự trải ra nhiều dòng, nhiều cột (thiếu dòng tự thêm) · <b>Ctrl+D</b> điền xuống · <b>Kéo chuột</b> chọn vùng ô, kéo <b>ô vuông xanh ở góc</b> để điền (như Excel) · <b>Ctrl+C</b> vùng chọn = có kèm dòng tiêu đề <b>MS – TĐ</b> như copy từ Sheet · <b>Dán tin Zalo / Sheet</b> có dòng "… MS : mã - TĐ : ngày": tự bỏ dòng tiêu đề, tách Tên · ĐVT · SL · <b>Delete</b> xóa ô · <b>Ctrl+Z</b> hoàn tác.</div>';
+    html += '<div class="pqd-cap vt-xlhint" style="margin:0 0 6px;">⌨ Nhập như Excel: <b>↑ ↓ Enter</b> đổi dòng · <b>← →</b> đổi ô · <b>Dán nhiều ô</b> từ Excel/Sheet (Ctrl+V) tự trải ra nhiều dòng, nhiều cột (thiếu dòng tự thêm) · <b>Ctrl+D</b> điền xuống · <b>Kéo chuột</b> chọn vùng ô, kéo <b>ô vuông xanh ở góc</b> để điền (như Excel) · <b>Ctrl+C</b> vùng chọn = có kèm dòng tiêu đề <b>MS – TĐ</b> như copy từ Sheet · <b>Dán tin Zalo / Sheet</b> có dòng "… MS : mã - TĐ : ngày": tự bỏ dòng tiêu đề, tách Tên · ĐVT · SL · <b>Delete</b> xóa ô · <b>Ctrl+Z</b> hoàn tác.</div>';
+    html += vtfBar(o, mats);
     html += '<div class="table-wrap"><table class="mat-table"><colgroup><col style="width:56px"><col style="width:24%"><col style="width:15%"><col style="width:64px"><col style="width:72px"><col style="width:140px"><col style="width:164px"><col style="width:13%"><col style="width:14%"><col style="width:44px"></colgroup><thead><tr class="ord-stick"><th colspan="10">'+compactBtn('cbtn')+esc(o.code||'')+' · '+esc(orderTitle(o))+'</th></tr><tr class="vh">';
     ['STT','Tên gọi','Quy cách','ĐVT','SL','Tình trạng','Ngày yêu cầu','Nhà cung cấp','Ghi chú',''].forEach(function(h){html+='<th>'+h+'</th>';});
     html += '</tr></thead><tbody>';
@@ -11003,7 +11098,7 @@
     h += '<div class="pc-modes" role="tablist">'+M.map(function(m){ return '<button role="tab" aria-selected="'+(PQX.tkMode===m[0])+'" data-pq="pc-mode" data-m="'+m[0]+'">'+m[1]+'</button>'; }).join('')+'</div>';
     var body = pcBodyHtml();
     h += '<div class="pc-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="pcQ" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Tìm việc, người làm, tên máy, mã đơn…" aria-label="Tìm trong phân công công việc" value="'+esc(PQX.pcQ||'')+'"><span class="pc-count" id="pcCount">'+esc(PQX._pcCount||'')+'</span><button type="button" class="pc-clear" data-pq="pc-clear" aria-label="Xoá tìm kiếm"'+(PQX.pcQ?'':' hidden')+'>✕</button></div>';
-    h += '<div class="pqd-cap" style="margin:0 0 6px;">⌨ Nhập như Excel: <b>↑ ↓ Enter</b> đổi dòng · <b>← →</b> đổi ô · <b>Dán nhiều ô</b> từ Excel/Sheet (Ctrl+V) tự trải ra nhiều dòng, nhiều cột · <b>Ctrl+D</b> điền xuống · <b>Kéo chuột</b> chọn vùng ô, kéo <b>ô vuông xanh ở góc</b> để điền (như Excel) · <b>Ctrl+C / Delete</b> trên vùng chọn · <b>Ctrl+Z</b> hoàn tác.</div>';
+    h += '<div class="pqd-cap vt-xlhint" style="margin:0 0 6px;">⌨ Nhập như Excel: <b>↑ ↓ Enter</b> đổi dòng · <b>← →</b> đổi ô · <b>Dán nhiều ô</b> từ Excel/Sheet (Ctrl+V) tự trải ra nhiều dòng, nhiều cột · <b>Ctrl+D</b> điền xuống · <b>Kéo chuột</b> chọn vùng ô, kéo <b>ô vuông xanh ở góc</b> để điền (như Excel) · <b>Ctrl+C / Delete</b> trên vùng chọn · <b>Ctrl+Z</b> hoàn tác.</div>';
     h += '<div id="pcBody">'+body+'</div>';
     return h;
   }
