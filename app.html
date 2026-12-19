@@ -1963,7 +1963,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-19a-loc-vt';
+  var BUILD_ID = '2026-12-19b-loc-vt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3929,7 +3929,7 @@
   })();
   var _vc0 = false; try { _vc0 = localStorage.getItem('pq_vtcompact') === '1'; } catch(e){}
   function compactBtn(cls){
-    return compactBtn0(cls)+' <button type="button" class="'+(cls||'btn btn-sm')+(STATE.vtOnlyBv?' btn-primary':'')+'" data-vt-onlybv="1" title="Chỉ hiện hạng mục đã có bản vẽ để rà soát vật tư">📐 Chỉ hạng mục có bản vẽ'+(STATE.vtOnlyBv?' ✓':'')+'</button>';
+    return compactBtn0(cls)+' <button type="button" class="'+(cls||'btn btn-sm')+(STATE.vtOnlyBv?' btn-primary':'')+'" data-vt-onlybv="1" title="Chỉ hiện hạng mục đã có bản vẽ để rà soát vật tư">📐 Chỉ hạng mục có bản vẽ'+(STATE.vtOnlyBv?' ✓':'')+'</button>'+vtfBox();
   }
   document.addEventListener('click', function(e){
     var b = e.target && e.target.closest ? e.target.closest('[data-vt-onlybv]') : null; if (!b) return;
@@ -3963,85 +3963,49 @@
     var b = e.target && e.target.closest ? e.target.closest('[data-gc-row]') : null; if (!b) return;
     var k = b.getAttribute('data-gc-row'); STATE.gcOpen = STATE.gcOpen || {}; STATE.gcOpen[k] = !STATE.gcOpen[k]; renderAll();
   });
-  /* 19a: LOC / RA SOAT VAT TU TRONG DON (motor, bi, bu long...) + cong don so luong; va sua giao dien dien thoai tab Vat tu */
+  /* 19b: O TIM VAT TU nho trong don (motor, bi, bu long...) — canh nut "Chi hang muc co ban ve" */
   function vtfNorm(x){ return stripDiacritics(String(x == null ? '' : x)).toLowerCase(); }
-  function vtfQty(v){ var n = parseFloat(String(v == null ? '' : v).replace(/\./g, '').replace(',', '.')); if (isNaN(n)) n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; }
-  function vtfState(o){ if (STATE.vtQo !== o.id){ STATE.vtQo = o.id; STATE.vtQ = ''; STATE.vtCat = ''; STATE.vtNeed = false; } }
   function vtfBar(o, mats){
-    vtfState(o);
-    var cats = [], cnt = {};
-    (mats || []).forEach(function(m){ if (!m || isMatSection(m) || !String(m.name || '').trim()) return; var c = matCat(m); if (!(c in cnt)){ cnt[c] = 0; cats.push(c); } cnt[c]++; });
-    var chips = '<button type="button" class="vtf-chip'+(!STATE.vtCat && !STATE.vtNeed ? ' on' : '')+'" data-vtf-cat="">Tất cả</button>' +
-      '<button type="button" class="vtf-chip vtf-need'+(STATE.vtNeed ? ' on' : '')+'" data-vtf-need="1" title="Chỉ hiện vật tư chưa có tại công ty">⚠ Chưa có</button>' +
-      cats.map(function(c){ return '<button type="button" class="vtf-chip'+(STATE.vtCat === c ? ' on' : '')+'" data-vtf-cat="'+esc(c)+'">'+esc(c)+' <i>'+cnt[c]+'</i></button>'; }).join('');
-    return '<div class="vtf" id="vtf"><div class="vtf-row"><input type="search" id="vtfQ" class="vtf-q" autocomplete="off" placeholder="🔎 Lọc vật tư trong đơn: motor, bi, bu lông… (nhiều từ cách nhau bằng dấu cách)" value="'+esc(STATE.vtQ || '')+'">'+
-      '<button type="button" class="btn btn-sm" id="vtfClear" data-vtf-clear="1">✕ Bỏ lọc</button></div>'+
-      '<div class="vtf-chips">'+chips+'</div><div class="vtf-sum" id="vtfSum"></div></div>';
+    if (STATE.vtQo !== o.id){ STATE.vtQo = o.id; STATE.vtQ = ''; }
+    return '<div class="vtf-m" id="vtf"><input type="search" class="vtfq" id="vtfQ2" autocomplete="off" placeholder="🔎 Tìm vật tư: motor, bi, bu lông…" value="'+esc(STATE.vtQ || '')+'"></div>';
   }
+  function vtfBox(){ return '<input type="search" class="vtfq vtf-d" id="vtfQ" autocomplete="off" placeholder="🔎 Tìm vật tư…" value="'+esc(STATE.vtQ || '')+'">'; }
   function pqVtfApply(){
     var bar = document.getElementById('vtf'); if (!bar) return;
     var tb = bar.parentNode ? bar.parentNode.querySelector('table.mat-table') : null; if (!tb) return;
-    var sum = document.getElementById('vtfSum');
-    var terms = vtfNorm(STATE.vtQ || '').split(/\s+/).filter(Boolean), cat = STATE.vtCat || '', need = !!STATE.vtNeed;
-    var active = !!(terms.length || cat || need);
+    var terms = vtfNorm(STATE.vtQ || '').split(/\s+/).filter(Boolean);
     var rows = [].slice.call(tb.querySelectorAll('tbody > tr'));
-    var clr = document.getElementById('vtfClear'); if (clr) clr.style.display = active ? '' : 'none';
-    var c0 = bar.querySelector('[data-vtf-cat=""]'); if (c0) c0.classList.toggle('on', !active);
     rows.forEach(function(tr){ tr.classList.remove('vtf-hide'); });
-    if (!active){ if (sum) sum.innerHTML = ''; return; }
+    if (!terms.length) return;
     var oid = null; rows.some(function(tr){ oid = tr.getAttribute('data-order'); return !!oid; });
     var o = oid && STATE.orders ? STATE.orders[oid] : null, mats = (o && o.materials) || [];
-    var hit = [], secRow = null, secHit = 0, catRow = null, catHit = 0;
+    var secRow = null, secHit = 0, catRow = null, catHit = 0;
     var closeSec = function(){ if (secRow && !secHit) secRow.classList.add('vtf-hide'); };
     var closeCat = function(){ if (catRow && !catHit) catRow.classList.add('vtf-hide'); };
     rows.forEach(function(tr){
       if (tr.classList.contains('mat-section')){ closeCat(); closeSec(); secRow = tr; secHit = 0; catRow = null; return; }
       if (tr.classList.contains('mat-cat')){ closeCat(); catRow = tr; catHit = 0; return; }
-      var idx = parseInt(tr.getAttribute('data-line'), 10); var m = mats[idx];
+      var m = mats[parseInt(tr.getAttribute('data-line'), 10)];
       if (!m){ tr.classList.add('vtf-hide'); return; }
-      var ok = true;
-      if (terms.length){ var hay = vtfNorm([m.name, m.spec, m.note, m.supplier, m.unit].join(' ')); ok = terms.every(function(t){ return hay.indexOf(t) >= 0; }); }
-      if (ok && cat) ok = matCat(m) === cat;
-      if (ok && need) ok = matStatusClass(m.status) !== 'mst-good';
-      if (ok){ tr.classList.remove('mat-hide'); tr.classList.remove('mat-skip'); hit.push(m); secHit++; catHit++; if (catRow) catRow.classList.remove('mat-hide'); if (secRow) secRow.classList.remove('mat-hide'); }
+      var hay = vtfNorm([m.name, m.spec, m.note, m.supplier, m.unit].join(' '));
+      if (terms.every(function(t){ return hay.indexOf(t) >= 0; })){ tr.classList.remove('mat-hide'); tr.classList.remove('mat-skip'); secHit++; catHit++; if (catRow) catRow.classList.remove('mat-hide'); if (secRow) secRow.classList.remove('mat-hide'); }
       else tr.classList.add('vtf-hide');
     });
     closeCat(); closeSec();
-    var byUnit = {}, uLab = {}, have = 0, groups = {}, order = [];
-    hit.forEach(function(m){
-      var u = String(m.unit || '').trim() || '—', q = vtfQty(m.qty), uk = u.toLowerCase(); if (!(uk in uLab)) uLab[uk] = u; byUnit[uk] = (byUnit[uk] || 0) + q;
-      if (matStatusClass(m.status) === 'mst-good') have++;
-      var k = vtfNorm(m.name).replace(/\s+/g, ' ').trim() + '|' + vtfNorm(m.spec).replace(/\s+/g, ' ').trim() + '|' + uk;
-      if (!groups[k]){ groups[k] = {name: String(m.name || '').trim(), spec: String(m.spec || '').trim(), unit: u, q: 0, n: 0, have: 0}; order.push(k); }
-      groups[k].q += q; groups[k].n++; if (matStatusClass(m.status) === 'mst-good') groups[k].have++;
-    });
-    var fmt = function(n){ return (Math.round(n * 100) / 100).toString().replace('.', ','); };
-    var units = Object.keys(byUnit).map(function(u){ return '<b>'+fmt(byUnit[u])+'</b> '+esc(uLab[u] || u); }).join(' · ');
-    var gl = order.slice(0, 60).map(function(k){ var g = groups[k]; return '<tr><td>'+esc(g.name)+(g.spec ? ' <span class="vtf-sp">'+esc(g.spec)+'</span>' : '')+'</td><td class="vtf-n">'+fmt(g.q)+' '+esc(g.unit)+'</td><td class="vtf-n">'+g.have+'/'+g.n+'</td></tr>'; }).join('');
-    if (sum) sum.innerHTML = hit.length ?
-      '<div><b>'+hit.length+' dòng</b> khớp · tổng số lượng: '+(units || '0')+' · đã có <b>'+have+'</b>/'+hit.length+' · cần mua thêm <b>'+(hit.length - have)+'</b> dòng</div>'+
-      '<details class="vtf-det"><summary>Cộng dồn theo loại ('+order.length+')</summary><table class="vtf-tb"><thead><tr><th>Vật tư · quy cách</th><th>Tổng SL</th><th>Đã có</th></tr></thead><tbody>'+gl+'</tbody></table>'+(order.length > 60 ? '<div class="pqd-cap">Chỉ hiện 60 loại đầu.</div>' : '')+'</details>'
-      : '<div style="color:var(--bad,#c0362c);">Không có dòng vật tư nào khớp bộ lọc.</div>';
   }
-  document.addEventListener('input', function(e){ var t = e.target; if (!t || t.id !== 'vtfQ') return; STATE.vtQ = t.value; pqVtfApply(); });
-  document.addEventListener('click', function(e){
-    var el = e.target && e.target.closest ? e.target.closest('[data-vtf-cat],[data-vtf-need],[data-vtf-clear]') : null; if (!el) return;
-    if (el.hasAttribute('data-vtf-clear')){ STATE.vtQ = ''; STATE.vtCat = ''; STATE.vtNeed = false; }
-    else if (el.hasAttribute('data-vtf-need')){ STATE.vtNeed = !STATE.vtNeed; }
-    else { var c = el.getAttribute('data-vtf-cat') || ''; if (!c){ STATE.vtCat = ''; STATE.vtNeed = false; STATE.vtQ = ''; } else STATE.vtCat = (STATE.vtCat === c ? '' : c); }
-    renderAll();
-    var q = document.getElementById('vtfQ'); if (q && el.hasAttribute('data-vtf-clear')) q.focus();
+  document.addEventListener('input', function(e){
+    var t = e.target; if (!t || !t.classList || !t.classList.contains('vtfq')) return;
+    STATE.vtQ = t.value;
+    [].forEach.call(document.querySelectorAll('.vtfq'), function(x){ if (x !== t) x.value = t.value; });
+    pqVtfApply();
   });
   (function(){
     var st = document.createElement('style'); st.id = 'pq19a';
     st.textContent =
-      '.vtf{border:1px solid var(--border,#dde1dd);border-radius:10px;padding:8px 10px;margin:0 0 10px;background:var(--surface,#fff);position:sticky;top:0;z-index:30;}' +
-      '.vtf-row{display:flex;gap:8px;align-items:center;} .vtf-q{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--border,#cfd6df);border-radius:8px;font-size:15px;}' +
-      '.vtf-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;} .vtf-chip{border:1px solid var(--border,#cfd6df);background:var(--surface-2,#f4f6f8);border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer;white-space:nowrap;} .vtf-chip i{font-style:normal;opacity:.65;font-size:12px;} .vtf-chip.on{background:var(--accent,#1f6fd1);border-color:var(--accent,#1f6fd1);color:#fff;} .vtf-need{border-color:#e0a030;}' +
-      '.vtf-sum{margin-top:6px;font-size:13.5px;} .vtf-det{margin-top:4px;} .vtf-det summary{cursor:pointer;color:var(--accent,#1f6fd1);font-weight:600;} .vtf-tb{border-collapse:collapse;width:100%;margin-top:4px;font-size:13px;max-height:40vh;} .vtf-tb th,.vtf-tb td{border-bottom:1px solid var(--border,#e3e7ec);padding:3px 6px;text-align:left;} .vtf-tb .vtf-n{white-space:nowrap;text-align:right;} .vtf-sp{color:var(--text-muted,#6b7785);font-size:12px;}' +
+      '.vtfq{padding:4px 8px;border:1px solid var(--border,#cfd6df);border-radius:8px;font-size:13px;min-width:0;} table.mat-table thead th input.vtf-d{float:right;width:160px !important;min-width:0;height:30px;margin:0 8px 0 0;padding:2px 8px;box-sizing:border-box;color:#14253a;background:#fff;font-size:13px;font-weight:400;} .vtf-m{display:none;}' +
       'tr.vtf-hide{display:none !important;}' +
       /* ---- dien thoai: tab Vat tu ---- */
-      'html.pq-m .vtf{top:0;} html.pq-m .vtf-chips{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;} html.pq-m .vtf-det{max-height:45vh;overflow:auto;}' +
+      'html.pq-m .vtf-m{display:block;margin:0 0 8px;} html.pq-m .vtf-m .vtfq{width:100%;box-sizing:border-box;padding:9px 10px;font-size:15px;background:#fff;}' +
       'html.pq-m .vt-hint,html.pq-m .vt-xlhint{display:none !important;}' +
       'html.pq-m table.mat-table tr[data-line]:not(.mat-section) td:nth-child(1){grid-row:1 / span 5;}' +
       'html.pq-m table.mat-table tr[data-line]:not(.mat-section) td:nth-child(2){align-self:start;}' +
