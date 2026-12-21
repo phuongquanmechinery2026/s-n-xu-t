@@ -1963,7 +1963,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-21e-tk-nut';
+  var BUILD_ID = '2026-12-21f-stt';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3908,6 +3908,7 @@
       '.wmw>input{position:absolute !important;left:0;top:0;width:100% !important;height:100% !important;box-sizing:border-box;background:transparent !important;color:transparent !important;caret-color:#14253a;padding:7px 8px !important;font:inherit !important;border-radius:6px;}' +
       '.wmw>input::placeholder{color:#9aa7b6;}' +
       '.wmw>input:focus{color:#14253a !important;background:#fff !important;z-index:6;min-height:100%;box-shadow:0 0 0 2px #1f6fd1;height:auto !important;}' +
+      '#app main table.hm-table th.hm-no,#app main table.hm-table td.hm-no{width:46px !important;min-width:46px !important;max-width:46px !important;padding-left:2px !important;padding-right:2px !important;text-align:center;font-weight:700;color:#4a5b70;font-size:15px;} html.pq-m .hm-table .hm-no{display:none;}' +
       '.hm-table td.tk{background:#f3f7ff;} .hm-table td.gc{background:#fbf3e3;} .hm-table td.lr{background:#eef8f1;} .hm-table td.sep{border-left:3px solid #fff;}' +
       '.hm-table td{font-size:15.5px;vertical-align:middle;} .hm-table .tdsel{font-size:15px;width:98px;} .hm-table .tdsel.st{width:130px;} .hm-table .tddate{font-size:15px;} .hm-table .tdtag{font-size:14px;} .hm-table select.status-cell{font-size:15px;}' +
       '.hm-table .gcleft{display:block;margin-top:3px;font-size:13.5px;}' +
@@ -4228,12 +4229,12 @@
       var _tdi = tdckItems(o), _tkk = tdckKeys(o);
       var _rt = tdRatio([{o:o, items:_tdi}]);
       html += '<div class="tdck"><div class="table-wrap"><table class="mat-table hm-table"><thead>'+
-        '<tr class="ord-stick"><th colspan="7"><div class="osw"><div class="osT">'+esc(o.code||'')+' · '+esc(orderTitle(o))+(g.cluster ? '<span>Cụm: '+esc(g.cluster)+'</span>' : '')+'<span>Giao '+esc(tdckD(_sd)||'—')+' · '+(_dlv?'Đã giao':(dr===null?'—':(dr<0?('Trễ '+Math.abs(dr)+' ngày'):(dr+' ngày'))))+'</span></div><div class="osR">'+_dlb+_gcb+'</div></div></th></tr>'+
-        (_mob ? '' : '<tr class="ctl"><th colspan="7"><div class="ctlw">'+_prog+tdStatsHtml(o)+_rb+'</div></th></tr>')+
-        '<tr class="hh"><th style="border-left:0;">Thiết bị / Hạng mục</th><th title="Số hạng mục đã có bản vẽ / tổng số hạng mục">Bản vẽ'+rtSpan(_rt.bv, _rt.n)+'</th><th class="hT">THIẾT KẾ · người · hạn</th><th class="hG">GIA CÔNG · hạn · còn lại · tình trạng</th><th class="hG" title="Số tờ phay tiện đã xong / tổng số tờ">PHAY TIỆN'+rtSpan(_rt.gx, _rt.gn)+'</th><th title="Hạng mục đã sản xuất xong chưa">Xong</th><th></th></tr>'+
+        '<tr class="ord-stick"><th colspan="8"><div class="osw"><div class="osT">'+esc(o.code||'')+' · '+esc(orderTitle(o))+(g.cluster ? '<span>Cụm: '+esc(g.cluster)+'</span>' : '')+'<span>Giao '+esc(tdckD(_sd)||'—')+' · '+(_dlv?'Đã giao':(dr===null?'—':(dr<0?('Trễ '+Math.abs(dr)+' ngày'):(dr+' ngày'))))+'</span></div><div class="osR">'+_dlb+_gcb+'</div></div></th></tr>'+
+        (_mob ? '' : '<tr class="ctl"><th colspan="8"><div class="ctlw">'+_prog+tdStatsHtml(o)+_rb+'</div></th></tr>')+
+        '<tr class="hh"><th class="hm-no" style="border-left:0;">STT</th><th>Thiết bị / Hạng mục</th><th title="Số hạng mục đã có bản vẽ / tổng số hạng mục">Bản vẽ'+rtSpan(_rt.bv, _rt.n)+'</th><th class="hT">THIẾT KẾ · người · hạn</th><th class="hG">GIA CÔNG · hạn · còn lại · tình trạng</th><th class="hG" title="Số tờ phay tiện đã xong / tổng số tờ">PHAY TIỆN'+rtSpan(_rt.gx, _rt.gn)+'</th><th title="Hạng mục đã sản xuất xong chưa">Xong</th><th></th></tr>'+
         '</thead><tbody>';
       if (!g.items.length){
-        html += '<tr><td colspan="7" style="padding:12px;color:var(--text-faint);text-align:center;">Chưa có hạng mục trong cụm này.</td></tr>';
+        html += '<tr><td colspan="8" style="padding:12px;color:var(--text-faint);text-align:center;">Chưa có hạng mục trong cụm này.</td></tr>';
       }
       g.items.forEach(function(it, ii){
         var idx = g.idxs[ii];
@@ -4241,6 +4242,7 @@
         var st = it.status || '', stOpts = '<option value=""'+(!st?' selected':'')+'>—</option><option value="CHƯA SẢN XUẤT"'+(st==='CHƯA SẢN XUẤT'?' selected':'')+'>Chưa xong</option><option value="SẢN XUẤT XONG"'+(st==='SẢN XUẤT XONG'?' selected':'')+'>Xong</option>';
         if (st && st!=='CHƯA SẢN XUẤT' && st!=='SẢN XUẤT XONG'){ var lb = st; STATUS_OPTIONS.forEach(function(x){ if (x[0]===st) lb = x[1]; }); stOpts += '<option value="'+esc(st)+'" selected>'+esc(lb)+'</option>'; }
         html += '<tr data-order="'+esc(o.id)+'" data-itemidx="'+idx+'"'+rowFmt(it)+' style="background:#f2f7fd;">';
+        html += '<td class="hm-no">'+(ii+1)+'</td>';
         html += '<td>'+(g.cluster ? cluTag : '')+wmInput('value="'+esc(it.name||'')+'" data-itf="name" placeholder="Tên thiết bị / hạng mục"', it.name, 'font-weight:700;font-size:17px;')+'</td>';
         html += bvCellHtml(o, it, idx);
         var _xong = '<td><select class="status-cell '+statusCls(st)+'" data-itf="status">'+stOpts+'</select></td>';
@@ -4263,7 +4265,7 @@
         html += '</tr>';
         if (_gopen){
           var gi = _gi;
-          if (gi.length) html += '<tr class="gc-nest"><td colspan="7" style="padding:2px 10px 8px 28px;background:#fbfdff;">'+gcNestHtml(o, gi)+'</td></tr>';
+          if (gi.length) html += '<tr class="gc-nest"><td colspan="8" style="padding:2px 10px 8px 28px;background:#fbfdff;">'+gcNestHtml(o, gi)+'</td></tr>';
         }
       });
       html += '</tbody></table></div></div>';
