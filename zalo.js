@@ -1057,7 +1057,7 @@ module.exports = function (ctx) {
     Object.keys(O).forEach(function (id) {
       const o = O[id]; if (!o || o.dept !== 'dien' || !o.route || !o.route.recv || /DL/i.test(o.code || '')) return;
       const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
-      if (its.length && its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
+      if (its.length && its.every(function (i) { return i.status === 'ĐÃ GIAO' || i.status === 'SẢN XUẤT XONG'; })) return;
       const since = -(dayDiff(o.route.recv, today) || 0);
       const s1 = (o.tdSteps || []).filter(function (x) { return x && x.k === 'vo'; })[0], d1 = s1 ? String(s1.moved || s1.due || '') : '';
       const late1 = d1 ? -(dayDiff(d1, today) || 0) : 0;
@@ -1078,13 +1078,16 @@ module.exports = function (ctx) {
     return ds[0];
   }
   const RT_T = { vo: 'Thiết kế vỏ tủ và dự toán vật tư', bv: 'Thiết kế bản vẽ', tc: 'Lắp đặt - Thi công tủ điện', lt: 'Kiểm tra tủ', lap: 'Lập trình', hmi: 'Thiết kế giao diện HMI', hc: 'Hoàn công, in bản vẽ, HDVH', rd: 'Ra dây, gá tủ, chạy vận hành, đóng gói' };
+  const DIEN_PROD_K = { vo: 1, bv: 1, tc: 1, lt: 1 };
+  function dienProdDone(o) { const its = ((o && o.items) || []).filter(function (i) { return i && String(i.name || '').trim(); }); return its.length > 0 && its.every(function (i) { return i.status === 'SẢN XUẤT XONG' || i.status === 'ĐÃ GIAO'; }); }
+  function dienNorm(o) { if (!o || !o.tdSteps || !dienProdDone(o)) return o; const c = Object.assign({}, o); c.tdSteps = o.tdSteps.map(function (t) { return (t && !t.na && !t.done && DIEN_PROD_K[t.k]) ? Object.assign({}, t, { done: true }) : t; }); return c; }
   function rtLiveOrders() {
     const O = ctx.loadColl('orders'), out = [];
     Object.keys(O).forEach(function (id) {
       const o = O[id]; if (!o || o.dept !== 'dien' || /DL/i.test(o.code || '') || !(o.tdSteps && o.tdSteps.length)) return;
       const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
       if (its.length && its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
-      out.push({ id: id, o: o, name: String(its[0] ? its[0].name : (o.customerInfo || '')).replace(/\s+/g, ' ').slice(0, 60) });
+      out.push({ id: id, o: dienNorm(o), name: String(its[0] ? its[0].name : (o.customerInfo || '')).replace(/\s+/g, ' ').slice(0, 60) });
     });
     return out;
   }
@@ -1207,7 +1210,7 @@ module.exports = function (ctx) {
         let key = String(i.name).normalize('NFC').trim().toLowerCase(); seen[key] = (seen[key] || 0) + 1; if (seen[key] > 1) key += '#' + seen[key];
         const t = (X.it || {})[key] || {}, tk = t.tk || {}, h = (X.h || {}).tk || {}, st = i.status || '';
         const done = st === 'SẢN XUẤT XONG' || st === 'ĐÃ GIAO';
-        const ok = done || (tk.ok != null ? !!tk.ok : (st === 'ĐANG SẢN XUẤT' || st === 'GIA CÔNG NGOÀI'));
+        const ok = done || (((o.bvMap || {})[key] || []).length > 0) || i.bv === true || (tk.ok != null ? !!tk.ok : (st === 'ĐANG SẢN XUẤT' || st === 'GIA CÔNG NGOÀI'));
         return { name: String(i.name).trim().replace(/[:\s]+$/, ''), st: st, done: done, ok: ok, who: tk.who != null ? tk.who : (h.who != null ? h.who : 'Minh'), dl: tk.dl || h.dl || '' };
       });
       let due = String((o.sched && o.sched.ship) || '').slice(0, 10);

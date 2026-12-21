@@ -260,7 +260,8 @@ function buildDien(orders, baseIso) {
     const own = shipOf(o), due = ck[o.code || o.id] || own;
     const shift = own && due ? diffDays(due, own) : 0;   // so ngay Co khi doi lich so voi ngay Dien dang giu
     const name = String(its[0].name || '').replace(/\s+/g, ' ').trim().replace(/[:：]\s*$/, '').slice(0, 60) + (its.length > 1 ? ' (+' + (its.length - 1) + ' hạng mục)' : '');
-    const steps = (o.tdSteps || []).filter(function (t) { return t && (RT_NAME[t.k] || String(t.t || '').trim()); });
+    const prodDone = its.every(function (i) { return i.status === 'SẢN XUẤT XONG' || i.status === 'ĐÃ GIAO'; });   // 21/12: tu da san xuat xong thi muc 1-4 coi nhu xong
+    const steps = (o.tdSteps || []).map(function (t) { return (prodDone && t && !t.na && !t.done && { vo: 1, bv: 1, tc: 1, lt: 1 }[t.k]) ? Object.assign({}, t, { done: true }) : t; }).filter(function (t) { return t && (RT_NAME[t.k] || String(t.t || '').trim()); });
     if (!steps.length) { loose.push({ code: o.code || o.id, name: name, due: due, doing: its.some(function (i) { return i.status === 'ĐANG SẢN XUẤT'; }) }); return; }
     const late = [], week = [], doing = [], noWho = [], open = [];
     const tcOn = steps.some(function (y) { return y.k === 'tc' && (y.done || y.res === 'Đang làm' || y.res === 'Đang thi công'); });

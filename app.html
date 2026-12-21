@@ -1963,7 +1963,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-19b-loc-vt';
+  var BUILD_ID = '2026-12-21a-sua-bao-cao';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2749,7 +2749,7 @@
     var d = document.createElement('div'); d.className = 'pq-ph'; d.innerHTML = '<h1>'+t+'</h1>';
     m.insertBefore(d, m.firstChild);
   }
-  function renderAll(){ renderAll0(); try { pq16Layout(); } catch(e){} try { pqVtfApply(); } catch(e){} try { pqDock(); } catch(e){} try { pqPageTitle(); } catch(e){} }
+  function renderAll(){ renderAll0(); try { pq16Layout(); } catch(e){} try { pqVtfApply(); } catch(e){} try { rtAutoDone(); } catch(e){} try { pqDock(); } catch(e){} try { pqPageTitle(); } catch(e){} }
   function renderAll0(){
     try { document.documentElement.classList.toggle('pq-dept-ck', STATE.dept!=='dien'); if (STATE.dept!=='dien' && !document.documentElement.classList.contains('pq-show-later') && ['tasks','kanban','alerts','tcal'].indexOf(STATE.view)>=0) STATE.view = 'dashboard'; if (STATE.dept!=='dien' && (STATE.view==='donthuc' || STATE.view==='thumay')) STATE.view = 'dashboard'; document.querySelectorAll('.tab[data-view="donthuc"],.tab[data-view="thumay"]').forEach(function(dtt){ dtt.style.setProperty('display', STATE.dept==='dien' ? '' : 'none', STATE.dept==='dien' ? '' : 'important'); }); } catch(e){}
     if (STATE.dept==='dien' && STATE.view==='tdck') STATE.view = 'dashboard';
@@ -2770,7 +2770,7 @@
       // phạm vi "đơn chưa giao đang tồn ở xưởng".
       var curList = (STATE.statusFilter==='ĐÃ GIAO') ? activeOrders() : (STATE.statusFilter==='TẠM HOÃN') ? pausedOrders() : currentWorkOrders();
       var curSub = (STATE.statusFilter==='ĐÃ GIAO') ? 'Đang xem các đơn ĐÃ GIAO trong năm.' : 'Công việc hiện tại — các đơn chưa giao, đang tồn tại ở xưởng.';
-      main.innerHTML = renderCurrentWorkReport() + renderSheetView(curList, curSub, true);
+      main.innerHTML = renderCurrentWorkReport() + renderSheetView(curList, curSub, true) + ((STATE.dept==='dien' && STATE.statusFilter!=='TẠM HOÃN' && STATE.statusFilter!=='ĐÃ GIAO') ? holdSection() : '');
     }
     else if (STATE.view==='yearly') main.innerHTML = renderSheetView(ordersList(), 'Toàn bộ đơn hàng trong năm, kể cả đã giao và đơn cũ chưa có mã.', false);
     else if (STATE.view==='order') main.innerHTML = renderOrderPage(STATE.orders[STATE.currentOrderId]);
@@ -3781,7 +3781,7 @@
           // khỏi "Công việc hiện tại" giống bản cũ.
           var rd = orderReadiness(o);
           var warn = rd.notReady.length>0 ? (' — còn '+rd.notReady.length+' hạng mục chưa sản xuất xong') : '';
-          html += '<td class="c-done" rowspan="'+totalRows+'"><button class="btn-done-order" data-mark-order-done="'+esc(o.id)+'" title="Đánh dấu cả đơn là ĐÃ GIAO và ẩn khỏi Công việc hiện tại'+esc(warn)+'">✓ Hoàn tất đơn</button>'+(warn?'<div class="c-done-wait" style="margin-top:4px;">'+esc(warn.replace(/^ — /,''))+'</div>':'')+'</td>';
+          html += '<td class="c-done" rowspan="'+totalRows+'"><button class="btn-done-order" data-mark-order-done="'+esc(o.id)+'" title="Đánh dấu cả đơn là ĐÃ GIAO và ẩn khỏi Công việc hiện tại'+esc(warn)+'">✓ Hoàn tất đơn</button>'+(warn?'<div class="c-done-wait" style="margin-top:4px;">'+esc(warn.replace(/^ — /,''))+'</div>':'')+(orderDept(o)==='dien' ? '<div style="margin-top:6px;">'+(isHeld(o) ? '<button class="btn btn-sm" type="button" data-unhold="'+esc(o.id)+'">▶ Tiếp tục</button>' : holdBtn(o))+'</div>' : '')+'</td>';
         }
         html += '<td class="c-open" rowspan="'+totalRows+'"><button class="open-btn" data-goto-vt="'+esc(o.id)+'" title="Mở trang chi tiết">→</button></td>';
       }
@@ -11754,8 +11754,27 @@
     var ms = (o.materials||[]).filter(function(m){ if (!rtReal(m)) return false; var n = norm(m.status); return n!=='bo' && n.indexOf('khong dung')<0 && n.indexOf('huy')!==0; });
     return {n:ms.length, got:ms.filter(function(m){ return matStatusClass(m.status)==='mst-good'; }).length};
   }
+  /* 21/12: don Dien da SAN XUAT XONG (moi hang muc Xong/Da giao) thi muc 1-4 (vo, bv, tc, lt) coi nhu hoan thanh */
+  var RT_PRODK = {vo:1, bv:1, tc:1, lt:1}, _rtAD = {};
+  function rtProdDone(o){
+    if (!o || orderDept(o)!=='dien' || isDlCode(o.code)) return false;
+    var its = (o.items||[]).filter(function(i){ return i && String(i.name||'').trim(); });
+    return its.length>0 && its.every(function(i){ return i.status==='SẢN XUẤT XONG' || i.status==='ĐÃ GIAO'; });
+  }
+  function rtAutoDone(){
+    if (!rtCan() || !STATE.orders) return;
+    var changed = false;
+    Object.keys(STATE.orders).forEach(function(id){
+      var o = STATE.orders[id]; if (!o || !o.tdSteps || !o.tdSteps.length || !rtProdDone(o) || (_rtAD[id]||0) >= 2) return;
+      var n = 0, ts = o.tdSteps.map(function(x){ if (x && !x.na && !x.done && RT_PRODK[x.k]){ n++; return Object.assign({}, x, {done:true, doneAt:Date.now(), res:'Đã xong'}); } return x; });
+      if (!n) return;
+      _rtAD[id] = (_rtAD[id]||0) + 1; patchOrder(id, {tdSteps:ts}); changed = true;
+    });
+    if (changed) setTimeout(function(){ try { renderAll(); } catch(e){} }, 50);
+  }
   function rtBlock(o, x, ts){
     if (x.na) return '';
+    if (RT_PRODK[x.k] && rtProdDone(o)) return '';
     // 14b: khong chan muc 3 theo vat tu (chi theo doi so da nhan); muc 1, 2 tich tay duoc, file khong bat buoc
     if (RT_LINK[x.k] && x.k!=='vo' && x.k!=='bv' && !rtFileN(o, x.k) && !rtUrl(x.link)) return 'chưa nộp file';
     if (x.k==='rd'){ var miss = []; (ts||o.tdSteps||[]).forEach(function(y, j){ if (y.k!=='rd' && !y.na && rtStep(y.k) && (!y.done || rtBlock(o, y, ts))) miss.push(j+1); }); if (miss.length) return 'mục '+miss.join(', ')+' chưa xong'; }
@@ -11780,10 +11799,12 @@
     var ok = ms.some(function(m){ var st = norm(m.status); return !!st && st!=='chua xem' && st!=='check'; });
     var r = o.route, since = (r && r.recv) ? -daysRemaining(r.recv) : null;
     var s1 = (o.tdSteps||[]).filter(function(x){ return x.k==='vo'; })[0], due1 = s1 ? rtEff(s1) : '', late1 = due1 ? -daysRemaining(due1) : null;
-    return {n:ms.length, ok:ok, since:since, alarm:(!ok && since!==null && since>=10), left:(since===null ? null : 10-since), due1:due1, early:(!ok && late1!==null && late1>0), late1:late1};
+    var pd = rtProdDone(o);
+    return {n:ms.length, ok:ok || pd, prod:pd && !ok, since:since, alarm:(!ok && !pd && since!==null && since>=10), left:(since===null ? null : 10-since), due1:due1, early:(!ok && !pd && late1!==null && late1>0), late1:late1};
   }
   function rtVoTuRow(o){
     var V = rtVoTu(o);
+    if (V.prod) return '<div class="rt-votu" style="padding:8px 12px;margin:8px 0;border-radius:8px;background:rgba(31,138,76,.08);color:var(--good,#1f8a4c);font-weight:600;">✓ Đơn đã sản xuất xong — hạng mục 1–4 coi như hoàn thành</div>';
     if (V.ok) return '<div class="rt-votu" style="padding:8px 12px;margin:8px 0;border-radius:8px;background:rgba(31,138,76,.08);color:var(--good,#1f8a4c);font-weight:600;">✓ Vỏ tủ: đã có dòng vỏ tủ trong Vật tư (Yêu cầu đặt trở lên)</div>';
     var txt = V.n ? 'có '+V.n+' dòng vỏ tủ nhưng chưa chuyển "Yêu cầu đặt"' : 'Vật tư chưa có dòng vỏ tủ';
     if (V.early && !V.alarm) return '<div class="rt-votu" style="padding:8px 12px;margin:8px 0;border-radius:8px;background:rgba(192,54,44,.10);color:var(--bad,#c0362c);font-weight:700;">⚠ CHƯA ĐẶT TỦ ĐIỆN — đã qua thời gian thiết kế (hạn mục 1: '+esc(fmtDate(V.due1))+', trễ '+V.late1+' ngày) mà '+esc(txt)+'. Cần đặt tủ sớm nhất.</div>';
