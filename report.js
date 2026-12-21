@@ -283,26 +283,16 @@ function buildDien(orders, baseIso) {
   return { base: baseIso, end: wEnd, P: out, loose: loose, held: held };
 }
 function dienMessage(D) {
-  const L = ['BÁO CÁO CÔNG VIỆC ĐIỆN TUẦN ' + dm(D.base) + ' – ' + dm(D.end)];
-  if (!D.P.length && !D.loose.length) { L.push('Không có đơn Điện nào đang làm.'); return L.join('\n'); }
-  const nLate = D.P.reduce(function (s, p) { return s + p.sLate.length; }, 0), nWeek = D.P.reduce(function (s, p) { return s + p.sWeek.length; }, 0), nNo = D.P.reduce(function (s, p) { return s + p.noWho.length; }, 0);
-  L.push(D.P.length + ' đơn Điện đang làm · ' + nLate + ' hạng mục trễ · ' + nWeek + ' hạng mục đến hạn trong tuần' + (nNo ? ' · ' + nNo + ' hạng mục chưa có người' : '') + (D.held ? ' · ' + D.held + ' đơn tạm dừng' : '') + '.');
-  const fmt = function (r, tag) { return '   - ' + r.n + '. ' + r.t + (r.who ? ' (' + r.who + ')' : (r.need ? ' (chưa có người)' : '')) + ': ' + tag; };
-  D.P.forEach(function (p) {
-    L.push('', '• [' + p.code + '] ' + (p.cust ? p.cust + ' – ' : '') + p.name);
-    L.push('   Giao ' + (p.due ? dm(p.due) + (p.late ? ' (TRỄ ' + p.lateDays + ' ngày)' : ' (còn ' + p.left + ' ngày)') : 'chưa có ngày') + ' · xong ' + p.nDone + '/' + p.nSteps + ' hạng mục' + (p.mat.n ? ' · vật tư đã có ' + p.mat.have + '/' + p.mat.n : ''));
-    p.sLate.forEach(function (r) { L.push(fmt(r, '⚠ trễ ' + r.lateDays + ' ngày (hạn ' + (r.moved ? 'đã dời ' : '') + dm(r.due) + ')')); });
-    p.sWeek.forEach(function (r) { L.push(fmt(r, 'hạn ' + WD[dow(r.due)] + ' ' + dm(r.due))); });
-    p.sDoing.forEach(function (r) { L.push(fmt(r, 'đang làm' + (r.due ? ', hạn ' + dm(r.due) : ''))); });
-    if (p.noWho.length) L.push('   Chưa sắp người: mục ' + p.noWho.join(', '));
-    if (!p.sLate.length && !p.sWeek.length && !p.sDoing.length) L.push('   Tuần này không có hạng mục nào đến hạn.');
+  // 22/12: bản gọn — chỉ việc trễ + việc đến hạn trong tuần; không tên khách, không vật tư, không tạm dừng, không TỔNG KẾT
+  const P = D.P.filter(function (p) { return p.sLate.length || p.sWeek.length; });
+  const L = ['⚡ VIỆC ĐIỆN — ' + dm(D.base) + ' (' + P.length + ' đơn)'];
+  if (!P.length) { L.push('Tuần này không có việc Điện trễ hoặc đến hạn.'); return L.join('\n'); }
+  const fmt = function (r, tag) { return '• ' + r.t + (r.who ? ' (' + r.who + ')' : (r.need ? ' (chưa có người)' : '')) + ' — ' + tag; };
+  P.forEach(function (p) {
+    L.push('', p.code + ' · giao ' + (p.due ? dm(p.due) + (p.late ? ' (TRỄ ' + p.lateDays + ' ngày)' : ' (còn ' + p.left + ' ngày)') : 'chưa có ngày'));
+    p.sLate.forEach(function (r) { L.push(fmt(r, '⚠ trễ ' + r.lateDays + ' ngày')); });
+    p.sWeek.forEach(function (r) { L.push(fmt(r, r.due === D.base ? 'hạn hôm nay' : 'hạn ' + WD[dow(r.due)] + ' ' + dm(r.due))); });
   });
-  if (D.loose.length) {
-    L.push('', 'VIỆC ĐƠN LẺ / CHƯA LẬP HẠNG MỤC (' + D.loose.length + '):');
-    D.loose.forEach(function (x) { L.push('   - ' + String(x.code).replace(/^2026-/, '') + ' ' + x.name.slice(0, 55) + (x.due ? ' · giao ' + dm(x.due) : '')); });
-  }
-  L.push('', '━━━━━━━━━━', 'TỔNG KẾT', '• Đơn đang làm theo hạng mục: ' + D.P.length + ' đơn, ' + D.P.reduce(function (s, p) { return s + p.sOpen.length; }, 0) + ' hạng mục chưa xong',
-    '• Trễ: ' + nLate + ' · đến hạn trong tuần: ' + nWeek + ' · chưa có người: ' + nNo, '• Việc đơn lẻ / chưa lập hạng mục: ' + D.loose.length, '• Tạm dừng (không tính): ' + D.held);
   return L.join('\n');
 }
 /* ---------- ảnh LỊCH THIẾT KẾ 2 TUẦN (gửi nhóm thiết kế) ---------- */

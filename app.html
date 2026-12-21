@@ -418,6 +418,7 @@
   }
   table.esheet input:hover, table.esheet select:hover{border-color:var(--border);}
   table.esheet input:focus, table.esheet select:focus{border-color:var(--accent);background:var(--surface);outline:none;}
+  #app main table.esheet tr.pri-row td.c-equip textarea,#app main table.esheet tr.pri-row td.c-req select.itf-req,#app main table.esheet tr.pri-row td.c-pridate input{color:#c0362c !important;font-weight:700;} table.esheet input.itf-pridate{font-size:13px;padding:3px 4px;border:1px solid var(--border,#c5d0de);border-radius:6px;color:#c0362c;max-width:132px;}
   table.esheet td.c-stt{color:var(--text-faint);font-family:var(--font-mono);font-size:12px;text-align:center;width:32px;background:var(--surface-2);}
   table.esheet td.c-code{font-family:var(--font-mono);font-weight:700;font-size:12px;white-space:nowrap;text-align:center;background:var(--surface-2);}
   table.esheet td.c-customer{min-width:190px;max-width:230px;}
@@ -1963,7 +1964,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-21f-stt';
+  var BUILD_ID = '2026-12-22a-uutien';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3653,7 +3654,7 @@
     return customer ? (customer + ' - ' + firstItemName) : firstItemName;
   }
 
-  function progressCellsHtml(snap, rowspan, delivered, o, canEdit){
+  function progressCellsHtml(snap, rowspan, delivered, o, canEdit, part){
     if (canEdit && o && o.sched && o.sched.ship) snap = Object.assign({}, snap || {}, {deliveryDate:o.sched.ship});
     var bv = snap && typeof snap.banve==='number' ? Math.round(snap.banve*100)+'%' : '—';
     var vt = snap && typeof snap.vattu==='number' ? Math.round(snap.vattu*100)+'%' : '—';
@@ -3670,10 +3671,19 @@
       var col = p===null ? 'var(--st-chuasx-bg)' : p>=100 ? 'var(--st-xuatxong-bg)' : p>=50 ? 'var(--accent)' : 'var(--st-tamhoan-bg)';
       return '<div class="pl3"><span>'+t+'</span><span class="pbar"><i style="width:'+(p||0)+'%;background:'+col+'"></i></span><span class="pct">'+(p===null ? '—' : p+'%')+'</span></div>';
     }
-    return '<td'+rs+' class="c-pct c-pct3" title="Bản vẽ '+bv+' · Vật tư '+vt+' · Tiến độ '+ti+'">'+pl3('Bản vẽ', snap && snap.banve)+pl3('Vật tư', snap && snap.vattu)+pl3('Tiến độ', snap && snap.tien)+'</td>'+
-      (canEdit && o ? schedCell(o, snap, rs) : '<td'+rs+' class="c-date">'+dd+'</td>')+'<td'+rs+' class="c-date'+clCls+'">'+clTxt+'</td>';
+    var _pct = '<td'+rs+' class="c-pct c-pct3" title="Bản vẽ '+bv+' · Vật tư '+vt+' · Tiến độ '+ti+'">'+pl3('Bản vẽ', snap && snap.banve)+pl3('Vật tư', snap && snap.vattu)+pl3('Tiến độ', snap && snap.tien)+'</td>';
+    var _dt = (canEdit && o ? schedCell(o, snap, rs) : '<td'+rs+' class="c-date">'+dd+'</td>')+'<td'+rs+' class="c-date'+clCls+'">'+clTxt+'</td>';
+    return part==='pct' ? _pct : part==='date' ? _dt : _pct + _dt;
   }
 
+  function isPriItem(it){ return !!it && it.requirement==='ƯU TIÊN'; }
+  // Hạng mục ƯU TIÊN: ô chọn ngày giao riêng (thay cho ngày chung của đơn) + còn lại tính theo ngày này
+  function priDateCells(o, it, idx){
+    var d = it.priDate || '', dr = d ? daysRemaining(d) : null;
+    var cl = dr===null ? '—' : (dr<0 ? ('Trễ '+Math.abs(dr)) : (dr+' ngày'));
+    return '<td class="c-date c-pridate"><input type="date" class="itf-pridate" data-order="'+esc(o.id)+'" data-itemidx="'+idx+'" data-itf="priDate" value="'+esc(d)+'" title="Ngày giao riêng của hạng mục ưu tiên"></td>'+
+      '<td class="c-date'+(dr!==null && dr<0 ? ' cl-neg' : '')+'">'+cl+'</td>';
+  }
   function itemReqSelect(orderId, itemIdx, val){
     var html = '<select class="itf-req" data-order="'+esc(orderId)+'" data-itemidx="'+itemIdx+'" data-itf="requirement"><option value=""'+(!val?' selected':'')+'>—</option>';
     REQ_OPTIONS.forEach(function(r){ html += '<option value="'+r[0]+'"'+(val===r[0]?' selected':'')+'>'+r[1]+'</option>'; });
@@ -3708,7 +3718,7 @@
     groups.forEach(function(g){
       if (g.items.length){
         if (g.cluster) flat.push({t:'divider', g:g});
-        g.items.forEach(function(it, ii){ flat.push({t:'item', g:g, it:it, idx:g.idxs[ii], first: ii===0}); });
+        g.items.forEach(function(it, ii){ flat.push({t:'item', g:g, it:it, idx:g.idxs[ii], first: ii===0, ii:ii}); });
       } else {
         // Cụm chưa có hạng mục con (vd vừa nhập từ PDF): hiện 1 dòng gọn = tên
         // thiết bị, không kẻ band xanh + không dòng "chưa có hạng mục" rườm rà.
@@ -3733,7 +3743,7 @@
     var _schedDone = false, _se = function(){ if (_schedDone || delivered) return false; _schedDone = true; return true; };
     var midColspan = 9;
     flat.forEach(function(row, ridx){
-      html += '<tr>';
+      html += '<tr'+(row.t==='item' && !delivered && isPriItem(row.it) ? ' class="pri-row"' : '')+'>';
       if (!headerDone){
         html += '<td class="c-stt" rowspan="'+totalRows+'">'+stt+'</td>';
         html += '<td class="c-code" rowspan="'+totalRows+'">'+ (o.legacy
@@ -3763,7 +3773,18 @@
              + '<textarea rows="2" data-order="'+esc(o.id)+'" data-itemidx="'+row.idx+'" data-itf="name" placeholder="Tên thiết bị / hạng mục">'+esc(it.name||'')+'</textarea>'
              + '</td>';
         html += '<td class="c-req">'+itemReqSelect(o.id, row.idx, it.requirement)+'</td>';
-        if (row.first){ html += progressCellsHtml(computedSnap(o,row.g.cluster), row.g.items.length, delivered, o, _se()); }
+        var _gs = row.g.items;
+        if (delivered || !_gs.some(isPriItem)){
+          if (row.first){ html += progressCellsHtml(computedSnap(o,row.g.cluster), _gs.length, delivered, o, _se()); }
+        } else {
+          var _sn = computedSnap(o,row.g.cluster);
+          if (row.first) html += progressCellsHtml(_sn, _gs.length, delivered, o, false, 'pct');
+          if (isPriItem(it)) html += priDateCells(o, it, row.idx);
+          else if (row.ii===0 || isPriItem(_gs[row.ii-1])){
+            var _run = 1; while (row.ii+_run < _gs.length && !isPriItem(_gs[row.ii+_run])) _run++;
+            html += progressCellsHtml(_sn, _run, delivered, o, _se(), 'date');
+          }
+        }
         html += '<td class="c-ketqua">'+itemStatusSelect(o.id, row.idx, it.status)+'</td>';
         html += '<td class="c-note"><textarea rows="2" data-order="'+esc(o.id)+'" data-itemidx="'+row.idx+'" data-itf="note" placeholder="Ghi chú">'+esc(it.note||'')+'</textarea></td>';
       }
@@ -9415,8 +9436,9 @@
       if (mChanged) renderAll();
       return;
     }
+    if (field==='requirement' && val!=='ƯU TIÊN') o.items[idx].priDate = null;
     patchOrder(orderId, {items:o.items});
-    if (field==='status') renderAll();
+    if (field==='status' || field==='requirement' || field==='priDate') renderAll();
   }
 
   /* ===== Menu chuột phải kiểu Excel: chèn dòng, xoá, tô nền, in đậm ===== */

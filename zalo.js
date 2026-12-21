@@ -1304,36 +1304,27 @@ module.exports = function (ctx) {
     if (kind === 'pt') return ptText(today);
     const O = xuongOrders(), L = []; let nOrd = 0, nItem = 0, dlHead = false;
     const days = function (iso) { const n = dayDiff(iso, today); return n < 0 ? 'trễ ' + (-n) + ' ngày' : 'còn ' + n + ' ngày'; };
+    // 22/12: bản gọn — chỉ liệt kê việc còn tồn, đánh số, không tên khách, không khối TỔNG KẾT
     O.forEach(function (o) {
       const rows = o.rows.filter(function (r) { return r.st !== 'TẠM HOÃN' && (kind === 'tk' ? !r.ok : (!r.done && r.st !== 'GIA CÔNG NGOÀI')); });
       if (!rows.length) return;
       nOrd++; nItem += rows.length;
       if (o.dl && !dlHead) { dlHead = true; L.push('', '— ĐƠN DL —'); }
-      const ship = o.due ? 'giao ' + dm(o.due) + ' (' + days(o.due) + ')' : 'chưa có ngày giao';
-      L.push('', '• ' + o.code + ' — ' + ship);
       if (kind === 'tk') {
-        L.push('   ' + o.name + (o.cust ? ' — ' + o.cust : ''));
-        const all = o.rows.filter(function (r) { return r.st !== 'TẠM HOÃN'; });
-        L.push('   Đã thiết kế ' + (all.length - rows.length) + '/' + all.length + ', còn chưa thiết kế:');
-        rows.forEach(function (r) { L.push('   - ' + r.name + ' · ' + (r.who || 'chưa có người') + (r.dl ? ' · hạn vẽ ' + dm(r.dl) + ' (' + days(r.dl) + ')' : '')); });
-      } else rows.forEach(function (r) { L.push('   - ' + r.name); });
+        rows.sort(function (x, y) { return (x.dl || '9999') < (y.dl || '9999') ? -1 : (x.dl || '9999') > (y.dl || '9999') ? 1 : 0; });
+        L.push('', o.code + ' · ' + (o.due ? 'giao ' + dm(o.due) : 'chưa có ngày giao'));
+        rows.forEach(function (r, i) {
+          const n = r.dl ? dayDiff(r.dl, today) : null;
+          L.push((i + 1) + '. ' + r.name + ' · ' + (r.who || 'chưa có người') + (n === null ? '' : n < 0 ? ' · trễ ' + (-n) + ' ngày' : ' · hạn ' + dm(r.dl)));
+        });
+      } else {
+        L.push('', o.code + ' · ' + (o.due ? 'giao ' + dm(o.due) + ' (' + days(o.due) + ')' : 'chưa có ngày giao'));
+        rows.forEach(function (r, i) { L.push((i + 1) + '. ' + r.name); });
+      }
     });
     if (!nOrd) return { text: '', orders: 0, items: 0 };
-    const used = [];
-    O.forEach(function (o) { const rows = o.rows.filter(function (r) { return r.st !== 'TẠM HOÃN' && (kind === 'tk' ? !r.ok : (!r.done && r.st !== 'GIA CÔNG NGOÀI')); }); if (rows.length) used.push({ code: o.code, due: o.due, rows: rows }); });
-    const late = used.filter(function (o) { return o.due && o.due < today; });
-    L.push('', '━━━━━━━━━━', 'TỔNG KẾT');
-    if (kind === 'tk') {
-      const who = {}; let week = 0; const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 6 - ((d.getUTCDay() + 6) % 7)); const sun = d.toISOString().slice(0, 10);
-      used.forEach(function (o) { o.rows.forEach(function (r) { const w = r.who || 'chưa có người'; who[w] = (who[w] || 0) + 1; if (r.dl && r.dl <= sun) week++; }); });
-      L.push('• Chưa thiết kế: ' + nItem + ' hạng mục / ' + nOrd + ' đơn', '• Hạn vẽ trong tuần này: ' + week + ' hạng mục', '• Theo người vẽ: ' + Object.keys(who).map(function (w) { return w + ' ' + who[w]; }).join(', '));
-    } else {
-      const all = used.reduce(function (a, o) { return a.concat(o.rows); }, []), dang = all.filter(function (r) { return r.st === 'ĐANG SẢN XUẤT'; }).length;
-      L.push('• Cần sản xuất: ' + nItem + ' máy/thiết bị / ' + nOrd + ' đơn', '• Đang sản xuất: ' + dang + ' · chưa làm: ' + (nItem - dang),
-        '• Đơn trễ ngày xuất: ' + late.length + (late.length ? ' (' + late.map(function (o) { return o.code; }).join(', ') + ')' : ''), '• Không tính hàng gia công ngoài');
-    }
-    const head = (kind === 'tk' ? 'CHƯA THIẾT KẾ' : 'ĐƠN CƠ KHÍ CẦN LÀM') + ' — ' + dm(today) + '\n' + nOrd + ' đơn, ' + nItem + (kind === 'tk' ? ' hạng mục chưa có bản vẽ' : ' thiết bị chưa xong');
-    return { text: head + (kind === 'sx' ? '\n\n' + tongMay(O) + '\n\nCHI TIẾT TỪNG ĐƠN:' : '') + '\n' + L.join('\n'), orders: nOrd, items: nItem };
+    const head = kind === 'tk' ? '📐 CHƯA CÓ BẢN VẼ — ' + dm(today) + ' (' + nItem + ' mục)' : '🔧 CƠ KHÍ CẦN LÀM — ' + dm(today) + ' (' + nItem + ' thiết bị · ' + nOrd + ' đơn)';
+    return { text: head + '\n' + L.join('\n'), orders: nOrd, items: nItem };
   }
   /* 13/12: tong may con phai gia cong, so voi 2 tuan truoc (dung lich su chinh sua de dung lai tinh trang cu) */
   function ordersAt(cutMs) {
