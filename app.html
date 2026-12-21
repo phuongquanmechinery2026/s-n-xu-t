@@ -2007,7 +2007,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-22d-lichtd';
+  var BUILD_ID = '2026-12-22e-lichtd';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3039,7 +3039,7 @@
     all.sort();
     var S0 = ltAdd(all[0], -3), S1 = ltAdd(all[all.length-1], 3), N = ltDiff(S1, S0)+1, W = N*DW, LW = 490;
     function X(x){ return ltDiff(x, S0)*DW; }
-    var h = '<div class="lt-gw"><div class="lt-gr hd"><div class="lt-gl" style="width:'+LW+'px"><div class="n">Hạng mục</div><div class="dts"><span style="width:70px;color:#2f6fb5">Hạn TK</span><span style="width:78px;color:#c47a00">Hạn VT·GC</span><span style="width:70px;color:#2e9a5a">Hạn LR</span></div></div><div class="lt-gt" style="width:'+W+'px;height:58px">';
+    var h = '<div class="lt-gw"><div class="lt-gr hd"><div class="lt-gl" style="width:'+LW+'px"><div class="n">Hạng mục</div><div class="dts"><span style="width:70px;color:#2f6fb5;line-height:1.2">Thiết kế</span><span style="width:78px;color:#c47a00;line-height:1.2">Vật tư<br>Gia công</span><span style="width:70px;color:#2e9a5a;line-height:1.2">Lắp ráp</span></div></div><div class="lt-gt" style="width:'+W+'px;height:58px">';
     var we = '';
     for (var d=0; d<N; d++){
       var day = ltAdd(S0, d), w = ltD(day).getUTCDay(), isWe = w===0||w===6;
