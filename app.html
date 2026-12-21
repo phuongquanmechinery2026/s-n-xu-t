@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found]){display:none!important}</style></head><body>
+<!doctype html><html lang="vi" translate="no" class="notranslate"><head><meta name="google" content="notranslate"><meta http-equiv="content-language" content="vi"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found]){display:none!important}</style></head><body>
 <title>Nhà Máy Sản Xuất Phương Quân</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2007,7 +2007,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-22g-chenpri';
+  var BUILD_ID = '2026-12-22h-notrans';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -4091,7 +4091,7 @@
       '.hm-table .gcbtn{font-size:14.5px;font-weight:700;border:1px solid #e0b25c;background:#fff3d6;color:#7a4b00;border-radius:8px;padding:5px 11px;cursor:pointer;white-space:nowrap;}' +
       '.hm-table .gcbtn.on{background:#c47a00;color:#fff;border-color:#c47a00;}' +
       '.ord-stick .cbtn{float:right;font-size:13.5px;font-weight:700;background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:7px;padding:3px 11px;cursor:pointer;}' +
-      'tr.mat-hide{display:none !important;} .secsum{font-size:13.5px;font-weight:700;margin-right:10px;} .secfold{border:0;background:rgba(0,0,0,.10);border-radius:6px;cursor:pointer;font-size:14px;margin-right:6px;padding:2px 8px;color:inherit;}' +
+      'tr.mat-hide{display:none !important;} .secsum{font-size:13.5px;font-weight:700;margin-right:10px;} .secfold{border:0;background:rgba(0,0,0,.10);border-radius:6px;cursor:pointer;font-size:14px;margin-right:4px;padding:2px 6px;color:inherit;}' +
       '#app main table.hm-table thead tr.ctl th{position:sticky !important;top:calc(var(--topbar-h,64px) + 38px) !important;z-index:32;background:#eaf1fb !important;color:#1d2733 !important;text-align:left;font-weight:400;padding:4px 10px;border:0;height:64px;box-shadow:0 2px 4px rgba(19,33,50,.12);}' +
       '.ctlw{display:flex;gap:8px 22px;align-items:center;flex-wrap:wrap;} .ctlw .progress-row{background:transparent;border:0;padding:0;margin:0;}' +
       '.ostat{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;font-size:14.5px;} .ostat span{background:#fff;border:1px solid #c9d6e6;border-radius:999px;padding:3px 12px;font-weight:700;white-space:nowrap;} .ostat .bad{background:#fde4e1;color:#a3261c;border-color:#f3b8b2;} .ostat .ok{background:#d8f1df;color:#1b6b34;border-color:#a9d9b5;}' +
@@ -4200,7 +4200,7 @@
     html += (AC_UNDO[o.id] ? '<button class="btn btn-sm" data-ac-undo="'+esc(o.id)+'" title="Trả lại dữ liệu như trước lần nạp gần nhất">↶ Hoàn tác lần nạp</button>' : '')+'</div></div>';
     html += '<div class="pqd-cap vt-xlhint" style="margin:0 0 6px;">⌨ Nhập như Excel: <b>↑ ↓ Enter</b> đổi dòng · <b>← →</b> đổi ô · <b>Dán nhiều ô</b> từ Excel/Sheet (Ctrl+V) tự trải ra nhiều dòng, nhiều cột (thiếu dòng tự thêm) · <b>Ctrl+D</b> điền xuống · <b>Kéo chuột</b> chọn vùng ô, kéo <b>ô vuông xanh ở góc</b> để điền (như Excel) · <b>Ctrl+C</b> vùng chọn = có kèm dòng tiêu đề <b>MS – TĐ</b> như copy từ Sheet · <b>Dán tin Zalo / Sheet</b> có dòng "… MS : mã - TĐ : ngày": tự bỏ dòng tiêu đề, tách Tên · ĐVT · SL · <b>Delete</b> xóa ô · <b>Ctrl+Z</b> hoàn tác.</div>';
     html += vtfBar(o, mats);
-    html += '<div class="table-wrap"><table class="mat-table"><colgroup><col style="width:56px"><col style="width:24%"><col style="width:15%"><col style="width:64px"><col style="width:72px"><col style="width:140px"><col style="width:164px"><col style="width:13%"><col style="width:14%"><col style="width:44px"></colgroup><thead><tr class="ord-stick"><th colspan="10">'+compactBtn('cbtn')+esc(o.code||'')+' · '+esc(orderTitle(o))+'</th></tr><tr class="vh">';
+    html += '<div class="table-wrap"><table class="mat-table"><colgroup><col style="width:76px"><col style="width:24%"><col style="width:15%"><col style="width:64px"><col style="width:72px"><col style="width:140px"><col style="width:164px"><col style="width:13%"><col style="width:14%"><col style="width:44px"></colgroup><thead><tr class="ord-stick"><th colspan="10">'+compactBtn('cbtn')+esc(o.code||'')+' · '+esc(orderTitle(o))+'</th></tr><tr class="vh">';
     ['STT','Tên gọi','Quy cách','ĐVT','SL','Tình trạng','Ngày yêu cầu','Nhà cung cấp','Ghi chú',''].forEach(function(h){html+='<th>'+h+'</th>';});
     html += '</tr></thead><tbody>';
     if (mats.length===0){
@@ -12529,8 +12529,8 @@
       'html table.mat-table td.col-unit input{width:100%;text-align:center;}'+
       'html table.mat-table input[type=date]{font-size:13px;padding:6px 6px;}'+
       'html table.mat-table input::placeholder{color:var(--text-muted);font-weight:400;}'+
-      'html table.mat-table td.col-no{width:56px;text-align:center;}'+
-      'html table.mat-table .mat-no{display:inline-block;min-width:26px;font-weight:700;color:var(--text-muted);font-variant-numeric:tabular-nums;}'+
+      'html table.mat-table td.col-no{width:76px;min-width:76px;text-align:center;white-space:nowrap;}'+
+      'html table.mat-table .mat-no{display:inline-block;min-width:20px;font-weight:700;color:var(--text-muted);font-variant-numeric:tabular-nums;}'+
       'html table.mat-table .mat-no-sec{color:var(--cluster-fg,#16202b);font-weight:800;}'+
       'html table.mat-table input.mat-status-input{font-size:13px;text-align:center;}'+
       'html table.mat-table tr.mat-section td{height:44px;}'+
