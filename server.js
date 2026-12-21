@@ -69,6 +69,7 @@ const APP_HTML = Buffer.from(
 const SHIM_JS = fs.readFileSync(path.join(ROOT, 'claude-shim.js'));
 const BACKUP_JS = tryRead(path.join(ROOT, 'backup-widget.js'));
 const ICON_PNG = tryRead(path.join(ROOT, 'icon.png'));
+const TOUCH_PNG = tryRead(path.join(ROOT, 'apple-touch-icon.png'));
 const ICON_ICO = tryRead(path.join(ROOT, 'icon.ico'));
 
 let revs = {};
@@ -393,6 +394,9 @@ const server = http.createServer(function (req, res) {
     if (p === '/backup-widget.js') {
       if (BACKUP_JS) return sendBytes(res, 200, 'application/javascript; charset=utf-8', BACKUP_JS);
       return sendText(res, 404, 'no backup-widget.js');
+    }
+    if (p === '/apple-touch-icon.png' || p === '/apple-touch-icon-precomposed.png') {
+      if (TOUCH_PNG || ICON_PNG) return sendBytes(res, 200, 'image/png', TOUCH_PNG || ICON_PNG);
     }
     if (p === '/favicon.ico' || p === '/_local/icon.png') {
       if (ICON_PNG) return sendBytes(res, 200, 'image/png', ICON_PNG);
