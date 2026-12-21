@@ -1964,7 +1964,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-22a-uutien';
+  var BUILD_ID = '2026-12-22b-uutien';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3778,11 +3778,13 @@
           if (row.first){ html += progressCellsHtml(computedSnap(o,row.g.cluster), _gs.length, delivered, o, _se()); }
         } else {
           var _sn = computedSnap(o,row.g.cluster);
-          if (row.first) html += progressCellsHtml(_sn, _gs.length, delivered, o, false, 'pct');
+          if (row.first){ row.g._se = _se(); row.g._sed = false; html += progressCellsHtml(_sn, _gs.length, delivered, o, false, 'pct'); }
           if (isPriItem(it)) html += priDateCells(o, it, row.idx);
           else if (row.ii===0 || isPriItem(_gs[row.ii-1])){
             var _run = 1; while (row.ii+_run < _gs.length && !isPriItem(_gs[row.ii+_run])) _run++;
-            html += progressCellsHtml(_sn, _run, delivered, o, _se(), 'date');
+            var _can = !!row.g._se && !row.g._sed; if (_can) row.g._sed = true;
+            var _sn2 = (row.g._se && o.sched && o.sched.ship) ? Object.assign({}, _sn || {}, {deliveryDate:o.sched.ship}) : _sn;
+            html += progressCellsHtml(_sn2, _run, delivered, o, _can, 'date');
           }
         }
         html += '<td class="c-ketqua">'+itemStatusSelect(o.id, row.idx, it.status)+'</td>';
@@ -9437,8 +9439,15 @@
       return;
     }
     if (field==='requirement' && val!=='ƯU TIÊN') o.items[idx].priDate = null;
+    if (field==='priDate'){
+      if (val && !/^20\d\d-\d\d-\d\d$/.test(val)){ o.items[idx].priDate = prev || null; return; }   // đang gõ dở năm -> chưa lưu
+      patchOrder(orderId, {items:o.items});
+      var _cl = el.closest('td'); _cl = _cl && _cl.nextElementSibling;
+      if (_cl){ var _d = val ? daysRemaining(val) : null; _cl.textContent = _d===null ? '—' : (_d<0 ? ('Trễ '+Math.abs(_d)) : (_d+' ngày')); _cl.classList.toggle('cl-neg', _d!==null && _d<0); }
+      return;
+    }
     patchOrder(orderId, {items:o.items});
-    if (field==='status' || field==='requirement' || field==='priDate') renderAll();
+    if (field==='status' || field==='requirement') renderAll();
   }
 
   /* ===== Menu chuột phải kiểu Excel: chèn dòng, xoá, tô nền, in đậm ===== */
