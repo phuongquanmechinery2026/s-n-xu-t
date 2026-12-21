@@ -2007,7 +2007,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-22f-lichtd';
+  var BUILD_ID = '2026-12-22g-chenpri';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -4216,7 +4216,7 @@
         var _fk = o.id+':'+idx, _vf = STATE.vtFold || {};
         curHide = (_fk in _vf) ? !!_vf[_fk] : !!STATE.vtCompact;
         html += '<tr class="mat-section'+(curSkip?' mat-skip':'')+'" data-line="'+idx+'" data-order="'+esc(o.id)+'"'+rowFmt(line)+'>';
-        html += '<td class="col-no"><button type="button" class="secfold" data-vt-fold="'+esc(_fk)+'" data-folded="'+(curHide?'1':'0')+'" title="Mở hoặc gấp chi tiết vật tư của hạng mục này">'+(curHide?'▸':'▾')+'</button><span class="mat-no mat-no-sec">'+(ROMAN[secN-1]||secN)+'</span></td>';
+        html += '<td class="col-no"><button type="button" class="secfold" data-vt-fold="'+esc(_fk)+'" data-folded="'+(curHide?'1':'0')+'" title="Mở hoặc gấp chi tiết vật tư của hạng mục này">'+(curHide?'▸':'▾')+'</button><span class="mat-no mat-no-sec">'+secN+'</span></td>';
         html += '<td colspan="6"><input value="'+esc(line.name||'')+'" data-f="name" placeholder="TÊN HẠNG MỤC"></td>';
         html += '<td><input value="'+esc(line.note||'')+'" data-f="note" placeholder="Ghi chú">'+pqSecBv(o, line)+'</td>';
         html += '<td colspan="2" class="mat-sec-act">'+(function(){ var ss = vtSecStat(mats, idx); return '<span class="secsum">'+ss.n+' dòng'+(ss.n ? ' · đã có '+ss.have+'/'+ss.n : '')+'</span>'; })()+'<div class="secbtns"><button class="btn btn-sm" data-add-line-after="'+idx+'" data-order="'+esc(o.id)+'" title="Thêm 1 dòng vật tư vào cuối hạng mục này">+ dòng</button> <button class="btn btn-sm" data-vt-nap="'+esc(o.id)+'" data-line="'+idx+'" title="Nạp file vật tư (.xlsx) của hạng mục này">📊 Nạp file VT</button> <button class="row-del" data-del-line="'+idx+'" data-order="'+esc(o.id)+'" title="Xoá dòng">✕</button></div></td>';
@@ -6700,7 +6700,7 @@
         for (var i=0;i<mats.length;i++){ if (mats[i] && isMatSection(mats[i]) && acNorm(mats[i].name) === key){ si = i; break; } }
         if (si < 0){
           var nSec = mats.filter(function(m){ return m && m.section === true; }).length;
-          mats.push({no: acRoman(nSec + 1), name: g.name, spec:null, unit:null, qty:null, status:null, supplier:null, note:null, reqDate:null, section:true});
+          mats.push({no: String(nSec + 1), name: g.name, spec:null, unit:null, qty:null, status:null, supplier:null, note:null, reqDate:null, section:true});
           si = mats.length - 1; per.isNew = true; st.groupsNew++;
         }
       }
@@ -9009,6 +9009,16 @@
     mats.forEach(function(m){ if (m && m.name && isMatSection(m)) haveSec[stripDiacritics(m.name)] = true; });
     var maxNo = 0;
     mats.forEach(function(m){ var n = parseInt(m && m.no, 10); if (!isNaN(n) && n > maxNo) maxNo = n; });
+    // 22g: hạng mục / nhóm chèn cùng vị trí (cùng sid): gõ tên bên nào thì bên kia tự lấy theo
+    o.items.forEach(function(it){
+      if (!it || !it.sid) return;
+      var nm0 = String(it.name || '').replace(/\s+/g,' ').trim();
+      var sec = mats.filter(function(m){ return m && m.section === true && m.sid === it.sid; })[0];
+      if (!sec) return;
+      var sn = String(sec.name || '').replace(/\s+/g,' ').trim();
+      if (nm0 && !sn){ sec.name = nm0; sec.fromItem = true; haveSec[stripDiacritics(nm0)] = true; changed = true; }
+      else if (!nm0 && sn){ it.name = sn; haveSec[stripDiacritics(sn)] = true; changed = true; }
+    });
     o.items.forEach(function(it){
       var nm = String(it && it.name || '').replace(/\s+/g,' ').trim();
       if (!nm || (it && it.pdfSheet)) return;   // việc nhập từ bản vẽ PDF: không tạo mục riêng bên Vật tư (mục đã là HT)
@@ -9563,6 +9573,20 @@
   }
 
   /* ============ WIRING ============ */
+  // 22g: đặt ƯU TIÊN -> vật tư của hạng mục đó (trừ thép tấm, thép hình, thép hộp), đang "Chưa xem", sang "Yêu cầu đặt" ngày hôm nay để kho soạn
+  function priMatsToOrder(o, it){
+    var sp = vtSectionSpanForName(o, it && it.name), n = 0;
+    if (!sp) return 0;
+    for (var i = sp.start + 1; i < sp.start + sp.count; i++){
+      var m = o.materials[i];
+      if (!m || isMatSection(m) || !String(m.name||'').trim()) continue;
+      var st = String(m.status==null ? '' : m.status).trim();
+      if (st && !/^chưa xem$/i.test(st)) continue;
+      if (['Thép tấm','Thép hình','Thép hộp'].indexOf(matCat(m)) >= 0) continue;
+      m.status = 'Yêu cầu đặt'; m.reqDate = pqxToday(); n++;
+    }
+    return n;
+  }
   function itemFieldEdit(el){
     var tr = el.closest('tr');
     var orderId = el.getAttribute('data-order') || (tr && tr.getAttribute('data-order'));
@@ -9595,6 +9619,10 @@
       if (_cl){ var _d = val ? daysRemaining(val) : null; _cl.textContent = _d===null ? '—' : (_d<0 ? ('Trễ '+Math.abs(_d)) : (_d+' ngày')); _cl.classList.toggle('cl-neg', _d!==null && _d<0); }
       return;
     }
+    if (field==='requirement' && val==='ƯU TIÊN' && prev!=='ƯU TIÊN'){
+      var _np = priMatsToOrder(o, o.items[idx]);
+      if (_np){ patchOrder(orderId, {items:o.items, materials:o.materials}); renderAll(); toast('Đã chuyển '+_np+' vật tư sang "Yêu cầu đặt" ngày hôm nay để kho soạn (không gồm thép tấm, thép hình, thép hộp).', 5200); return; }
+    }
     patchOrder(orderId, {items:o.items});
     if (field==='status' || field==='requirement') renderAll();
   }
@@ -9602,6 +9630,30 @@
   /* ===== Menu chuột phải kiểu Excel: chèn dòng, xoá, tô nền, in đậm ===== */
   function closeRowMenu(){ var m=document.getElementById('rowMenu'); if (m) m.remove(); document.removeEventListener('mousedown', _rowMenuOutside, true); }
   function _rowMenuOutside(e){ var m=document.getElementById('rowMenu'); if (m && !m.contains(e.target)) closeRowMenu(); }
+  // 22g: chèn 1 hạng mục bên TD -> chèn luôn 1 nhóm trống đúng vị trí bên VT (cùng mã sid để nối tên sau này)
+  function newSid(){ return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+  function tdInsertAlign(o, idx, below, blankItem){
+    o.materials = o.materials || [];
+    var sid = newSid(); blankItem.sid = sid;
+    var ref = o.items[idx], sp = ref && ref.name ? vtSectionSpanForName(o, ref.name) : null;
+    var pos = sp ? (below ? sp.start + sp.count : sp.start) : o.materials.length, maxNo = 0;
+    o.materials.forEach(function(m){ var n = parseInt(m && m.no, 10); if (!isNaN(n) && n > maxNo) maxNo = n; });
+    o.materials.splice(pos, 0, {no:String(maxNo+1), name:'', spec:null, unit:null, qty:null, status:null, supplier:null, note:null, reqDate:null, section:true, fromItem:true, sid:sid});
+  }
+  // chèn dòng tiêu đề bên VT -> chèn luôn 1 hạng mục trống bên TD đúng vị trí
+  function vtInsertAlign(o, arr, idx){
+    var sid = newSid(), gs = null, maxNo = 0;
+    for (var k = idx; k >= 0; k--){ if (arr[k] && isMatSection(arr[k])){ gs = arr[k]; break; } }
+    arr.forEach(function(m){ var n = parseInt(m && m.no, 10); if (!isNaN(n) && n > maxNo) maxNo = n; });
+    arr.splice(idx + 1, 0, {no:String(maxNo+1), name:'', spec:null, unit:null, qty:null, status:null, supplier:null, note:null, reqDate:null, section:true, sid:sid});
+    o.items = o.items || [];
+    var pos = o.items.length;
+    if (gs && gs.name){
+      var gk = stripDiacritics(String(gs.name).replace(/\s+/g,' ').trim());
+      for (var j = 0; j < o.items.length; j++){ if (stripDiacritics(String(o.items[j] && o.items[j].name || '').replace(/\s+/g,' ').trim()) === gk){ pos = j + 1; break; } }
+    }
+    o.items.splice(pos, 0, {name:'', requirement:o.requirement||null, status:null, note:null, cluster:null, qc:null, bv:false, vt:false, sid:sid});
+  }
   function showRowMenu(ev, tr){
     ev.preventDefault();
     closeRowMenu();
@@ -9612,7 +9664,7 @@
     var idx = +(isMat ? tr.getAttribute('data-line') : tr.getAttribute('data-itemidx'));
     var arr = isMat ? (o.materials = o.materials || []) : (o.items = o.items || []);
     var target = arr[idx]; if (!target) return;
-    function commit(){ patchOrder(orderId, isMat ? {materials:o.materials} : {items:o.items}); renderAll(); }
+    function commit(){ patchOrder(orderId, isMat ? {materials:o.materials, items:o.items} : {items:o.items, materials:o.materials}); renderAll(); }
     var blank = isMat
       ? {no:'', name:'', spec:null, unit:null, qty:null, status:null, supplier:null, note:null, reqDate:null}
       : {name:'', requirement:o.requirement||null, status:null, note:null, cluster:(target.cluster||null), qc:null, bv:false, vt:false};
@@ -9622,11 +9674,11 @@
       m.appendChild(mk('🕘  Lịch sử dòng này', function(){ setTimeout(function(){ openRowHist(orderId, isMat, idx); }, 0); }));
       var sepH=document.createElement('div'); sepH.className='ctx-sep'; m.appendChild(sepH);
     }
-    m.appendChild(mk('⬆  Chèn dòng phía trên', function(){ arr.splice(idx,0, JSON.parse(JSON.stringify(blank))); commit(); }));
-    m.appendChild(mk('⬇  Chèn dòng phía dưới', function(){ arr.splice(idx+1,0, JSON.parse(JSON.stringify(blank))); commit(); }));
+    m.appendChild(mk('⬆  Chèn dòng phía trên', function(){ var _b = JSON.parse(JSON.stringify(blank)); if (!isMat) tdInsertAlign(o, idx, false, _b); arr.splice(idx,0, _b); commit(); }));
+    m.appendChild(mk('⬇  Chèn dòng phía dưới', function(){ var _b = JSON.parse(JSON.stringify(blank)); if (!isMat) tdInsertAlign(o, idx, true, _b); arr.splice(idx+1,0, _b); commit(); }));
     if (isMat){
       m.appendChild(mk('▤  Chèn DÒNG TIÊU ĐỀ (cắt ngang cả bảng)', function(){
-        arr.splice(idx+1,0, {no:'', name:'', spec:null, unit:null, qty:null, status:null, supplier:null, note:null, reqDate:null, section:true}); commit();
+        vtInsertAlign(o, arr, idx); commit();
       }));
     }
     var sep0=document.createElement('div'); sep0.className='ctx-sep'; m.appendChild(sep0);
@@ -9634,6 +9686,7 @@
     m.appendChild(mk('↓  Đưa dòng XUỐNG dưới', function(){ if(idx<arr.length-1){ var t=arr[idx]; arr[idx]=arr[idx+1]; arr[idx+1]=t; commit(); } }, idx>=arr.length-1));
     m.appendChild(mk('🗑  Xoá dòng này', function(){
       var nm = !isMat ? (target.name||'') : '';
+      if (!isMat && nm){ var _sp0 = vtSectionSpanForName(o, nm); if (_sp0 && _sp0.count > 1 && !confirm('Hạng mục này có '+(_sp0.count-1)+' dòng vật tư bên Vật tư. Xoá hạng mục sẽ xoá luôn các dòng vật tư đó. Xoá không?')) return; }
       if (isMat && isMatSection(target) && target.name){ o.noAutoSec = (o.noAutoSec||[]).concat(stripDiacritics(String(target.name).replace(/\s+/g,' ').trim())); patchOrder(orderId, {noAutoSec:o.noAutoSec}); }
       arr.splice(idx,1);
       if (!isMat && nm){                       // xoá hạng mục -> xoá luôn "mục" bên Vật tư
