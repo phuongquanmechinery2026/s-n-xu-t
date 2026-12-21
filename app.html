@@ -2007,7 +2007,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-22e-lichtd';
+  var BUILD_ID = '2026-12-22f-lichtd';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3059,7 +3059,7 @@
           bars += '<div class="lt-bar '+(ov?'late':CL[k])+(r.fin[k]||ov?'':' no')+'" style="left:'+l+'px;width:'+w2+'px">'+(w2>60 ? ltDm(to)+(ov?' trễ '+(-ltDiff(to,today)):'') : '')+'</div>';
         }
         var hot = !r.fin[k] && k===r.cur && to && to<today;
-        dts += '<b'+(k===r.cur?' class="cur"':'')+' style="width:'+(k===1?78:70)+'px;color:'+(hot?'#c0362c':CC[k])+(r.own[k]?'':';font-style:italic;opacity:.8')+'">'+(r.fin[k]?'✓':'')+ltDm(to)+'</b>';
+        dts += '<b'+(k===r.cur?' class="cur"':'')+' style="width:'+(k===1?78:70)+'px;color:'+(hot?'#c0362c':CC[k])+(r.own[k]?'':';font-style:italic')+'">'+(r.fin[k]?'✓':'')+ltDm(to)+'</b>';
       }
       h += '<div class="lt-gr"><div class="lt-gl" style="width:'+LW+'px"><div class="n'+((r.pri||r.late)?' lt-hot':'')+'" title="'+esc(r.name)+'">'+r.no+'. '+esc(r.name)+'</div><div class="dts">'+dts+'</div></div><div class="lt-gt" style="width:'+W+'px">'+we+bars+
         '<div class="lt-td" style="left:'+(X(today)+DW/2)+'px"></div>'+(ship?'<div class="lt-gv" style="left:'+(X(ship)+DW/2)+'px"></div>':'')+'</div></div>';
