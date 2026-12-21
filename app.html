@@ -189,7 +189,7 @@
   table.lt-t th{background:#1f4f86;color:#fff;padding:6px 8px;text-align:left;font-size:13px;white-space:nowrap;}
   table.lt-t td{border:1px solid #dde4ee;padding:3px 8px;}
   table.lt-t input[type=date]{font-size:13px;padding:2px 4px;border:1px solid #c5d0de;border-radius:5px;}
-  html.pq-m .lt-wrap{position:sticky;left:0;width:calc(100vw - 44px);box-sizing:border-box;}
+  html.pq-m .lt-wrap{position:static;width:auto;box-sizing:border-box;}
   html.pq-m .lt-scroll{max-height:70vh;}
   .tdck table.lt-t{width:auto;} .tdck table.lt-t.lt-items{width:max-content;min-width:100%;}
   .tdck table.lt-t td,.tdck table.lt-t th{white-space:nowrap;} .tdck table.lt-t td:nth-child(2){white-space:normal;}
@@ -1336,6 +1336,70 @@
   html.pq-m .tdck .tdall .tdc b{font-size:13px !important;}
   html.pq-m .tdck .tdall td.o span{font-size:12px;}
   html.pq-m .tdck .tdchips{flex-wrap:wrap;}
+
+  /* 22k mobile: header gọn + bảng thành thẻ */
+  html.pq-m .pq-side{flex-wrap:nowrap;overflow:visible !important;gap:8px;padding:8px 10px !important;}
+  html.pq-m:not(.pq-nav-open) #tabs.tabs,html.pq-m:not(.pq-nav-open) #huLink{display:none !important;}
+  html.pq-m .pq-side .brand .mark{width:34px;height:34px;}
+  html.pq-m #pqNavAll{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;justify-content:space-between;height:40px;padding:0 12px;border-radius:12px;color:var(--text);background:var(--surface);border:1px solid var(--border);font-size:14.5px;}
+  html.pq-m #pqNavAll .nl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  html.pq-m #pqNavAll .ic{color:var(--accent);font-size:16px;}
+  html.pq-m #pqNavAll .ar{color:var(--text-muted);font-size:12px;}
+  html.pq-m .pq-side .dept-bar{flex:none;}
+  html.pq-m .pq-side .dept-bar button,html.pq-m .pq-side .dept-bar .dept-btn{padding:6px 10px;font-size:13px;}
+  html.pq-m.pq-nav-open .pq-side{flex-wrap:wrap !important;max-height:80vh;overflow-y:auto !important;box-shadow:0 12px 30px #0003;}
+  html.pq-m.pq-nav-open #huLink{order:8;flex:1 1 100%;justify-content:center;}
+  html.pq-m .topbar{display:flex !important;flex-wrap:wrap;gap:8px;padding:8px 10px !important;}
+  html.pq-m .topbar .search-wrap{flex:1 1 0 !important;min-width:0;}
+  html.pq-m #pqTools{flex:none;height:42px;padding:0 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);font:inherit;font-size:13.5px;font-weight:700;color:var(--text);display:inline-flex;align-items:center;gap:6px;}
+  html.pq-m.pq-tools-open #pqTools{background:var(--accent);color:#fff;border-color:var(--accent);}
+  html.pq-m:not(.pq-tools-open) .tb-actions{display:none !important;}
+  html.pq-m .tb-actions{flex:1 1 100% !important;}
+  html.pq-m .filter-bar,html.pq-m .pr-tabs,html.pq-m .pc-modes,html.pq-m .dtabs{flex-wrap:wrap !important;overflow:visible !important;}
+  html.pq-m .dtabs > *{flex:1 1 auto;min-width:0;}
+  html.pq-m .lich-det{overflow:visible !important;}
+  html.pq-m .lich-det table{display:block !important;width:100% !important;min-width:0 !important;}
+  /* bảng → thẻ */
+  html.pq-m table.mcard{display:block !important;width:100% !important;min-width:0 !important;max-width:none !important;overflow:visible !important;border:0 !important;background:none !important;}
+  html.pq-m table.mcard thead{display:none !important;}
+  html.pq-m table.mcard tbody{display:block !important;}
+  html.pq-m table.mcard tr{display:flex !important;flex-wrap:wrap;align-items:flex-start;gap:8px 10px;padding:10px 12px;margin:0 0 8px;border:1px solid var(--border);border-radius:12px;background:var(--surface);}
+  html.pq-m table.mcard td{display:block !important;position:static !important;border:0 !important;padding:0 !important;margin:0 !important;min-width:0 !important;width:auto !important;max-width:100% !important;height:auto !important;background:none !important;box-shadow:none !important;flex:1 1 calc(33.3% - 10px);font-size:14px;white-space:normal !important;text-align:left !important;}
+  html.pq-m table.mcard td[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:3px;text-transform:none;letter-spacing:0;}
+  html.pq-m table.mcard td.mno{flex:0 0 auto;font-weight:700;color:var(--text-muted);font-size:13px;padding-top:2px !important;}
+  html.pq-m table.mcard td.mno::before{content:none !important;}
+  html.pq-m table.mcard td.mnm{flex:1 1 calc(100% - 40px);font-weight:700;font-size:15px;}
+  html.pq-m table.mcard td.mnm::before{content:none !important;}
+  html.pq-m table.mcard td.mfull{flex:1 1 100%;}
+  html.pq-m table.mcard td:empty{display:none !important;}
+  html.pq-m table.mcard tr.grp,html.pq-m table.mcard tr.sec,html.pq-m table.mcard tr.mhd{background:var(--accent-soft,#e6eef9);border-color:transparent;margin-top:12px;}
+  html.pq-m table.mcard tr.grp td{display:flex !important;flex-wrap:wrap;gap:4px 10px;align-items:baseline;}
+  html.pq-m table.mcard tr.grp td b,html.pq-m table.mcard tr.grp td span{margin:0 !important;}
+  html.pq-m table.mcard input:not([type=checkbox]),html.pq-m table.mcard select{width:100% !important;max-width:100% !important;min-height:38px;box-sizing:border-box;}
+  html.pq-m table.mcard .tddate,html.pq-m table.mcard .tdsel,html.pq-m table.mcard .tdtag{max-width:100%;}
+  html.pq-m .tdck .tdwrap,html.pq-m .lt-scroll{overflow:visible !important;max-height:none !important;}
+  html.pq-m table.mcard.lt-items td:nth-child(n+3){flex:1 1 100%;display:flex !important;align-items:center;gap:8px;}
+  html.pq-m table.mcard.lt-items td:nth-child(n+3)::before{flex:0 0 118px;margin:0 !important;font-size:12.5px !important;}
+  html.pq-m table.mcard.lt-items td:nth-child(n+3) input{flex:1 1 auto;width:auto !important;min-width:0;}
+  html.pq-m table.mcard.lt-items tr{gap:6px 10px;}
+  html.pq-m table.mcard.lt-items td:last-child{flex:1 1 100%;}
+  html.pq-m table.mcard tr.tdgcx td{flex:1 1 100%;}
+  html.pq-m .lich-row{flex-wrap:wrap;row-gap:4px;}
+  html.pq-m .lich-row .title{flex:1 1 0 !important;min-width:0 !important;}
+  html.pq-m .lich-row .pill{margin-left:auto;}
+  html.pq-m .lich-det .panel-body{padding:0 10px 8px !important;}
+  html.pq-m .g-wrap{overflow-x:hidden !important;}
+  html.pq-m .g-track{min-width:0 !important;}
+  html.pq-m .g-row>:first-child{flex:0 0 92px !important;width:92px !important;min-width:0 !important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  html.pq-m .g-scale{margin-left:92px !important;}
+  html.pq-m .pqk-board{display:flex !important;flex-direction:column !important;overflow:visible !important;gap:10px;}
+  html.pq-m .pqk-board > *{width:100% !important;min-width:0 !important;max-width:none !important;flex:none !important;}
+  html.pq-m main select{max-width:100% !important;}
+  html.pq-m .pcw{overflow:visible !important;}
+  html.pq-m table.pc-table td{max-width:100%;overflow-wrap:anywhere;white-space:normal;}
+  html.pq-m .tm-wrap{overflow:visible !important;}
+  html.pq-m table.mcard.hoso-tbl td:nth-child(2){order:1;} html.pq-m table.mcard.hoso-tbl td:nth-child(4){order:2;} html.pq-m table.mcard.hoso-tbl td:nth-child(3){order:3;flex:1 1 100%;} html.pq-m table.mcard.hoso-tbl td:nth-child(n+5){order:4;flex:1 1 100%;}
+  html.pq-m table.mcard td > .btn,html.pq-m table.mcard td > button{display:inline-flex !important;width:auto !important;margin:2px 6px 2px 0 !important;vertical-align:middle;}
   html.pq-m .tdck .tdall .tdcode{font-size:15px !important;white-space:nowrap;padding:0;}
   html.pq-m table.mat-table tr[data-line] td:nth-child(4),html.pq-m table.mat-table tr[data-line] td:nth-child(5){position:relative;}
   html.pq-m table.mat-table tr[data-line] td:nth-child(4)::before,html.pq-m table.mat-table tr[data-line] td:nth-child(5)::before{position:absolute;top:-7px;left:8px;background:var(--surface);padding:0 3px;font-size:10px;font-weight:600;color:var(--text-muted);z-index:1;}
@@ -2050,7 +2114,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-22j-mobi';
+  var BUILD_ID = '2026-12-22k-mobi2';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -4074,15 +4138,88 @@
     var t = e.target && e.target.closest ? e.target : null; if (!t) return;
     var b = t.closest('#btnBkDl'); if (b){ var d = document.getElementById('nmsxDlBackup'); if (d) d.click(); return; }
     b = t.closest('#btnBkUl'); if (b){ var u = document.getElementById('nmsxUlBackup'); if (u) u.click(); return; }
-    if (t.closest('#pqNavAll')){ document.documentElement.classList.toggle('pq-nav-open'); return; }
+    if (t.closest('#pqNavAll')){ document.documentElement.classList.toggle('pq-nav-open'); if (window.pqNavLbl) window.pqNavLbl(); return; }
+    if (t.closest('#pqTools')){ document.documentElement.classList.toggle('pq-tools-open'); return; }
+    if (t.closest('.tb-actions .btn')) document.documentElement.classList.remove('pq-tools-open');
     if (t.closest('#tabs .tab')) document.documentElement.classList.remove('pq-nav-open');
   }, true);
   (function(){
     function mk(){
       var tabs = document.getElementById('tabs'); if (!tabs || document.getElementById('pqNavAll')) return;
-      var b = document.createElement('button'); b.type = 'button'; b.id = 'pqNavAll'; b.className = 'm-only'; b.textContent = '☰ Tất cả mục';
+      var b = document.createElement('button'); b.type = 'button'; b.id = 'pqNavAll'; b.className = 'm-only';
+      b.innerHTML = '<span class="ic">☰</span><span class="nl">Menu</span><span class="ar">▼</span>';
       tabs.parentNode.insertBefore(b, tabs);
+      var tb = document.querySelector('.topbar .search-wrap');
+      if (tb && !document.getElementById('pqTools')){
+        var t2 = document.createElement('button'); t2.type = 'button'; t2.id = 'pqTools'; t2.className = 'm-only'; t2.innerHTML = '⚙ Công cụ';
+        tb.parentNode.insertBefore(t2, tb.nextSibling);
+      }
+      pqNavLbl();
     }
+    window.pqNavLbl = pqNavLbl;
+    function pqNavLbl(){
+      var b = document.getElementById('pqNavAll'); if (!b) return;
+      var a = document.querySelector('#tabs .tab.active'), n = b.querySelector('.nl');
+      var h = String(location.hash||'');
+      var txt = a ? (a.getAttribute('title') || a.textContent).trim() : (/\/order\//.test(h) ? 'Chi tiết đơn hàng' : 'Menu');
+      if (n) n.textContent = txt;
+      var ar = b.querySelector('.ar'); if (ar) ar.textContent = document.documentElement.classList.contains('pq-nav-open') ? '▲' : '▼';
+    }
+    window.addEventListener('hashchange', function(){ document.documentElement.classList.remove('pq-nav-open'); setTimeout(pqNavLbl, 60); });
+    /* bảng → thẻ trên điện thoại */
+    var MC_SEL = '.tdck table.tdit, table.lt-items, table.hoso-tbl, table.gcx-tb, table.tm-table, main table.pqd-table.mrp-table';
+    function mcHead(t){
+      var grid = [], rows = t.tHead ? t.tHead.rows : [];
+      for (var r = 0; r < rows.length; r++){
+        var c = 0;
+        for (var k = 0; k < rows[r].cells.length; k++){
+          var cell = rows[r].cells[k];
+          while (grid[r] && grid[r][c] !== undefined) c++;
+          for (var rr = 0; rr < cell.rowSpan; rr++) for (var cc = 0; cc < cell.colSpan; cc++){ (grid[r+rr] = grid[r+rr] || [])[c+cc] = cell; }
+          c += cell.colSpan;
+        }
+      }
+      var ncol = 0; grid.forEach(function(g){ ncol = Math.max(ncol, g.length); });
+      var multi = rows.length > 1 && Array.prototype.filter.call(rows[0].cells, function(x){ return x.colSpan > 1; }).length > 1;
+      var lab = [];
+      for (var i = 0; i < ncol; i++){
+        var seen = [];
+        grid.forEach(function(g){ var x = g[i]; if (x && seen.indexOf(x) < 0) seen.push(x); });
+        var txt = seen.map(function(x){ return String(x.textContent||'').replace(/\s*\d+\s*\/\s*\d+\s*$/, '').replace(/\s+/g,' ').trim(); }).filter(Boolean);
+        lab[i] = multi ? txt.join(' · ') : (txt[txt.length-1] || '');
+      }
+      return lab;
+    }
+    function mcRun(){
+      if (!document.documentElement.classList.contains('pq-m')) return;
+      document.querySelectorAll(MC_SEL).forEach(function(t){
+        if (t.classList.contains('pqd-table') && !/^Đơn · giao/.test(((t.tHead && t.tHead.rows[0] && t.tHead.rows[0].cells[0]) || {}).textContent || '')) return;
+        if (!t.classList.contains('mcard')) t.classList.add('mcard');
+        var lab = t._mcLab || (t._mcLab = mcHead(t));
+        Array.prototype.forEach.call(t.tBodies, function(tb){
+          Array.prototype.forEach.call(tb.rows, function(tr){
+            if (tr._mc) return; tr._mc = 1;
+            var c = 0;
+            Array.prototype.forEach.call(tr.cells, function(td){
+              var L = lab[c] || '';
+              if (td.colSpan > 1 || tr.cells.length === 1){ td.classList.add('mfull'); }
+              else if (/^(#|STT|)$/i.test(L) && c === 0){ td.classList.add('mno'); }
+              else if (td.classList.contains('nm') || /^(Hạng mục|Vật tư chưa về|Tên|Tên hồ sơ|Đơn hàng|Đơn · giao|Thiết bị|Chi tiết \/ tờ gia công)$/i.test(L)){ td.classList.add('mnm'); }
+              else if (L) td.setAttribute('data-l', L);
+              c += td.colSpan;
+            });
+          });
+        });
+      });
+    }
+    var mcQ = 0;
+    function mcSched(){ if (mcQ) return; mcQ = 1; requestAnimationFrame(function(){ mcQ = 0; mcRun(); pqNavLbl(); }); }
+    function mcObs(){
+      var m = document.querySelector('main') || document.body;
+      new MutationObserver(mcSched).observe(m, {childList:true, subtree:true});
+      mcSched();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mcObs); else mcObs();
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mk); else mk();
   })();
   document.addEventListener('input', function(e){
