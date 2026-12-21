@@ -1308,6 +1308,35 @@
   html.pq-m table.mat-table tr[data-line] td:nth-child(7){grid-column:4 / 7;grid-row:3;}
   html.pq-m table.mat-table tr[data-line] td:nth-child(8){grid-column:2 / 4;grid-row:4;}
   html.pq-m table.mat-table tr[data-line] td:nth-child(9){grid-column:4 / 7;grid-row:4;}
+
+  /* 22j mobile */
+  .m-only{display:none;}
+  html.pq-m .m-only{display:inline-flex;}
+  html.pq-m .tb-actions{display:grid !important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;overflow:visible !important;flex:1 1 100%;}
+  html.pq-m .tb-actions > *{min-width:0;flex:none !important;}
+  html.pq-m .tb-actions .btn{min-height:36px;padding:4px 6px;font-size:12px;line-height:1.2;white-space:normal;text-align:center;justify-content:center;}
+  html.pq-m .tb-actions #pqViewMode{grid-column:1 / -1;}
+  html.pq-m .tb-actions #btnNewOrder{grid-column:1 / -1;min-height:40px;font-size:14px;}
+  html.pq-m body > div:has(> #nmsxDlBackup){display:none !important;}
+  html.pq-m .pq-side .brand{order:-2;} html.pq-m #pqNavAll{order:-1;flex:none;border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:6px 10px;font:inherit;font-weight:700;font-size:13px;color:var(--accent);}
+  html.pq-m.pq-nav-open .pq-side{flex-wrap:wrap;max-height:78vh;overflow-y:auto;overflow-x:hidden;}
+  html.pq-m.pq-nav-open #tabs.tabs{flex:1 1 100% !important;display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:6px;order:9;width:100%;}
+  html.pq-m.pq-nav-open #tabs .tab{width:auto !important;min-width:0;}
+  html.pq-m.pq-nav-open #tabs .tab{white-space:normal;}
+  html.pq-m table.mat-table tr[data-line] td,html.pq-m table.mat-table tr[data-itemidx] td{height:auto !important;max-height:none !important;}
+  html.pq-m table.mat-table tr[data-line] .wmw .wmt{min-height:40px;}
+  html.pq-m main .tdck table.tdall,html.pq-m main .tdck table.tdall.one{display:table !important;width:100% !important;min-width:0 !important;max-width:none !important;table-layout:fixed;overflow:visible !important;}
+  html.pq-m .tdck .tdwrap{overflow-x:visible !important;}
+  html.pq-m .tdck .tdall>thead>tr>th:first-child{width:32% !important;}
+  html.pq-m .tdck .tdall>thead>tr>th{font-size:11px;padding:6px 3px;}
+  html.pq-m .tdck .tdall td{padding:4px 3px;}
+  html.pq-m .tdck .tdall td.o{padding:6px 6px;}
+  html.pq-m .tdck .tdall .tdc{min-height:46px !important;padding:4px 3px !important;text-align:center;}
+  html.pq-m .tdck .tdall .tdc u{font-size:10.5px;min-height:13px;}
+  html.pq-m .tdck .tdall .tdc b{font-size:13px !important;}
+  html.pq-m .tdck .tdall td.o span{font-size:12px;}
+  html.pq-m .tdck .tdchips{flex-wrap:wrap;}
+  html.pq-m .tdck .tdall .tdcode{font-size:15px !important;white-space:nowrap;padding:0;}
   html.pq-m table.mat-table tr[data-line] td:nth-child(4),html.pq-m table.mat-table tr[data-line] td:nth-child(5){position:relative;}
   html.pq-m table.mat-table tr[data-line] td:nth-child(4)::before,html.pq-m table.mat-table tr[data-line] td:nth-child(5)::before{position:absolute;top:-7px;left:8px;background:var(--surface);padding:0 3px;font-size:10px;font-weight:600;color:var(--text-muted);z-index:1;}
   html.pq-m table.mat-table tr[data-line] td:nth-child(4)::before{content:"ĐVT";}
@@ -1942,6 +1971,8 @@
     <button class="btn" id="btnGotoCurrent" title="Về trang Công việc hiện tại"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-8h6v8"/></svg> Việc đang làm</button>
     <button class="btn" id="btnSync" title="Đồng bộ từ Google Sheet gốc"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.3 6.4L3 16"/><path d="M3 12a9 9 0 0 1 15.3-6.4L21 8"/><path d="M3 21v-5h5"/><path d="M21 3v5h-5"/></svg> Đồng bộ Sheet</button>
     <button class="btn" id="btnSelfTest" title="Kiểm tra app có lưu dữ liệu được không">Kiểm tra hệ thống</button>
+    <button class="btn m-only" id="btnBkDl" type="button">⬇ Tải sao lưu</button>
+    <button class="btn m-only" id="btnBkUl" type="button">⬆ Nạp từ file</button>
     <button class="btn btn-primary" id="btnNewOrder">+ Đơn hàng mới</button>
     </div>
     <div id="banner"></div>
@@ -2019,7 +2050,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-22i-stickyhead';
+  var BUILD_ID = '2026-12-22j-mobi';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -4038,6 +4069,22 @@
   function wmInput(attrs, val, style){
     return '<div class="wmw"'+(style ? ' style="'+style+'"' : '')+'><span class="wmt">'+esc(val==null ? '' : val)+'</span><input '+attrs+'></div>';
   }
+
+  document.addEventListener('click', function(e){
+    var t = e.target && e.target.closest ? e.target : null; if (!t) return;
+    var b = t.closest('#btnBkDl'); if (b){ var d = document.getElementById('nmsxDlBackup'); if (d) d.click(); return; }
+    b = t.closest('#btnBkUl'); if (b){ var u = document.getElementById('nmsxUlBackup'); if (u) u.click(); return; }
+    if (t.closest('#pqNavAll')){ document.documentElement.classList.toggle('pq-nav-open'); return; }
+    if (t.closest('#tabs .tab')) document.documentElement.classList.remove('pq-nav-open');
+  }, true);
+  (function(){
+    function mk(){
+      var tabs = document.getElementById('tabs'); if (!tabs || document.getElementById('pqNavAll')) return;
+      var b = document.createElement('button'); b.type = 'button'; b.id = 'pqNavAll'; b.className = 'm-only'; b.textContent = '☰ Tất cả mục';
+      tabs.parentNode.insertBefore(b, tabs);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mk); else mk();
+  })();
   document.addEventListener('input', function(e){
     var t = e.target, p = t && t.parentNode;
     if (t && t.tagName === 'INPUT' && p && p.classList && p.classList.contains('wmw') && p.firstChild) p.firstChild.textContent = t.value;
