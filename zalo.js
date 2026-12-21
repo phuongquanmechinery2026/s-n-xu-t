@@ -911,7 +911,7 @@ module.exports = function (ctx) {
   function holdParts() {
     const O = ctx.loadColl('orders'), today = vnToday(), L = [];
     Object.keys(O).forEach(function (id) {
-      const o = O[id]; if (!o || !o.hold || !o.hold.since || o.legacy) return;
+      const o = O[id]; if (!o || !o.hold || !o.hold.since || o.legacy || o.dept === 'dien') return;   // 21/12: don Dien tam dung = van de do, khong dua vao bao cao
       const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
       if (its.length && its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
       let due = ''; (o.progressSnapshots || []).forEach(function (sn) { const d = sn && sn.deliveryDate ? String(sn.deliveryDate).slice(0, 10) : ''; if (d && (!due || d < due)) due = d; });
@@ -1055,7 +1055,7 @@ module.exports = function (ctx) {
   function votuRows(today) {
     const O = ctx.loadColl('orders'), out = [];
     Object.keys(O).forEach(function (id) {
-      const o = O[id]; if (!o || o.dept !== 'dien' || !o.route || !o.route.recv || /DL/i.test(o.code || '')) return;
+      const o = O[id]; if (!o || o.dept !== 'dien' || (o.hold && o.hold.since) || !o.route || !o.route.recv || /DL/i.test(o.code || '')) return;
       const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
       if (its.length && its.every(function (i) { return i.status === 'ĐÃ GIAO' || i.status === 'SẢN XUẤT XONG'; })) return;
       const since = -(dayDiff(o.route.recv, today) || 0);
@@ -1084,7 +1084,7 @@ module.exports = function (ctx) {
   function rtLiveOrders() {
     const O = ctx.loadColl('orders'), out = [];
     Object.keys(O).forEach(function (id) {
-      const o = O[id]; if (!o || o.dept !== 'dien' || /DL/i.test(o.code || '') || !(o.tdSteps && o.tdSteps.length)) return;
+      const o = O[id]; if (!o || o.dept !== 'dien' || (o.hold && o.hold.since) || /DL/i.test(o.code || '') || !(o.tdSteps && o.tdSteps.length)) return;
       const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
       if (its.length && its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
       out.push({ id: id, o: dienNorm(o), name: String(its[0] ? its[0].name : (o.customerInfo || '')).replace(/\s+/g, ' ').slice(0, 60) });

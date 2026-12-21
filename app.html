@@ -1963,7 +1963,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-21b-tam-hoan';
+  var BUILD_ID = '2026-12-21c-tam-dung';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -14382,7 +14382,7 @@ function stockMatch(name, spec, rows) {
   function holdAsk(id){
     var o = STATE.orders[id]; if (!o || readOnlyNote()) return;
     var bd = auModal('<h3>Tạm hoãn đơn '+esc(o.code||'')+'</h3><div class="pqd-cap" style="margin-bottom:8px;">'+esc(orderTitle(o))+'</div>'+
-      '<div class="pqd-cap">Đơn tạm hoãn sẽ <b>không hiện</b> ở Kế hoạch, Quá hạn, Vật tư cần mua, Lịch tháng. Bot sẽ nhắc cả nhóm vào <b>sáng thứ Hai</b> hàng tuần để kiểm tra lại. Khi làm lại: bấm <b>▶ Tiếp tục</b> ở mục Tạm hoãn (cuối trang Kế hoạch).</div>'+
+      '<div class="pqd-cap">Đơn tạm hoãn sẽ <b>không hiện</b> ở Kế hoạch, Quá hạn, Vật tư cần mua, Lịch tháng. '+(orderDept(o)==='dien' ? 'Bên Điện: đơn <b>không đưa vào báo cáo Zalo</b> và không nhắc việc. Khi làm lại: bấm <b>▶ Tiếp tục</b> ở mục Tạm hoãn (cuối trang Công việc hiện tại).' : 'Bot sẽ nhắc cả nhóm vào <b>sáng thứ Hai</b> hàng tuần để kiểm tra lại. Khi làm lại: bấm <b>▶ Tiếp tục</b> ở mục Tạm hoãn (cuối trang Kế hoạch).')+'</div>'+
       '<label class="pqd-cap" style="display:block;margin-top:10px;">Lý do (không bắt buộc)<input class="pqd-inp" id="holdWhy" style="width:100%;" maxlength="160" autocomplete="off" placeholder="vd: khách chưa chốt, chờ thanh toán, chờ bản vẽ…"></label>'+
       '<div class="modal-actions"><button class="btn btn-ghost" id="holdNo" type="button">Hủy</button><button class="btn btn-primary" id="holdYes" type="button">⏸ Tạm hoãn đơn này</button></div>');
     var why = bd.querySelector('#holdWhy'); setTimeout(function(){ try { why.focus(); } catch(e){} }, 30);
