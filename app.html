@@ -189,6 +189,18 @@
   table.lt-t th{background:#1f4f86;color:#fff;padding:6px 8px;text-align:left;font-size:13px;white-space:nowrap;}
   table.lt-t td{border:1px solid #dde4ee;padding:3px 8px;}
   table.lt-t input[type=date]{font-size:13px;padding:2px 4px;border:1px solid #c5d0de;border-radius:5px;}
+  html.pq-m .lt-wrap{position:sticky;left:0;width:calc(100vw - 44px);box-sizing:border-box;}
+  html.pq-m .lt-scroll{max-height:70vh;}
+  .tdck table.lt-t{width:auto;} .tdck table.lt-t.lt-items{width:max-content;min-width:100%;}
+  .tdck table.lt-t td,.tdck table.lt-t th{white-space:nowrap;} .tdck table.lt-t td:nth-child(2){white-space:normal;}
+  html.pq-m main table.lt-t{display:table !important;overflow:visible !important;max-width:none !important;}
+  html.pq-m main table.lt-items thead th{position:sticky !important;top:0 !important;z-index:3 !important;}
+  html.pq-m main table.lt-items thead th:nth-child(2){left:0 !important;z-index:4 !important;}
+  .lt-scroll{overflow:auto;max-height:62vh;margin-top:6px;-webkit-overflow-scrolling:touch;}
+  table.lt-items thead th{position:sticky;top:0;z-index:3;}
+  table.lt-items td:nth-child(2),table.lt-items th:nth-child(2){position:sticky;left:0;z-index:2;background:#fff;box-shadow:1px 0 0 #dde4ee;}
+  table.lt-items thead th:nth-child(2){background:#1f4f86;z-index:4;}
+  table.lt-items td:nth-child(2){min-width:170px;}
   table.lt-t input.df{color:#7a8799;font-style:italic;}
   table.lt-t td.cur{background:#ffe9a8;} table.lt-t td.curlate{background:#ffd9d4;}
   .lt-hot{color:#c0362c;font-weight:700;}
@@ -225,7 +237,7 @@
     body.lt-printing{background:#fff !important;}
     #ltPrintHost{display:block !important;}
     #ltPrintHost *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}
-  html.pq-m .lt-gl .dts{display:none;} html.pq-m .lt-gl .n{width:150px;}
+  html.pq-m .lt-gl .dts{display:none;} html.pq-m .lt-gl{width:132px !important;} html.pq-m .lt-gl .n{width:132px;font-size:12px;}
   /* 13d: trang Tiến độ cơ khí */
   .tdck .tdnote{font-size:13.5px;margin:0 0 10px;}
   .tdck .tdwrap{overflow-x:auto;}
@@ -2007,7 +2019,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-22h-notrans';
+  var BUILD_ID = '2026-12-22i-stickyhead';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3083,13 +3095,13 @@
       var pill = r.cur===3 ? '<span class="lt-pill d">Xong hết</span>' : '<span class="lt-pill '+(r.late?'r':'w')+'">'+LT_PH[r.cur][1]+(r.dl[r.cur] ? ' · '+ltLeft(r.dl[r.cur]) : '')+'</span>';
       return '<tr><td>'+r.no+'</td><td'+((r.pri||r.late)?' class="lt-hot"':'')+'>'+esc(r.name)+(r.pri?' · ƯU TIÊN '+ltDm(r.pri):'')+'</td><td>'+esc(r.who||'')+'</td>'+cells+'<td>'+pill+'</td></tr>';
     }).join('');
-    var tbl = '<div style="overflow:auto;max-height:420px;margin-top:6px"><table class="lt-t"><thead><tr><th>STT</th><th>Hạng mục</th><th>Người vẽ</th><th>Hạn thiết kế</th><th>Hạn vật tư &amp; gia công</th><th>Hạn lắp ráp</th><th>Đang ở</th></tr></thead><tbody>'+tb+'</tbody></table></div>';
+    var tbl = '<div class="lt-scroll"><table class="lt-t lt-items"><thead><tr><th>STT</th><th>Hạng mục</th><th>Người vẽ</th><th>Hạn thiết kế</th><th>Hạn vật tư &amp; gia công</th><th>Hạn lắp ráp</th><th>Đang ở</th></tr></thead><tbody>'+tb+'</tbody></table></div>';
     var show = !!(STATE.ltShow||{})[o.id], DW = STATE.ltDW || 20;
     var tools = '<div class="lt-tools"><b>Biểu đồ tiến độ:</b><button type="button" class="'+(show?'':'pri')+'" data-td="lttog" data-id="'+esc(o.id)+'">'+(show?'🙈 Ẩn biểu đồ':'📊 Hiện biểu đồ')+'</button><button type="button" data-td="ltpdf" data-id="'+esc(o.id)+'">🖨 Xuất PDF để in</button>'+
       (show ? '<button type="button" data-td="ltzo">−</button><button type="button" data-td="ltzi">＋</button><span style="color:#5a6b80;font-size:13px">thu / phóng</span>' : '')+'</div>';
-    return '<div class="lt-box"><b>Hợp đồng '+esc(o.code||'')+'</b> · giao <b>'+(ship ? ltDm(ship)+'/'+ship.slice(0,4) : '—')+'</b>'+(late ? ' · <span class="lt-hot">'+late+' hạng mục chưa xong mà trễ hạn</span>' : '')+
+    return '<div class="lt-wrap"><div class="lt-box"><b>Hợp đồng '+esc(o.code||'')+'</b> · giao <b>'+(ship ? ltDm(ship)+'/'+ship.slice(0,4) : '—')+'</b>'+(late ? ' · <span class="lt-hot">'+late+' hạng mục chưa xong mà trễ hạn</span>' : '')+
       '<div style="color:#5a6b80;font-size:12.5px;margin:4px 0 6px">Chữ nghiêng xám = hạng mục chưa có ngày riêng, đang theo mốc chung. Đổi ngày ở ô nào thì biểu đồ đổi theo ngay.</div>'+mile+'</div>'+
-      '<div class="lt-box"><b>Hạn từng hạng mục</b>'+tbl+'</div>'+tools+(show ? ltGantt(o, rows, DW)+ltLegend(o) : '');
+      '<div class="lt-box"><b>Hạn từng hạng mục</b>'+tbl+'</div>'+tools+(show ? ltGantt(o, rows, DW)+ltLegend(o) : '')+'</div>';
   }
   function ltPrint(id){
     var o = STATE.orders[id]; if (!o) return;
