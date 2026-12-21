@@ -1963,7 +1963,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-21c-tam-dung';
+  var BUILD_ID = '2026-12-21d-xem-tk';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3031,7 +3031,7 @@
     }).join('');
     var body = rows ? '<div class="tdwrap"><table class="tdall'+(cols.length>1?'':' one')+'"><thead><tr><th>Đơn hàng</th>'+cols.map(function(s){ return '<th>'+s[1]+'</th>'; }).join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'
       : '<div class="empty-note">Không có đơn nào khớp bộ lọc.</div>';
-    return '<div class="panel tdck"><div class="panel-head"><h2>Tiến độ cơ khí tại xưởng</h2></div><div class="panel-body">'+ptPanel()+chips+tdckGcSum(f)+
+    return '<div class="panel tdck"><div class="panel-head"><h2>Tiến độ cơ khí tại xưởng</h2></div><div class="panel-body">'+tkPanel()+ptPanel()+chips+tdckGcSum(f)+
       '<p class="tdnote"><b>Có bản vẽ mới được gia công, lắp ráp.</b> Bấm mã đơn để mở hoặc thu gọn. Vàng = đang làm, xanh = xong, ô nét đứt = chờ bản vẽ.</p>'+body+'</div></div>';
   }
   function tdckNoWho(f){ return f==='vt' || f==='gc' || f==='lr'; }
@@ -11313,6 +11313,25 @@
       '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="pzOn"'+(c.on?' checked':'')+'> Tự gửi 7:30 sáng thứ Hai</label>'+
       '<button class="btn btn-primary btn-sm" id="pzSave" type="button">Lưu</button><button class="btn btn-sm" id="pzPrev" type="button">Xem trước (chữ + ảnh)</button><button class="btn btn-sm" id="pzReload" type="button">Tải lại</button><button class="btn btn-sm" id="pzNow" type="button">Gửi thử vào nhóm</button></div><div class="pqd-cap" id="pzMsg" style="min-height:18px;margin-top:6px;"></div></div>';
   }
+  /* 21d: XEM bao cao thiet ke co khi (bot 3, nhom Thiet ke) — chi xem, khong gui/khong doi cai dat */
+  function tkPanel(){
+    if (!(window.NMSX_AUTH && window.NMSX_AUTH.on) || !auOwner()) return '';
+    if (!PZ.d){ ptLoad(); return ''; }
+    var c = (PZ.d.tk || {});
+    var st = PZ.d.err ? '<b style="color:var(--bad,#c0362c);">'+esc(PZ.d.err)+'</b>' : (c.on ? '<b style="color:var(--good,#1f8a4c);">ĐANG BẬT</b> — bot tự gửi nhóm Thiết kế 7:30 sáng thứ Hai' : '<b>ĐANG TẮT</b>');
+    return '<div id="tkBox" style="border:1px solid var(--border,#dde1dd);border-radius:10px;padding:10px 14px;margin:0 0 12px;"><div style="font-weight:700;margin-bottom:4px;">📐 Báo cáo thiết kế cơ khí (bot 3 → nhóm Thiết kế)</div>'+
+      '<div class="pqd-cap" style="margin-bottom:8px;">'+st+(c.lastDate ? ' · lần gửi gần nhất '+esc(c.lastDate) : '')+'<br>Hiện có <b>'+(c.items||0)+' hạng mục chưa có bản vẽ</b> ở '+(c.orders||0)+' đơn. "Có bản vẽ" tính giống cột Bản vẽ trong tab TD (có file bản vẽ hoặc đã tích Có).</div>'+
+      '<div class="pqd-bar" style="padding:0;gap:10px;"><button class="btn btn-sm" id="tkPrev" type="button">Xem báo cáo (chữ + ảnh)</button></div></div>';
+  }
+  document.addEventListener('click', function(e){
+    if (!(e.target.closest && e.target.closest('#tkPrev'))) return;
+    return auApi('/api/zalo/remind/xuong').then(function(j){
+      if (!j.ok || !j.tk) return toast(j.error||'Không xem được.', 4000);
+      var bd = auModal('<h3>Báo cáo thiết kế — nội dung bot gửi nhóm Thiết kế</h3><div class="pqd-cap">'+(j.tk.parts||[]).length+' tin chữ + ảnh · '+(j.tk.items||0)+' hạng mục · '+(j.tk.orders||0)+' đơn. (Chỉ xem, chưa gửi gì.)</div><pre style="white-space:pre-wrap;font:inherit;font-size:13px;max-height:38vh;overflow:auto;background:var(--surface-2,#f1f3f4);padding:10px 12px;border-radius:8px;">'+esc((j.tk.parts||[]).join('\n\n— — — (tin tiếp) — — —\n\n')||'(không có hạng mục nào thiếu bản vẽ)')+'</pre><div class="pqd-cap" style="margin-top:8px;">Ảnh đính kèm:</div><div id="tkImg" class="pqd-cap">Đang tải ảnh…</div><div style="text-align:right;margin-top:8px;"><button class="btn btn-sm" id="tkPrevX" type="button">Đóng</button></div>', true);
+      document.getElementById('tkPrevX').onclick = function(){ bd.remove(); };
+      fetch('/api/zalo/remind/xuong/chart.png', {headers:{Authorization:'Bearer '+(localStorage.getItem('nmsx_auth_token')||'')}}).then(function(r){ if (!r.ok) throw 0; return r.blob(); }).then(function(bl){ var d = document.getElementById('tkImg'); if (d) d.innerHTML = '<img style="max-width:100%;max-height:50vh;border:1px solid var(--border,#dde1dd);border-radius:8px;" src="'+URL.createObjectURL(bl)+'">'; }).catch(function(){ var d = document.getElementById('tkImg'); if (d) d.textContent = 'Không có ảnh.'; });
+    });
+  });
   document.addEventListener('click', function(e){
     var b = e.target.closest ? e.target.closest('#pzSave,#pzPrev,#pzNow,#pzReload') : null; if (!b) return;
     var $ = function(id){ return document.getElementById(id); };
