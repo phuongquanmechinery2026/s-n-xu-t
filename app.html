@@ -1352,6 +1352,8 @@
   html.pq-m .topbar{display:flex !important;flex-wrap:wrap;gap:8px;padding:8px 10px !important;}
   html.pq-m .topbar .search-wrap{flex:1 1 0 !important;min-width:0;}
   html.pq-m #pqTools{flex:none;height:42px;padding:0 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);font:inherit;font-size:13.5px;font-weight:700;color:var(--text);display:inline-flex;align-items:center;gap:6px;}
+  html.pq-m #pqHuM{flex:none;height:42px;padding:0 10px;border-radius:12px;background:var(--accent-soft,#e6eef9);color:var(--accent);font-weight:700;font-size:13.5px;display:inline-flex;align-items:center;gap:4px;text-decoration:none;white-space:nowrap;}
+  html.pq-m #pqTools{padding:0 10px !important;}
   html.pq-m.pq-tools-open #pqTools{background:var(--accent);color:#fff;border-color:var(--accent);}
   html.pq-m:not(.pq-tools-open) .tb-actions{display:none !important;}
   html.pq-m .tb-actions{flex:1 1 100% !important;}
@@ -2114,7 +2116,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-22k-mobi2';
+  var BUILD_ID = '2026-12-22l-hoanung';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -4153,6 +4155,11 @@
       if (tb && !document.getElementById('pqTools')){
         var t2 = document.createElement('button'); t2.type = 'button'; t2.id = 'pqTools'; t2.className = 'm-only'; t2.innerHTML = '⚙ Công cụ';
         tb.parentNode.insertBefore(t2, tb.nextSibling);
+        var hu0 = document.getElementById('huLink');
+        if (hu0 && !document.getElementById('pqHuM')){
+          var h2 = document.createElement('a'); h2.id = 'pqHuM'; h2.className = 'm-only'; h2.href = hu0.getAttribute('href') || '/hoanung/';
+          h2.innerHTML = '💳 Hoàn ứng'; tb.parentNode.insertBefore(h2, t2);
+        }
       }
       pqNavLbl();
     }
