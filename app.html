@@ -1963,7 +1963,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-21a-sua-bao-cao';
+  var BUILD_ID = '2026-12-21b-tam-hoan';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -14388,7 +14388,8 @@ function stockMatch(name, spec, rows) {
     var why = bd.querySelector('#holdWhy'); setTimeout(function(){ try { why.focus(); } catch(e){} }, 30);
     var go = function(){
       patchOrder(id, {hold:{since:pqxToday(), reason:String(why.value||'').trim().slice(0,160), by:pqWhoGet()||''}});
-      bd.remove(); renderAll(); toast('Đã tạm hoãn đơn '+(o.code||'')+'. Đơn nằm ở mục "Tạm hoãn" cuối trang Kế hoạch.', 4200);
+      bd.remove(); STATE.holdOpen = true; renderAll(); toast('Đã tạm hoãn đơn '+(o.code||'')+'. Đơn nằm ở mục "⏸ Tạm hoãn" ở cuối trang '+(orderDept(o)==='dien' ? 'Công việc hiện tại' : 'Kế hoạch')+' (bấm ▶ Tiếp tục để làm lại).', 5500);
+      setTimeout(function(){ var h = document.getElementById('holdDet'); if (h && h.scrollIntoView) h.scrollIntoView({behavior:'smooth', block:'center'}); }, 150);
     };
     bd.querySelector('#holdYes').onclick = go; bd.querySelector('#holdNo').onclick = function(){ bd.remove(); };
     why.addEventListener('keydown', function(e){ if (e.key==='Enter'){ e.preventDefault(); go(); } });
