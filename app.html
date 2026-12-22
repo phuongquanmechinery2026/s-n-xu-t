@@ -1648,7 +1648,7 @@
   .toolbar-row .btn > svg{display:none;}
   .toolbar-row .btn::before{content:"";width:24px;height:24px;border-radius:8px;background:var(--surface-2) center/16px no-repeat;flex:none;}
   .gc-tbl{width:100%;border-collapse:collapse;font-size:13px;}.gc-tbl th{text-align:left;padding:6px 8px;font-size:11px;letter-spacing:.04em;color:var(--text-muted);border-bottom:1px solid var(--border);white-space:nowrap;}.gc-tbl td{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top;}.gc-tbl input,.gc-tbl select{font:inherit;padding:3px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);}
-  .toolbar-row [data-nap]::before,.toolbar-row [data-ac-undo]::before{display:none;}
+  .toolbar-row [data-nap]::before,.toolbar-row [data-vx]::before,.toolbar-row [data-ac-undo]::before{display:none;}
   .toolbar-row [data-pdf-import]{background:#eef5ff;border-color:#d5e5fb;color:#17508f;}
   .toolbar-row [data-pdf-import]::before{background-color:#dbe9fc;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231f6fd1%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%203h9l4%204v14H6zM14%203v5h5M9%2013h6M9%2017h4%22/%3E%3C/svg%3E");}
   .toolbar-row .btn[data-draw-ai]{background:linear-gradient(135deg,#6c5ce7,#1f6fd1);border-color:transparent;color:#fff;box-shadow:0 6px 14px rgba(108,92,231,.28);}
@@ -2116,7 +2116,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-22n-loc-cot';
+  var BUILD_ID = '2026-12-22o-in-excel';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -4408,7 +4408,8 @@
   function pqfFull(){ return PQF.full || pqfHas(); }
   function pqfNorm(v){ return String(v==null?'':v).normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase(); }
   function pqfHead(t){
-    if (t._pqf) return t._pqf;
+    var nTh = t.tHead ? t.tHead.querySelectorAll('th').length : 0;
+    if (t._pqf && t._pqf.nTh === nTh) return t._pqf;
     var rows = t.tHead ? t.tHead.rows : [], g = [], n = 0;
     for (var r=0; r<rows.length; r++){
       g[r] = g[r] || []; var c = 0;
@@ -4428,7 +4429,7 @@
       if (seen[lb]) lb = lb+' ('+(++seen[lb])+')'; else seen[lb] = 1;
       cols.push({i:i, label:lb, th:th});
     }
-    return (t._pqf = {n:n, cols:cols, sig:(t.className.replace(/\bmcard\b/g,'').trim().split(/\s+/).join('.'))+':'+cols.map(function(x){ return x.label; }).join('/')});
+    return (t._pqf = {n:n, nTh:nTh, cols:cols, sig:(t.className.replace(/\bmcard\b/g,'').trim().split(/\s+/).join('.'))+':'+cols.map(function(x){ return x.label; }).join('/')});
   }
   function pqfTables(){
     return Array.prototype.filter.call(document.querySelectorAll('#main table'), function(t){
@@ -4527,9 +4528,10 @@
     var ts = pqfTables(), mob = document.documentElement.classList.contains('pq-m'), by = {}, order = [];
     ts.forEach(function(t){
       var k = pqfKey(t), H = pqfHead(t), st = PQF.st[k];
-      if (!t._pqfB){
-        t._pqfB = 1;
+      if (t._pqfB !== H.nTh){
+        t._pqfB = H.nTh;
         H.cols.forEach(function(c){
+          if (c.th.querySelector('.flt-b')) return;
           var b = document.createElement('button'); b.type = 'button'; b.className = 'flt-b'; b.setAttribute('data-flt', c.label); b.title = 'Lọc cột '+c.label; b.setAttribute('aria-label', 'Lọc cột '+c.label);
           c.th.classList.add('flt-th'); if (getComputedStyle(c.th).position==='static') c.th.style.position = 'relative';
           c.th.appendChild(b);
@@ -4720,10 +4722,116 @@
     var go = function(){ var m = document.getElementById('main'); if (m){ new MutationObserver(run).observe(m, {childList:true, subtree:true}); run(); } };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
   })();
+  /* ===== 22o: IN + XUẤT EXCEL danh sách vật tư (đơn đang mở, Vật tư cần mua, theo ngày, Đề nghị mua) =====
+     Đang lọc / tìm thì chỉ lấy dòng đang hiện; trang gom nhiều công trình mà có tích dòng thì lấy dòng đã tích.
+     File Excel tự tạo tại máy (không cần mạng), mỗi vật tư 1 dòng, thêm cột Đơn giá + Thành tiền cho kế toán. */
+  function vxBtns(view, id, n){
+    var a = ' data-vx-view="'+view+'" data-vx-id="'+esc(id||'')+'"', t = n ? ' ('+n+' đã chọn)' : '';
+    return '<button type="button" class="btn btn-sm" data-vx="print"'+a+' title="In danh sách vật tư đang hiện, khổ A4 ngang">🖨 In danh sách'+t+'</button> <button type="button" class="btn btn-sm" data-vx="xlsx"'+a+' title="Tải file Excel cho kế toán: có cột Đơn giá, Thành tiền">⬇ Xuất Excel'+t+'</button>';
+  }
+  function vxSec(o, idx){ var m = o.materials || []; for (var i=idx-1; i>=0; i--) if (m[i] && isMatSection(m[i])) return String(m[i].name||'').trim(); return ''; }
+  function vxCollect(view, id){
+    var rows = [], sub = '', part = false, push = function(o, i){
+      var m = o.materials[i], sp = String(m.supplier||'').trim();
+      rows.push({o:o, i:i, sec:vxSec(o, i), name:String(m.name||'').trim(), spec:String(m.spec||'').trim(), unit:String(m.unit||'').trim(), qty:m.qty, st:m.status || 'Chưa xem', date:/^\d{4}-\d{2}-\d{2}$/.test(m.reqDate||'') ? m.reqDate : '', sup:/^trống/i.test(sp) ? '' : sp, note:String(m.note||'').trim()});
+    };
+    if (view==='vt'){
+      var o = STATE.orders[id]; if (!o) return null;
+      var see = null; if (pqfHas() || String(STATE.vtQ||'').trim() || STATE.vtOnlyBv){ see = {}; document.querySelectorAll('#main table.mat-table tr[data-line]').forEach(function(tr){ if (!xlHid(tr) && !tr.classList.contains('mat-skip')) see[tr.getAttribute('data-line')] = 1; }); }
+      var all = 0; (o.materials||[]).forEach(function(m, i){ if (!m || !String(m.name||'').trim() || isMatSection(m)) return; all++; if (!see || see[i]) push(o, i); });
+      part = rows.length < all; var due = pqdHeadDate(o);
+      sub = (o.code||'')+' · '+orderTitle(o)+(o.customerInfo ? ' · '+String(o.customerInfo).split('\n')[0] : '')+(due ? ' · giao '+fmtDate(due) : '')+(part ? ' · ĐANG LỌC '+rows.length+'/'+all+' dòng' : '');
+    } else {
+      var sel = cpCount(view, true) > 0, G = cpPick(view, sel);
+      G.forEach(function(g){ g.rows.forEach(function(r){ var i = (g.o.materials||[]).indexOf(r.m); if (i >= 0) push(g.o, i); }); });
+      sub = ({mrp:'Vật tư cần mua', rd:'Vật tư theo ngày yêu cầu', pr:'Vật tư chưa đề nghị mua'})[view]+' · '+(STATE.dept==='dien' ? 'Điện' : 'Cơ khí')+' · '+G.length+' công trình'+(sel ? ' · chỉ các dòng đã chọn' : (pqfHas() ? ' · đang lọc' : ''));
+    }
+    var gx = view==='vt' ? gxCols('vt') : [];
+    return {rows:rows, sub:sub, gx:gx, name:'VatTu_'+(view==='vt' ? sanitizeCode((STATE.orders[id]||{}).code || id) : ({mrp:'CanMua', rd:'TheoNgay', pr:'DeNghiMua'})[view]+(STATE.dept==='dien' ? '_Dien' : '_CoKhi'))+(part ? '_loc' : '')+'_'+pqxToday()};
+  }
+  function vxNum(q){ if (typeof q === 'number') return isFinite(q) ? q : null; var s = String(q==null ? '' : q).trim(); return s && s.indexOf('%') < 0 ? pqfNum(s) : null; }
+  function vxPrint(D){
+    var body = '', oid = null, sec = null, n = 0, multi = {}, nc = 9+D.gx.length; D.rows.forEach(function(r){ multi[r.o.id] = 1; }); multi = Object.keys(multi).length > 1;
+    D.rows.forEach(function(r){
+      if (r.o.id !== oid){ oid = r.o.id; sec = null; if (multi) body += '<tr class="og"><td colspan="'+nc+'">'+esc(r.o.code||'')+' - '+esc(orderTitle(r.o))+(r.o.customerInfo ? ' · '+esc(String(r.o.customerInfo).split('\n')[0]) : '')+'</td></tr>'; }
+      if (r.sec !== sec){ sec = r.sec; if (sec) body += '<tr class="sg0"><td colspan="'+nc+'">'+esc(sec)+'</td></tr>'; }
+      n++; body += '<tr><td class="c">'+n+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.spec)+'</td><td class="c">'+esc(r.unit)+'</td><td class="r">'+esc(fmtNum(r.qty).replace(/^(-?\d+)\.(\d+)$/, '$1,$2'))+'</td><td>'+esc(r.st)+'</td><td class="c">'+(r.date ? esc(fmtDate(r.date)) : '')+'</td><td>'+esc(r.sup)+'</td><td>'+esc(r.note)+'</td>'+D.gx.map(function(c){ return '<td>'+esc(gxGet('vt', gxLineKey(r.o, r.i), c.id))+'</td>'; }).join('')+'</tr>';
+    });
+    var html = '<!doctype html><html lang="vi" translate="no"><head><meta charset="utf-8"><title>'+esc(D.name)+'</title><style>'+
+      '@page{size:A4 landscape;margin:8mm}body{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:12px;margin:0}h1{font-size:18px;text-align:center;margin:4px 0}.sub{text-align:center;margin:0 0 10px}'+
+      'table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:2px 5px;vertical-align:top;overflow-wrap:anywhere}th{background:#e6e6e6;overflow-wrap:normal}thead{display:table-header-group}tr{page-break-inside:avoid}'+
+      '.c{text-align:center}.r{text-align:right}tr.og td{background:#d9d9d9;font-weight:700;font-size:13px}tr.sg0 td{background:#f2f2f2;font-weight:700}tr.og,tr.sg0{page-break-after:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+      '.ft{display:flex;justify-content:space-between;margin-top:18px;text-align:center;page-break-inside:avoid}.ft div{width:24%;height:80px;font-weight:700}</style></head><body>'+
+      '<b>NHÀ MÁY SẢN XUẤT PHƯƠNG QUÂN</b><h1>DANH SÁCH VẬT TƯ</h1><p class="sub">'+esc(D.sub)+' · in ngày '+esc(fmtDate(pqxToday()))+'</p>'+
+      '<table><thead><tr><th style="width:26px">STT</th><th style="width:25%">Tên vật tư</th><th style="width:15%">Quy cách</th><th style="width:38px">ĐVT</th><th style="width:44px">SL</th><th style="width:76px">Tình trạng</th><th style="width:70px">Ngày yêu cầu</th><th style="width:10%">Nhà cung cấp</th><th>Ghi chú</th>'+D.gx.map(function(c){ return '<th>'+esc(c.name)+'</th>'; }).join('')+'</tr></thead><tbody>'+body+'</tbody></table>'+
+      '<p>Tổng cộng: <b>'+n+'</b> dòng vật tư.</p><div class="ft"><div>Người lập</div><div>Thủ kho</div><div>Kế toán</div><div>Giám đốc</div></div></'+'body></'+'html>';
+    var old = document.getElementById('pqPrintFrame'); if (old) old.remove();
+    var f = document.createElement('iframe'); f.id = 'pqPrintFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;'; document.body.appendChild(f);
+    var d = f.contentWindow.document; d.open(); d.write(html); d.close();
+    setTimeout(function(){ try { f.contentWindow.focus(); f.contentWindow.print(); } catch(er){ toast('Trình duyệt không cho in trực tiếp, thử lại.'); } }, 300);
+  }
+  function vxZip(files){                                        // gói .xlsx (zip không nén)
+    if (!vxZip.t){ vxZip.t = []; for (var n=0; n<256; n++){ var c = n; for (var k=0; k<8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; vxZip.t[n] = c >>> 0; } }
+    var enc = new TextEncoder(), out = [], cen = [], pos = 0, now = new Date(), dt = ((now.getFullYear()-1980) << 9) | ((now.getMonth()+1) << 5) | now.getDate(), tm = (now.getHours() << 11) | (now.getMinutes() << 5);
+    var le = function(a){ var b = []; a.forEach(function(x){ for (var i=0; i<x[1]; i++) b.push((x[0] >>> (8*i)) & 255); }); return new Uint8Array(b); };
+    files.forEach(function(f){
+      var nm = enc.encode(f[0]), da = enc.encode(f[1]), c = 0xFFFFFFFF; for (var i=0; i<da.length; i++) c = vxZip.t[(c ^ da[i]) & 255] ^ (c >>> 8); c = (c ^ 0xFFFFFFFF) >>> 0;
+      var h = [[20,2],[0x0800,2],[0,2],[tm,2],[dt,2],[c,4],[da.length,4],[da.length,4],[nm.length,2],[0,2]], L = le([[0x04034b50,4]].concat(h));
+      out.push(L, nm, da); cen.push(le([[0x02014b50,4],[20,2]].concat(h, [[0,2],[0,2],[0,2],[0,4],[pos,4]])), nm); pos += L.length+nm.length+da.length;
+    });
+    var cl = cen.reduce(function(a, b){ return a+b.length; }, 0);
+    return new Blob(out.concat(cen, [le([[0x06054b50,4],[0,2],[0,2],[files.length,2],[files.length,2],[cl,4],[pos,4],[0,2]])]), {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+  function vxCol(i){ var s = ''; i++; while (i){ s = String.fromCharCode(65+(i-1)%26)+s; i = Math.floor((i-1)/26); } return s; }
+  function vxBook(D){
+    var X = function(s){ return String(s==null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
+    var T = function(c, r, s, v){ return v === '' || v == null ? '<c r="'+vxCol(c)+r+'" s="'+s+'"/>' : '<c r="'+vxCol(c)+r+'" s="'+s+'" t="inlineStr"><is><t xml:space="preserve">'+X(v)+'</t></is></c>'; };
+    var N = function(c, r, s, v){ return '<c r="'+vxCol(c)+r+'" s="'+s+'"><v>'+v+'</v></c>'; };
+    var H = [['STT',6],['Mã đơn',13],['Công trình / khách hàng',34],['Hạng mục',28],['Tên vật tư',36],['Quy cách',24],['ĐVT',8],['Số lượng',10],['Tình trạng',14],['Ngày yêu cầu',13],['Nhà cung cấp',18],['Ghi chú',26]].concat(D.gx.map(function(c){ return [c.name,16]; }), [['Đơn giá',14],['Thành tiền',16]]);
+    var nc = H.length, HR = 4, cG = nc-2, cT = nc-1, last = HR+D.rows.length, z = vxCol(cT), body = '';
+    body += '<row r="1" ht="24" customHeight="1">'+T(0,1,1,'DANH SÁCH VẬT TƯ')+'</row><row r="2">'+T(0,2,0,D.sub)+'</row><row r="3">'+T(0,3,0,'Nhà máy sản xuất Phương Quân · xuất ngày '+fmtDate(pqxToday())+' · '+D.rows.length+' dòng')+'</row>';
+    body += '<row r="4" ht="30" customHeight="1">'+H.map(function(h, c){ return T(c,4,2,h[0]); }).join('')+'</row>';
+    D.rows.forEach(function(x, i){
+      var r = HR+1+i, q = vxNum(x.qty), c = 12;
+      body += '<row r="'+r+'">'+N(0,r,7,i+1)+T(1,r,3,x.o.code||x.o.id)+T(2,r,3,String(x.o.customerInfo||orderTitle(x.o)).replace(/\s+/g,' ').trim())+T(3,r,3,x.sec)+T(4,r,3,x.name)+T(5,r,3,x.spec)+T(6,r,7,x.unit)+(q === null ? T(7,r,3,fmtNum(x.qty)) : N(7,r,4,q))+T(8,r,3,x.st)+
+        (x.date ? N(9,r,5,Math.round(Date.UTC(+x.date.slice(0,4), +x.date.slice(5,7)-1, +x.date.slice(8,10))/864e5)+25569) : T(9,r,5,''))+T(10,r,3,x.sup)+T(11,r,3,x.note)+D.gx.map(function(g){ return T(c++,r,3,gxGet('vt', gxLineKey(x.o, x.i), g.id)); }).join('')+
+        T(cG,r,6,'')+'<c r="'+z+r+'" s="6" t="str"><f>IF(AND(ISNUMBER(H'+r+'),ISNUMBER('+vxCol(cG)+r+')),H'+r+'*'+vxCol(cG)+r+',"")</f><v></v></c></row>';
+    });
+    var tr = last+1;
+    body += '<row r="'+tr+'">'+T(4,tr,8,'Tổng cộng (các dòng đang hiện)')+'<c r="'+z+tr+'" s="9"><f>SUBTOTAL(9,'+z+(HR+1)+':'+z+last+')</f><v>0</v></c></row>';
+    var ns = 'http://schemas.openxmlformats.org/', M = ns+'spreadsheetml/2006/main', R = ns+'officeDocument/2006/relationships', hd = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+    var sheet = hd+'<worksheet xmlns="'+M+'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A5" sqref="A5"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="16"/><cols>'+
+      H.map(function(h, i){ return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+h[1]+'" customWidth="1"/>'; }).join('')+'</cols><sheetData>'+body+'</sheetData><autoFilter ref="A4:'+z+last+'"/><pageMargins left="0.4" right="0.4" top="0.4" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;CTrang &amp;P / &amp;N</oddFooter></headerFooter></worksheet>';
+    var bd = '<border><left style="thin"><color rgb="FFB7C3D0"/></left><right style="thin"><color rgb="FFB7C3D0"/></right><top style="thin"><color rgb="FFB7C3D0"/></top><bottom style="thin"><color rgb="FFB7C3D0"/></bottom><diagonal/></border>';
+    var xf = function(nf, fo, fi, bo, al){ return '<xf numFmtId="'+nf+'" fontId="'+fo+'" fillId="'+fi+'" borderId="'+bo+'" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'+(al ? '<alignment '+al+'/>' : '')+'</xf>'; };
+    var styles = hd+'<styleSheet xmlns="'+M+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="4"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="15"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts>'+
+      '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F4F86"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'+bd+'</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+      '<cellXfs count="10">'+xf(0,0,0,0)+xf(0,1,0,0)+xf(0,2,2,1,'horizontal="center" vertical="center" wrapText="1"')+xf(0,0,0,1,'vertical="top" wrapText="1"')+xf(0,0,0,1,'vertical="top"')+xf(164,0,0,1,'horizontal="center" vertical="top"')+xf(3,0,0,1,'vertical="top"')+xf(0,0,0,1,'horizontal="center" vertical="top"')+xf(0,3,0,0)+xf(3,3,0,0)+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+    var ct = 'application/vnd.openxmlformats-officedocument.spreadsheetml.', pk = ns+'package/2006/';
+    return vxZip([
+      ['[Content_Types].xml', hd+'<Types xmlns="'+pk+'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="'+ct+'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="'+ct+'worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="'+ct+'styles+xml"/></Types>'],
+      ['_rels/.rels', hd+'<Relationships xmlns="'+pk+'relationships"><Relationship Id="rId1" Type="'+R+'/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+      ['xl/workbook.xml', hd+'<workbook xmlns="'+M+'" xmlns:r="'+R+'"><sheets><sheet name="Vat tu" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">\'Vat tu\'!$A$4:$'+z+'$'+last+'</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">\'Vat tu\'!$4:$4</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'],
+      ['xl/_rels/workbook.xml.rels', hd+'<Relationships xmlns="'+pk+'relationships"><Relationship Id="rId1" Type="'+R+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+R+'/styles" Target="styles.xml"/></Relationships>'],
+      ['xl/styles.xml', styles], ['xl/worksheets/sheet1.xml', sheet]]);
+  }
+  function vxSave(blob, fn, n){
+    var dl = function(){ var u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = fn; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); }, 60000); toast('Đã xuất '+n+' dòng vật tư ra file '+fn, 4500); };
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && navigator.canShare){       // điện thoại: mở bảng Chia sẻ (Zalo, Mail, Lưu vào Tệp)
+      try { var file = new File([blob], fn, {type:blob.type}); if (navigator.canShare({files:[file]})){ navigator.share({files:[file]}).catch(function(e){ if (!e || e.name !== 'AbortError') dl(); }); return; } } catch(e){}
+    }
+    dl();
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-vx]') : null; if (!b) return; e.stopPropagation();
+    var D = vxCollect(b.getAttribute('data-vx-view'), b.getAttribute('data-vx-id')); if (!D) return;
+    if (!D.rows.length) return toast('Không có dòng vật tư nào để '+(b.getAttribute('data-vx')==='print' ? 'in.' : 'xuất.'), 3000);
+    if (b.getAttribute('data-vx')==='print') vxPrint(D); else vxSave(vxBook(D), D.name+'.xlsx', D.rows.length);
+  }, true);
   function renderMaterialsPane(o){
     var mats = o.materials || [];
-    var html = '<div class="toolbar-row"><span class="hint-txt vt-hint">Chạm vào ô để sửa — tự lưu. <b>Chuột phải vào 1 dòng</b> để chèn dòng trên/dưới, xoá, tô nền, in đậm (như Excel). "+ dòng" ở hàng tiêu đề để thêm đúng chỗ.</span><div style="display:flex;gap:8px;">';
-    html += (AC_UNDO[o.id] ? '<button class="btn btn-sm" data-ac-undo="'+esc(o.id)+'" title="Trả lại dữ liệu như trước lần nạp gần nhất">↶ Hoàn tác lần nạp</button>' : '')+'</div></div>';
+    var html = '<div class="toolbar-row"><span class="hint-txt vt-hint">Chạm vào ô để sửa — tự lưu. <b>Chuột phải vào 1 dòng</b> để chèn dòng trên/dưới, xoá, tô nền, in đậm (như Excel). "+ dòng" ở hàng tiêu đề để thêm đúng chỗ.</span><div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;">';
+    html += vxBtns('vt', o.id)+(AC_UNDO[o.id] ? '<button class="btn btn-sm" data-ac-undo="'+esc(o.id)+'" title="Trả lại dữ liệu như trước lần nạp gần nhất">↶ Hoàn tác lần nạp</button>' : '')+'</div></div>';
     html += '<div class="pqd-cap vt-xlhint" style="margin:0 0 6px;">⌨ Nhập như Excel: <b>↑ ↓ Enter</b> đổi dòng · <b>← →</b> đổi ô · <b>Dán nhiều ô</b> từ Excel/Sheet (Ctrl+V) tự trải ra nhiều dòng, nhiều cột (thiếu dòng tự thêm) · <b>Ctrl+D</b> điền xuống · <b>Kéo chuột</b> chọn vùng ô, kéo <b>ô vuông xanh ở góc</b> để điền (như Excel) · <b>Ctrl+C</b> vùng chọn = có kèm dòng tiêu đề <b>MS – TĐ</b> như copy từ Sheet · <b>Dán tin Zalo / Sheet</b> có dòng "… MS : mã - TĐ : ngày": tự bỏ dòng tiêu đề, tách Tên · ĐVT · SL · <b>Delete</b> xóa ô · <b>Ctrl+Z</b> hoàn tác.</div>';
     html += vtfBar(o, mats);
     html += '<div class="table-wrap"><table class="mat-table"><colgroup><col style="width:76px"><col style="width:24%"><col style="width:15%"><col style="width:64px"><col style="width:72px"><col style="width:140px"><col style="width:164px"><col style="width:13%"><col style="width:14%"><col style="width:44px"></colgroup><thead><tr class="ord-stick"><th colspan="10">'+compactBtn('cbtn')+esc(o.code||'')+' · '+esc(orderTitle(o))+'</th></tr><tr class="vh">';
@@ -6316,7 +6424,7 @@
   function gxAnchors(T){
     if (T.kind==='es') return GX_ES_ANCH;
     var a = [];
-    [].forEach.call(T.el.querySelectorAll('thead tr:first-child > th'), function(th){
+    [].forEach.call((T.el.querySelector('thead tr.vh') || T.el.querySelector('thead tr')).children, function(th){
       if (th.classList.contains('gx-th')) return;
       var tx = (th.textContent||'').trim(); if (tx) a.push(['T:'+tx, 'Sau cột "'+tx+'"']);
     });
@@ -6390,7 +6498,8 @@
   }
   function gxApplySimple(T){
     var tbl = T.el, cols = gxCols(T.tk); if (!cols.length) return;
-    var hr = tbl.querySelector('thead tr'); if (!hr) return;
+    var hr = tbl.querySelector('thead tr.vh') || tbl.querySelector('thead tr'); if (!hr) return;
+    var os = tbl.querySelector('thead tr.ord-stick > th'); if (os && hr.classList.contains('vh')) os.colSpan = os.colSpan + cols.length;
     cols.forEach(function(c){
       var ths = [].slice.call(hr.children), pos = -1;
       if (c.after && c.after.indexOf('T:') === 0){
@@ -8403,7 +8512,7 @@
     return '<div class="cp-bar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0 10px;padding:9px 12px;border-radius:10px;background:'+(nSel ? 'var(--accent-soft,#e6f1fb)' : 'var(--surface-2,#f1f3f4)')+';">'+
       '<b>'+(nSel ? 'Đã chọn '+nSel+' dòng' : 'Chưa chọn dòng nào')+'</b>'+
       '<button class="btn btn-sm'+(nSel ? ' btn-primary' : '')+'" data-cp-copy="sel" data-cp-view="'+view+'" title="Chép các dòng đã tích, dán vào Excel hoặc Zalo">📋 Chép dòng đã chọn</button>'+
-      '<button class="btn btn-sm" data-cp-copy="all" data-cp-view="'+view+'" title="Chép mọi dòng đang hiện trên trang">📋 Chép tất cả đang hiện ('+nAll+')</button>'+
+      '<button class="btn btn-sm" data-cp-copy="all" data-cp-view="'+view+'" title="Chép mọi dòng đang hiện trên trang">📋 Chép tất cả đang hiện ('+nAll+')</button>'+vxBtns(view, '', nSel)+
       '<span class="hint-txt">Chọn như Excel: <b>kéo chuột</b>, <b>Shift</b> + bấm (chọn liền), <b>Ctrl</b> + bấm (chọn rời) → <b>Ctrl+C</b> · bấm Esc để bỏ chọn</span></div>';
   }
   function cpDo(view, onlySel){
