@@ -125,11 +125,12 @@ export function docSo(n) {
 }
 
 // ---------- Mã phiếu ----------
-export const codePrefix = (kind) => (kind === 'TU' ? 'T-' : 'H-'); // H-001 (hoàn ứng), T-001 (tạm ứng)
+// 26.PVQ.T-001: năm . chữ cái đầu tên nhân viên . T (tạm ứng) hoặc H (hoàn ứng) - lần thứ mấy của nhân viên đó
+export const codePrefix = (kind, abbr, date) => `${String(date).slice(2, 4)}.${abbr}.${kind === 'TU' ? 'T-' : 'H-'}`;
 export const shortCode = (id) => { // 26.TMT.HU-0001 -> "26 TMT HU0001"
   const n = String(id).match(/^([TH])-(\d+)$/);
   if (n) return `${n[1]}${n[2]}`;
-  const m = String(id).match(/^(\d\d)\.([A-Z0-9]+)\.(TU|HU)-(\d+)$/);
+  const m = String(id).match(/^(\d\d)\.([A-Z0-9]+)\.(TU|HU|T|H)-(\d+)$/);
   return m ? `${m[1]} ${m[2]} ${m[3]}${m[4]}` : noDau(id);
 };
 
@@ -167,6 +168,8 @@ export function calcSettlement(h, expenses = [], advances = [], today = todayVN(
   const pcDe = ngoai ? fullDays * rate + nuaDe : days * rate;
   const nuaPending = hasNua && h.nua_ok !== true && h.nua_ok !== false;
   const pcPending = !ngoai && h.pc_ok !== true && h.pc_ok !== false;
+  const nuaMissing = !!((nDi && !tienDi) || (nVe && !tienVe)); // kế toán chưa nhập số tiền nửa buổi
+  const congPending = h.cong_ok !== true;
   const congDi = h.di_dem ? 0.5 : 0;
   const veOk = !!(h.ve_dem && h.sang_lam && days >= 1 && days <= 7);
   const congVe = veOk ? 0.5 : 0;
@@ -175,7 +178,7 @@ export function calcSettlement(h, expenses = [], advances = [], today = todayVN(
   const tamUng = advances.reduce((s, a) => s + toInt(a.tien), 0);
   const tong = phucap + chiKhac;
   return {
-    days, rate, loai, fullDays, nDi, nVe, tienDi, tienVe, nuaDe, nuaTien, hasNua, nuaPending, pcPending, phucap, pcDe,
+    days, rate, loai, fullDays, nDi, nVe, tienDi, tienVe, nuaDe, nuaTien, hasNua, nuaPending, nuaMissing, pcPending, congPending, phucap, pcDe,
     congDi, congVe, cong: congDi + congVe, veOk, longTrip: days > 7, chiDe, chiKhac, chiBo: chiDe - chiKhac,
     nItems: expenses.filter((e) => toInt(e.tien) > 0).length, tamUng, tong, chenh: tong - tamUng,
   };

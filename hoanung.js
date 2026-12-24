@@ -92,7 +92,7 @@ module.exports = function (ctx, auth) {
   const nowIso = function () { return new Date().toISOString(); };
   const sum = function (rows, k) { k = k || 'tien'; return rows.reduce(function (s, x) { return s + Number(x[k] || 0); }, 0); };
   const byStr = function (a, b) { return a < b ? -1 : a > b ? 1 : 0; };
-  const kindOf = function (id) { id = String(id); return /^T-\d+$/.test(id) || /\.TU-\d+$/.test(id) ? 'TU' : /^H-\d+$/.test(id) || /\.HU-\d+$/.test(id) ? 'HU' : null; };
+  const kindOf = function (id) { id = String(id); return /(^|\.)TU?-\d+$/.test(id) ? 'TU' : /(^|\.)HU?-\d+$/.test(id) ? 'HU' : null; };
   // Thiet lap (cai dat cong ty, danh muc cong trinh, tai khoan ngan hang nhan vien): ke toan hoac chu nha may
   const isAdmin = function (user) { return user.role === 'kt' || !!user.owner; };
   // Lich su nguoi dung: chu nha may + nguoi duoc chu cho xem (settings.xem_lich_su)
@@ -101,9 +101,19 @@ module.exports = function (ctx, auth) {
   const getAdv = function (d, id) { return d.advances.filter(function (a) { return a.id === id; })[0] || null; };
   const getSet = function (d, id) { return d.settlements.filter(function (s) { return s.id === id; })[0] || null; };
 
-  async function nextCode(d, kind, name, date) {
+  // Chu cai dau cua nhan vien. Hai nguoi trung chu cai dau thi nguoi sau them so (NVH, NVH2) de ma khong trung.
+  function abbrOf(d, r, user) {
+    const M = d.code_abbr || (d.code_abbr = {});
+    if (M[user.id]) return M[user.id];
+    const base = r.initials(user.name) || 'NV', used = Object.keys(M).map(function (k) { return M[k]; });
+    let a = base, n = 1;
+    while (used.indexOf(a) >= 0) { n++; a = base + n; }
+    M[user.id] = a;
+    return a;
+  }
+  async function nextCode(d, kind, user, date) {
     const r = await rules();
-    const prefix = r.codePrefix(kind, name, date);
+    const prefix = r.codePrefix(kind, abbrOf(d, r, user), date);
     d.code_seq[prefix] = (d.code_seq[prefix] || 0) + 1;
     return prefix + String(d.code_seq[prefix]).padStart(3, '0');
   }
@@ -176,12 +186,13 @@ module.exports = function (ctx, auth) {
   }
   async function createAdvance(user, body) {
     if (user.role === 'tq') throw forbidden('Thủ quỹ không lập phiếu đề ứng');
+    if (user.role === 'gd') throw forbidden('Giám Đốc chỉ xem và duyệt, không lập phiếu');
     const r = await rules();
     const v = await readAdvanceInput(body);
     return tx(async function (d) {
       const cfg = d.settings, open = sum(openAdvances(d, user.id));
       if (open + v.tien > cfg.han_muc) throw bad(await limitMessage(cfg, open), { code: 'han_muc', con_lai: Math.max(0, cfg.han_muc - open) });
-      const id = await nextCode(d, 'TU', user.name, r.todayVN());
+      const id = await nextCode(d, 'TU', user, r.todayVN());
       const ma = await autoMa(d, v.proj);
       d.advances.push({ id: id, emp_id: user.id, emp_name: user.name, proj_text: v.proj, ma_ct: ma, ngay_di: v.ngay_di, tien: v.tien, tien_de_nghi: v.tien,
         ly_do: v.ly_do, nhan: v.nhan, status: 'kt', created_at: nowIso(), paid_at: null });
@@ -230,7 +241,16 @@ module.exports = function (ctx, auth) {
       return { id: id, status: next };
     });
   }
+  const CK = ['di_dem', 've_dem', 'sang_lam'];
+  // So lua chon so cong hien tai voi ban ke toan da duyet; khac nhau thi ghi lai de bao ke toan
+  function markCongDiff(d, s, user) {
+    if (!s.cong_kt || !s.expenses) return;
+    if (CK.every(function (k) { return !!s[k] === !!s.cong_kt[k]; })) { s.gd_cong = null; return; }
+    s.gd_cong = { tu: s.cong_kt.cong, den: parts(d, s).calc.cong, at: nowIso(), seen: false };
+    addLog(d, s.id, user, 'Điều chỉnh số công +' + R.cong(s.gd_cong.tu) + ' → +' + R.cong(s.gd_cong.den) + ', báo kế toán');
+  }
   async function rejectDoc(user, id, body) {
+    await rules();
     const note = String(body.note || '').trim();
     if (!note) throw bad('Nhập lý do trả lại', { code: 'ly_do' });
     const kind = kindOf(id);
@@ -240,6 +260,8 @@ module.exports = function (ctx, auth) {
       if (!x) throw notFound();
       if (['kt', 'gd'].indexOf(user.role) < 0 || x.status !== user.role) throw forbidden('Phiếu này không chờ bạn duyệt');
       if (x.emp_id === user.id && !user.owner) throw forbidden('Không tự duyệt phiếu của mình, nhờ người khác duyệt');
+      if (kind === 'HU' && user.role === 'gd') markCongDiff(d, x, user);
+      if (kind === 'HU') x.cong_ok = null;
       if (body.to === 'kt' && user.role === 'gd') {
         x.status = 'kt';
         x.gd_return = { note: note, at: nowIso() };
@@ -314,12 +336,9 @@ module.exports = function (ctx, auth) {
     const loai = r.RATE[b.loai] ? b.loai : 'ngoai', ngoai = loai === 'ngoai';
     const out = {
       proj: proj, ngay_di: ngay_di, ngay_ve: ngay_ve, loai: loai,
-      di_nua: ngoai && !!b.di_nua, ve_nua: ngoai && !!b.ve_nua,
-      tien_di_nua: Math.min(r.NUA_MAX, r.toInt(b.tien_di_nua)), tien_ve_nua: Math.min(r.NUA_MAX, r.toInt(b.tien_ve_nua)),
+      di_nua: ngoai && !!b.di_nua, ve_nua: ngoai && !!b.ve_nua, // so tien nua buoi do ke toan nhap khi duyet
       nhan: b.nhan === 'tm' ? 'tm' : 'ck', ghi_chu: String(b.ghi_chu || '').trim().slice(0, 2000)
     };
-    if (!out.di_nua) out.tien_di_nua = 0;
-    if (!out.ve_nua) out.tien_ve_nua = 0;
     const items = Array.isArray(b.expenses) ? b.expenses : [];
     out.expenses = items.map(function (e, i) {
       return {
@@ -360,6 +379,7 @@ module.exports = function (ctx, auth) {
   }
   async function saveSettlement(user, id, body) {
     if (user.role === 'tq') throw forbidden('Thủ quỹ không lập phiếu hoàn ứng');
+    if (user.role === 'gd' && !id) throw forbidden('Giám Đốc chỉ xem và duyệt, không lập phiếu');
     const r = await rules();
     const v = await readSettlementInput(body);
     const submit = body.action === 'submit';
@@ -374,9 +394,9 @@ module.exports = function (ctx, auth) {
       }
       const ma = s && r.cleanName(s.proj_text) === v.proj && s.ma_ct ? s.ma_ct : await autoMa(d, v.proj);
       if (!s) {
-        id = await nextCode(d, 'HU', user.name, r.todayVN());
+        id = await nextCode(d, 'HU', user, r.todayVN());
         s = { id: id, emp_id: user.id, emp_name: user.name, proj_text: v.proj, ma_ct: ma, ngay_di: v.ngay_di, ngay_ve: v.ngay_ve, loai: v.loai, pc_ok: null,
-          di_nua: v.di_nua, tien_di_nua: v.tien_di_nua, tien_di_nua_de: null, ve_nua: v.ve_nua, tien_ve_nua: v.tien_ve_nua, tien_ve_nua_de: null, nua_ok: null,
+          di_nua: v.di_nua, tien_di_nua: 0, tien_di_nua_de: null, ve_nua: v.ve_nua, tien_ve_nua: 0, tien_ve_nua_de: null, nua_ok: null, cong_ok: null,
           di_dem: false, ve_dem: false, sang_lam: false, nhan: v.nhan, ghi_chu: v.ghi_chu, status: submit ? 'kt' : 'nhap', created_at: nowIso(), paid_at: null,
           expenses: [], photos: [], advance_ids: [] };
         d.settlements.push(s);
@@ -387,14 +407,15 @@ module.exports = function (ctx, auth) {
       }
       const wasTc = s.status === 'tc';
       const reset = { nua_ok: s.nua_ok, tien_di_nua_de: s.tien_di_nua_de, tien_ve_nua_de: s.tien_ve_nua_de, pc_ok: s.pc_ok };
-      // Nhan vien doi so de nghi thi ke toan phai xet lai
-      if (v.tien_di_nua !== Number(s.tien_di_nua) || v.di_nua !== s.di_nua || v.tien_ve_nua !== Number(s.tien_ve_nua) || v.ve_nua !== s.ve_nua) {
+      // Nhan vien doi lua chon nua buoi thi ke toan phai xet lai; so tien ke toan da nhap duoc giu neu khong doi
+      const tDi = v.di_nua && s.di_nua ? Number(s.tien_di_nua) || 0 : 0, tVe = v.ve_nua && s.ve_nua ? Number(s.tien_ve_nua) || 0 : 0;
+      if (v.di_nua !== s.di_nua || v.ve_nua !== s.ve_nua) {
         reset.nua_ok = null; reset.tien_di_nua_de = null; reset.tien_ve_nua_de = null;
       }
       if (v.loai !== s.loai) reset.pc_ok = null;
       const next = submit ? 'kt' : s.status;
-      Object.assign(s, { proj_text: v.proj, ma_ct: ma, ngay_di: v.ngay_di, ngay_ve: v.ngay_ve, loai: v.loai, di_nua: v.di_nua, tien_di_nua: v.tien_di_nua,
-        ve_nua: v.ve_nua, tien_ve_nua: v.tien_ve_nua, nhan: v.nhan, ghi_chu: v.ghi_chu, status: next, nua_ok: reset.nua_ok, tien_di_nua_de: reset.tien_di_nua_de,
+      Object.assign(s, { proj_text: v.proj, ma_ct: ma, ngay_di: v.ngay_di, ngay_ve: v.ngay_ve, loai: v.loai, di_nua: v.di_nua, tien_di_nua: tDi, cong_ok: null,
+        ve_nua: v.ve_nua, tien_ve_nua: tVe, nhan: v.nhan, ghi_chu: v.ghi_chu, status: next, nua_ok: reset.nua_ok, tien_di_nua_de: reset.tien_di_nua_de,
         tien_ve_nua_de: reset.tien_ve_nua_de, pc_ok: reset.pc_ok });
       writeExpenses(d, s, v.expenses);
       if (submit && wasTc) {
@@ -431,7 +452,7 @@ module.exports = function (ctx, auth) {
       if (['kt', 'gd'].indexOf(user.role) < 0 || s.status !== user.role) throw forbidden('Phiếu này không chờ bạn duyệt');
       if (s.emp_id === user.id && !user.owner) throw forbidden('Không tự duyệt phiếu của mình, nhờ người khác duyệt');
       const isKt = user.role === 'kt';
-      ['ma_ct', 'advance_ids', 'tien_di_nua', 'tien_ve_nua', 'nua_ok', 'pc_ok'].forEach(function (k) { if (b[k] !== undefined && !isKt) throw forbidden('Chỉ kế toán chỉnh mục này'); });
+      ['ma_ct', 'advance_ids', 'tien_di_nua', 'tien_ve_nua', 'nua_ok', 'pc_ok', 'cong_ok'].forEach(function (k) { if (b[k] !== undefined && !isKt) throw forbidden('Chỉ kế toán chỉnh mục này'); });
       const calc = parts(d, s).calc;
       if (b.ma_ct !== undefined) {
         const v = normMa(d, b.ma_ct);
@@ -460,12 +481,15 @@ module.exports = function (ctx, auth) {
         if (b[k] === undefined) return;
         const v = Math.min(r.NUA_MAX, r.toInt(b[k]));
         if (v !== Number(s[k])) {
-          const old = s[k]; s[k] = v; if (s[kd] === null || s[kd] === undefined) s[kd] = old;
-          addLog(d, id, user, 'Sửa tiền nửa buổi ' + (k === 'tien_di_nua' ? 'ngày đi' : 'ngày về') + ' ' + r.vnd(old) + ' → ' + r.vnd(v));
+          const old = Number(s[k]) || 0, lb = 'tiền nửa buổi ' + (k === 'tien_di_nua' ? 'ngày đi' : 'ngày về') + ' ';
+          s[k] = v; if (old && (s[kd] === null || s[kd] === undefined)) s[kd] = old;
+          s.nua_ok = null; // doi so tien thi phai xac nhan lai
+          addLog(d, id, user, old ? 'Sửa ' + lb + r.vnd(old) + ' → ' + r.vnd(v) : 'Nhập ' + lb + r.vnd(v));
         }
       });
       if (b.nua_ok !== undefined) {
         const v = b.nua_ok === true ? true : b.nua_ok === false ? false : null;
+        if (v === true && parts(d, s).calc.nuaMissing) throw bad('Nhập số tiền nửa buổi trước khi xác nhận');
         if (v !== s.nua_ok) { s.nua_ok = v; addLog(d, id, user, v === true ? 'Duyệt tiền nửa buổi' : v === false ? 'Không duyệt tiền nửa buổi' : 'Bỏ xác nhận tiền nửa buổi', '', v !== true); }
       }
       if (b.pc_ok !== undefined) {
@@ -479,11 +503,15 @@ module.exports = function (ctx, auth) {
         if (b[k] === undefined) return;
         const v = !!b[k];
         if (v === s[k]) return;
-        if (v && !isKt) throw forbidden('Giám Đốc chỉ bỏ chọn số công, không chọn thêm');
         if (v && k !== 'di_dem' && calc.longTrip) throw bad('Chuyến ' + calc.days + ' ngày, trên 7 ngày nên không tính công về đêm');
         s[k] = v;
+        if (isKt) s.cong_ok = null; // doi lua chon thi phai xac nhan lai
         addLog(d, id, user, (v ? 'Chọn ' : 'Bỏ chọn ') + CONG_LBL[k], '', !v);
       });
+      if (b.cong_ok !== undefined) {
+        const v = b.cong_ok === true ? true : null;
+        if (v !== (s.cong_ok || null)) { s.cong_ok = v; addLog(d, id, user, v ? 'Xác nhận số công +' + r.cong(parts(d, s).calc.cong) : 'Bỏ xác nhận số công', '', !v); }
+      }
       if (b.expense) {
         const e = (s.expenses || []).filter(function (x) { return x.id === r.toInt(b.expense.id); })[0];
         if (!e) throw bad('Không tìm thấy khoản chi');
@@ -513,7 +541,9 @@ module.exports = function (ctx, auth) {
         const need = [];
         if (calc.nuaPending && ['confirm', 'zero'].indexOf(b.nua) < 0) need.push('nua');
         if (calc.pcPending && ['confirm', 'zero'].indexOf(b.pc) < 0) need.push('pc');
-        if (need.length) throw conflict('Cần xác nhận trước khi duyệt', { code: 'need_confirm', need: need, nua: calc.nuaDe, pc: calc.pcDe });
+        if (calc.congPending && b.cong !== 'confirm') need.push('cong');
+        if (need.length) throw conflict('Cần xác nhận trước khi duyệt', { code: 'need_confirm', need: need, nua: calc.nuaDe, nua_thieu: calc.nuaMissing, pc: calc.pcDe, cong: calc.cong });
+        if (calc.nuaPending && b.nua === 'confirm' && calc.nuaMissing) throw bad('Nhập số tiền nửa buổi trước khi xác nhận');
         if (calc.nuaPending) {
           const ok = b.nua === 'confirm'; s.nua_ok = ok;
           addLog(d, id, user, ok ? 'Duyệt tiền nửa buổi' : 'Không duyệt tiền nửa buổi', ok ? r.vnd(calc.nuaDe) : '', !ok);
@@ -523,7 +553,10 @@ module.exports = function (ctx, auth) {
           addLog(d, id, user, ok ? 'Xác nhận phụ cấp ' + r.RATE[s.loai].d : 'Không duyệt phụ cấp ' + r.RATE[s.loai].d, '', !ok);
         }
         if (calc.longTrip && (s.ve_dem || s.sang_lam)) { s.ve_dem = false; s.sang_lam = false; }
-      }
+        if (calc.congPending) { s.cong_ok = true; addLog(d, id, user, 'Xác nhận số công +' + r.cong(calc.cong)); }
+        s.cong_kt = { cong: calc.cong, di_dem: !!s.di_dem, ve_dem: !!s.ve_dem, sang_lam: !!s.sang_lam };
+        s.gd_cong = null;
+      } else markCongDiff(d, s, user);
       (s.expenses || []).filter(function (x) { return x.bo && !x.bo_logged; }).forEach(function (e) {
         addLog(d, id, user, 'Không duyệt khoản "' + (e.ten || 'chi phí') + '" ' + r.vnd(e.tien), e.bo_ly_do, true);
         e.bo_logged = true;
@@ -534,6 +567,88 @@ module.exports = function (ctx, auth) {
       addLog(d, id, user, user.role === 'kt' ? 'Duyệt' : 'Đồng ý', String(b.note || '').trim());
       return { id: id, status: next };
     });
+  }
+
+  /* ---------- Phan hoi cua nhan vien sau khi phieu hoan tat ---------- */
+  const PH_MS = 24 * 3600e3; // 1 ngay ke tu luc hoan tat, hoac tu lan tra loi gan nhat
+  function phInfo(s, user) {
+    const L = s.phan_hoi || [], last = L[L.length - 1], own = s.emp_id === user.id;
+    if (s.status !== 'xong' || !s.paid_at) return null;
+    let from = Date.parse(s.paid_at);
+    L.forEach(function (m) { if (m.side !== 'nv') from = Math.max(from, Date.parse(m.at)); });
+    const open = Date.now() < from + PH_MS;
+    return { list: L, han: new Date(from + PH_MS).toISOString(), open: open, own: own,
+      can: L.length < 60 && (own ? open : ['kt', 'gd'].indexOf(user.role) >= 0 && L.length > 0), cho_tra_loi: !!last && last.side === 'nv' };
+  }
+  // Viec can chu y ngoai viec duyet: 'phan_hoi' (nhan vien hoi, chua ai tra loi) | 'cong' (Giam Doc sua so cong, ke toan chua xem)
+  function noticeOf(s, user) {
+    if (s.emp_id === user.id && !user.owner) return null;
+    const last = (s.phan_hoi || []).slice(-1)[0];
+    if (['kt', 'gd'].indexOf(user.role) >= 0 && last && last.side === 'nv') return 'phan_hoi';
+    if (user.role === 'kt' && s.gd_cong && !s.gd_cong.seen && ['tq', 'xong'].indexOf(s.status) >= 0) return 'cong';
+    return null;
+  }
+  const newReply = function (s) { const last = (s.phan_hoi || []).slice(-1)[0]; return !!last && last.side !== 'nv' && !s.ph_nv_seen; };
+  async function sendFeedback(user, id, body) {
+    await rules();
+    const text = String(body.text || '').trim().slice(0, 1000);
+    if (!text) throw bad('Nhập nội dung phản hồi');
+    return tx(async function (d) {
+      const s = kindOf(id) === 'HU' ? getSet(d, id) : null;
+      if (!s) throw notFound();
+      if (!canView(user, s.emp_id)) throw forbidden();
+      const f = phInfo(s, user);
+      if (!f) throw bad('Phiếu chưa hoàn tất nên chưa phản hồi được');
+      if (f.own && !f.open) throw bad('Đã quá 1 ngày, phiếu đã đóng, không phản hồi được nữa');
+      if (!f.can) throw forbidden(f.own ? 'Phiếu đã có quá nhiều phản hồi' : 'Chỉ trả lời khi nhân viên có phản hồi');
+      (s.phan_hoi || (s.phan_hoi = [])).push({ side: f.own ? 'nv' : user.role, name: user.name, text: text, at: nowIso() });
+      s.ph_nv_seen = !!f.own;
+      addLog(d, id, user, f.own ? 'Gửi phản hồi' : 'Trả lời phản hồi', text);
+      return { ok: true };
+    });
+  }
+  async function markSeen(user, id) {
+    return tx(async function (d) {
+      const s = kindOf(id) === 'HU' ? getSet(d, id) : null;
+      if (!s) throw notFound();
+      if (!canView(user, s.emp_id)) throw forbidden();
+      if (s.emp_id === user.id) s.ph_nv_seen = true;
+      else if (user.role === 'kt' && s.gd_cong && !s.gd_cong.seen) { s.gd_cong.seen = true; addLog(d, id, user, 'Đã xem số công Giám Đốc điều chỉnh'); }
+      return { ok: true };
+    });
+  }
+  // Xoa phieu chay thu (chi chu nha may). dry = chi dem. Luon sao luu hu.json va giu lai anh truoc khi xoa.
+  async function resetDocs(user, body) {
+    if (!user.owner) throw forbidden('Chỉ chủ nhà máy xoá được phiếu');
+    const r = await rules(), from = String(body.from || '');
+    if (!r.isDate(from)) throw bad('Ngày bắt đầu không hợp lệ');
+    const hit = function (x) { return vnDate(x.created_at) >= from; };
+    const cur = db(), A = cur.advances.filter(hit), H = cur.settlements.filter(hit);
+    const info = { tam_ung: A.length, hoan_ung: H.length, giu_lai: cur.advances.length + cur.settlements.length - A.length - H.length,
+      anh: H.reduce(function (n, s) { return n + (s.photos || []).length; }, 0),
+      phieu: A.concat(H).map(function (x) { return { id: x.id, nguoi: nameOf(x.emp_id), ngay_lap: x.created_at, trang_thai: x.status, tien: x.tien || null, ct: x.proj_text }; }) };
+    if (body.dry !== false) return info;
+    if (Number(body.so_phieu) !== A.length + H.length) throw conflict('Số phiếu đã thay đổi, kiểm tra lại trước khi xoá');
+    const ts = Date.now();
+    fs.writeFileSync(path.join(DIR, 'hu.json.truoc-xoa-' + ts), JSON.stringify(cur));
+    const gone = {}; A.concat(H).forEach(function (x) { gone[x.id] = 1; });
+    await tx(async function (d) {
+      d.advances = d.advances.filter(function (x) { return !gone[x.id]; });
+      d.settlements = d.settlements.filter(function (x) { return !gone[x.id]; });
+      d.settlements.forEach(function (s) { s.advance_ids = (s.advance_ids || []).filter(function (x) { return !gone[x]; }); });
+      const left = {}; d.advances.concat(d.settlements).forEach(function (x) { left[x.id] = 1; });
+      d.logs = d.logs.filter(function (l) { return !kindOf(l.doc_id) || left[l.doc_id]; });
+      d.code_seq = {}; d.code_map = {};
+      Object.keys(left).forEach(function (id) { const m = /^(.*-)(\d+)$/.exec(id); if (m) d.code_seq[m[1]] = Math.max(d.code_seq[m[1]] || 0, Number(m[2])); });
+      if (!Object.keys(left).length) d.code_abbr = {};
+      addLog(d, 'CAI-DAT', user, 'Xoá phiếu chạy thử từ ngày ' + r.fmtD(from), A.length + ' tạm ứng, ' + H.length + ' hoàn ứng');
+    });
+    const keep = path.join(DIR, 'hu_photos_da_xoa_' + ts);
+    H.forEach(function (s) { (s.photos || []).forEach(function (p) {
+      try { const src = photoPath(p.url), dst = path.join(keep, p.url); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.renameSync(src, dst); } catch (e) { console.log('[hoanung] khong chuyen duoc anh ' + p.url); }
+    }); });
+    info.da_xoa = true; info.sao_luu = 'hu.json.truoc-xoa-' + ts;
+    return info;
   }
 
   /* ---------- Anh cham cong ---------- */
@@ -594,13 +709,16 @@ module.exports = function (ctx, auth) {
 
   /* ---------- Doc du lieu ---------- */
   const bankOf = function (d, empId) { return d.bank[empId] ? { bank_bin: d.bank[empId].bank_bin, account_no: d.bank[empId].account_no } : null; };
-  const stripSet = function (s) { const o = Object.assign({}, s); delete o.expenses; delete o.photos; delete o.advance_ids; return o; };
+  const stripSet = function (s) { const o = Object.assign({}, s); delete o.expenses; delete o.photos; delete o.advance_ids; delete o.phan_hoi; delete o.ph_nv_seen; return o; };
+  // Nguoi khac chi nhan cac moc can cho mau in (ngay ky) va ly do tra lai
+  const LOG_PUBLIC = ['Duyệt', 'Duyệt chi', 'Đồng ý', 'Đã chi tiền', 'Đã thu lại tiền', 'Sửa và gửi lại', 'Gửi lại', 'Trả lại'];
   async function getDoc(user, id) {
     const r = await rules();
     const d = db(), kind = kindOf(id);
     if (!kind) throw notFound();
     const cfg = d.settings;
-    const logs = d.logs.filter(function (l) { return l.doc_id === id; }).sort(function (a, b) { return byStr(a.at, b.at) || (a.id - b.id); })
+    const seeAll = user.role === 'gd' || !!user.owner; // lich su xu ly day du: chi Giam Doc va chu nha may
+    const logs = d.logs.filter(function (l) { return l.doc_id === id && (seeAll || LOG_PUBLIC.indexOf(l.action) >= 0); }).sort(function (a, b) { return byStr(a.at, b.at) || (a.id - b.id); })
       .map(function (l) { return { who_role: l.who_role, who_name: l.who_name, action: l.action, note: l.note, is_negative: l.is_negative, at: l.at }; });
     if (kind === 'TU') {
       const a = getAdv(d, id);
@@ -630,13 +748,17 @@ module.exports = function (ctx, auth) {
     }
     const open = openAdvances(d, s.emp_id), bank = bankOf(d, s.emp_id);
     const pay = ['tq', 'xong'].indexOf(s.status) >= 0 ? r.payInfo({ id: id, empName: nameOf(s.emp_id), amount: pp.calc.chenh, empBank: bank, company: cfg }) : null;
-    return { kind: kind, doc: Object.assign(stripSet(s), { emp_name: nameOf(s.emp_id), emp_phone: s.emp_id }), logs: logs, expenses: pp.expenses, advances: pp.advances, candidates: candidates,
+    const pubDoc = stripSet(s);
+    if (user.role === 'nv') { delete pubDoc.gd_cong; delete pubDoc.cong_kt; }
+    const ph = phInfo(s, user);
+    if (ph && ph.own) ph.moi = newReply(s);
+    return { kind: kind, phan_hoi: ph, doc: Object.assign(pubDoc, { emp_name: nameOf(s.emp_id), emp_phone: s.emp_id }), logs: logs, expenses: pp.expenses, advances: pp.advances, candidates: candidates,
       photos: photos, calc: pp.calc, emp_bank: bank, open: { list: open, sum: sum(open) }, pay: pay && Object.assign({}, pay, { paid_at: s.paid_at }) };
   }
   async function listDocs(user, scope) {
     const r = await rules();
     const d = db(), own = user.role === 'nv' || scope === 'mine';
-    const want = function (x) { return (!own || x.emp_id === user.id) && (own || scope !== 'pending' || (x.status === user.role && (x.emp_id !== user.id || !!user.owner))); };
+    const want = function (x) { return (!own || x.emp_id === user.id) && (own || scope !== 'pending' || (x.status === user.role && (x.emp_id !== user.id || !!user.owner)) || !!noticeOf(x, user)); };
     const cfg = d.settings, out = [];
     d.advances.filter(want).forEach(function (a) {
       const h = d.settlements.filter(function (s) { return s.status !== 'tc' && (s.advance_ids || []).indexOf(a.id) >= 0; })[0];
@@ -647,20 +769,21 @@ module.exports = function (ctx, auth) {
       const lk = (s.advance_ids || []).map(function (aid) { const a = getAdv(d, aid); return a ? { advance_id: aid, tien: a.tien } : null; }).filter(Boolean);
       const calc = r.calcSettlement(s, s.expenses || [], lk);
       out.push({ kind: 'HU', id: s.id, emp_id: s.emp_id, emp_name: nameOf(s.emp_id), proj_text: s.proj_text, ma_ct: s.ma_ct, ngay_di: s.ngay_di, ngay_ve: s.ngay_ve, days: calc.days,
-        amount: calc.chenh, tong: calc.tong, status: s.status, created_at: s.created_at, links: lk.map(function (l) { return l.advance_id; }), cong: calc.cong, loai: s.loai });
+        amount: calc.chenh, tong: calc.tong, status: s.status, created_at: s.created_at, links: lk.map(function (l) { return l.advance_id; }), cong: calc.cong, loai: s.loai,
+        bao: own ? (s.emp_id === user.id && newReply(s) ? 'tra_loi' : null) : noticeOf(s, user), gd_cong: own ? null : s.gd_cong || null });
     });
     out.sort(function (x, y) { return byStr(String(y.created_at), String(x.created_at)) || byStr(y.id, x.id); });
     return out;
   }
   function pendingCount(user) {
     const d = db();
-    if (user.role === 'nv') return d.advances.filter(function (a) { return a.emp_id === user.id && a.status === 'tc'; }).length + d.settlements.filter(function (s) { return s.emp_id === user.id && s.status === 'tc'; }).length;
+    if (user.role === 'nv') return mineReturned(user);
     const mineOk = function (x) { return x.emp_id !== user.id || !!user.owner; };
-    return d.advances.filter(function (a) { return a.status === user.role && mineOk(a); }).length + d.settlements.filter(function (s) { return s.status === user.role && mineOk(s); }).length;
+    return d.advances.filter(function (a) { return a.status === user.role && mineOk(a); }).length + d.settlements.filter(function (s) { return (s.status === user.role && mineOk(s)) || !!noticeOf(s, user); }).length;
   }
   function mineReturned(user) {
     const d = db();
-    return d.advances.filter(function (a) { return a.emp_id === user.id && a.status === 'tc'; }).length + d.settlements.filter(function (s) { return s.emp_id === user.id && s.status === 'tc'; }).length;
+    return d.advances.filter(function (a) { return a.emp_id === user.id && a.status === 'tc'; }).length + d.settlements.filter(function (s) { return s.emp_id === user.id && (s.status === 'tc' || newReply(s)); }).length;
   }
   function myDrafts(user) {
     return db().settlements.filter(function (s) { return s.emp_id === user.id && ['nhap', 'tc'].indexOf(s.status) >= 0; })
@@ -987,6 +1110,9 @@ module.exports = function (ctx, auth) {
     if ((m = p.match(/^\/api\/hu\/docs\/([^/]+)\/reject$/)) && method === 'POST') return send(200, await rejectDoc(user, decodeURIComponent(m[1]), await body()));
     if ((m = p.match(/^\/api\/hu\/docs\/([^/]+)\/pay$/)) && method === 'POST') return send(200, await payDoc(user, decodeURIComponent(m[1])));
     if ((m = p.match(/^\/api\/hu\/docs\/([^/]+)\/ma$/)) && method === 'PUT') return send(200, await setMaCongTrinh(user, decodeURIComponent(m[1]), (await body()).ma_ct));
+    if ((m = p.match(/^\/api\/hu\/docs\/([^/]+)\/phan-hoi$/)) && method === 'POST') return send(200, await sendFeedback(user, decodeURIComponent(m[1]), await body()));
+    if ((m = p.match(/^\/api\/hu\/docs\/([^/]+)\/seen$/)) && method === 'POST') return send(200, await markSeen(user, decodeURIComponent(m[1])));
+    if (p === '/api/hu/reset-phieu' && method === 'POST') return send(200, await resetDocs(user, await body()));
     if (p === '/api/hu/advances' && method === 'POST') return send(201, { id: await createAdvance(user, await body()) });
     if ((m = p.match(/^\/api\/hu\/advances\/([^/]+)$/)) && method === 'PUT') return send(200, { id: await resubmitAdvance(user, decodeURIComponent(m[1]), await body()) });
     if ((m = p.match(/^\/api\/hu\/advances\/([^/]+)\/approve$/)) && method === 'POST') return send(200, await approveAdvance(user, decodeURIComponent(m[1]), await body()));
