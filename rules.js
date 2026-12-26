@@ -9,8 +9,10 @@ function stripD(x) { return String(x == null ? '' : x).normalize('NFD').replace(
 
 /*KHO-BEGIN*/
 var KHO_STOP = {cai:1,bo:1,cay:1,tam:1,loai:1,hang:1,cho:1,va:1,the:1,thay:1,thep:1,x:1,mm:1,m:1,cm:1,kg:1,o:1,con:1,chiec:1,cty:1,cong:1,ty:1,dai:1,rong:1,day:1,phi:1,no:1,tron:1,ong:1};
+// 26b: khop noi xich ghi lien "KC5018" / "5018" = "KC 50x18" (cung 1 mon, khac cach viet)
+function khoKC(t) { return t.indexOf('khop noi') < 0 && t.indexOf('khopnoi') < 0 ? t : t.replace(/\b(khop noi|khopnoi|xich|kc)[\s.\-]*(?:kc[\s.\-]*)?(40|50|60|80|100|120|160|200)\s*[x.\-]?\s*(12|14|16|18|20|22|24)\b/g, '$1 $2x$3'); }
 function khoWords(s) {
-  var t = stripD(s).replace(/[^a-z0-9]+/g, ' ').trim();
+  var t = khoKC(stripD(s)).replace(/[^a-z0-9]+/g, ' ').trim();
   return t ? t.split(' ') : [];
 }
 function khoCodes(words, loose) { // ma ky hieu: co chu so, dai >= 4 (23228, h2328, kcly550...)
@@ -24,7 +26,7 @@ function khoCodes(words, loose) { // ma ky hieu: co chu so, dai >= 4 (23228, h23
   return out;
 }
 // rows: [{c,n,u,q,wh}] ; tra ve toi da 3 dong gan nhat: [{c,n,u,q,wh,score}]
-function khoNumsOf(t) { var s = stripD(t).replace(/(?:\bx\s*)?\b\d+\s*(?:cai|chiec|o|cay|bo|soi|cuon|tam|con|cap|doi|qua|bao|thung|lo|chai)\b/g, ' '); return (s.match(/\d+/g) || []).map(function (v) { return String(parseInt(v, 10)); }); }
+function khoNumsOf(t) { var s = khoKC(stripD(t)).replace(/(?:\bx\s*)?\b\d+\s*(?:cai|chiec|o|cay|bo|soi|cuon|tam|con|cap|doi|qua|bao|thung|lo|chai)\b/g, ' '); return (s.match(/\d+/g) || []).map(function (v) { return String(parseInt(v, 10)); }); }
 // 08/12 (chi Hoi nhanh): ten ngan ("Con lăn phi 60") -> moi chu cua TEN HANG deu co trong cau hoi + so khop
 function khoCover(q, rows) {
   var qw = khoWords(q), qn = khoNumsOf(q), out = [];
@@ -45,10 +47,12 @@ function stockMatch(name, spec, rows, loose) {
   var qcodes = khoCodes(qw, loose);
   var qtext = qw.filter(function (w) { return !/\d/.test(w) && w.length >= 3 && !KHO_STOP[w]; });
   var out = [], qn = khoNumsOf(String(name || '') + ' ' + String(spec || ''));
+  var isKN = /khop ?noi/.test(qw.join(' ')) && /\b\d{2,3}x\d{2}\b/.test(qw.join(' '));
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
     if (!r._w) { r._w = khoWords((r.c || '') + ' ' + (r.n || '')); r._s = r._w.join(''); }
     var rw = r._w, score = 0, tw = 0;
+    if (isKN && !/khop ?noi/.test(rw.join(' '))) continue; // 26b: khop noi chi khop voi khop noi, khong lay nhong/xich cung so
     if (qcodes.length) {
       var hit = 0;
       for (var a = 0; a < qcodes.length; a++) { if (rw.indexOf(qcodes[a]) >= 0 || ((/^\d+$/.test(qcodes[a]) || (loose && /^[a-z]{2,5}\d/.test(qcodes[a]))) && r._s.indexOf(qcodes[a]) >= 0)) hit++; }
