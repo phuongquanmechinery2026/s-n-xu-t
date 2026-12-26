@@ -4,7 +4,7 @@ module.exports = function (d) {
   const lo = function (x) { return String(x == null ? '' : x).normalize('NFC').toLowerCase().replace(/[∅øɸφ]/g, ' fi ').replace(/\b(phi)\b(?=\s*\d)/g, 'fi').replace(/(ni\s?lông|ni\s?long|nylon|nilong)/g, 'nilon'); };
   const st = function (x) { return lo(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd'); };
   const wd = function (x) { return x.replace(/([a-z]{2,})(\d)/g, '$1 $2').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean); };
-  const one = function (x, n) { return String(x == null ? '' : x).replace(/\+?\d[\d .]{7,}\d/g, function (m) { return m.replace(/\D/g, '').length >= 9 ? '' : m; }).replace(/\s+/g, ' ').trim().slice(0, n || 90); };
+  const one = function (x, n) { return String(x == null ? '' : x).replace(/(?:\(\s*\+?(?:84|0)|\+\s*84|(?<![\d.,\/-])0)[\d .()\-]{6,}\d/g, function (m) { return m.replace(/\D/g, '').length >= 9 ? '' : m; }).replace(/\+?\d[\d .]{7,}\d/g, function (m) { return m.replace(/\D/g, '').length >= 9 ? '' : m; }).replace(/\s+/g, ' ').trim().slice(0, n || 90); };
   const STOP = ' cua cho don hang vat tu may muc hang cai nao co chua va ve ';
   // diem khop: go co dau thi so dung dau truoc, khong thay moi so khong dau
   function matcher(q) {
@@ -219,7 +219,7 @@ module.exports = function (d) {
       if (a.don && !L.length) return 'Không thấy đơn "' + a.don + '".';
       if (a.bo_phan === 'dien' || a.bo_phan === 'cokhi') L = L.filter(function (x) { return (x.o.dept === 'dien') === (a.bo_phan === 'dien'); });
       // "su bang tai / day su / soi su" = day bang cao su: dong ten bat dau bang "Bang tai tron, gan..." va "Sube"
-      const su = /\b(su bang|day su|soi su|day bang|su tai)\b/.test(st(a.tim || '')), size = su ? (st(a.tim).match(/\bb\s?\d[\d.,]*/) || [''])[0].replace(/\s/g, '') : '';
+      const su = (/\b(su bang|day su|soi su|day bang|su tai|sube)\b/.test(st(a.tim || '')) || (/(^|[^\p{L}])su($|[^\p{L}])/u.test(lo(a.tim)) && (/\b(bang|day|soi|cuon)\b/.test(st(a.tim)) || st(a.tim).trim() === 'su'))), size = su ? (st(a.tim).match(/\bb\s?\d[\d.,]*/) || [''])[0].replace(/\s/g, '') : '';
       const m = a.tim ? (su ? { n: 1, score: function (x) { const z = st(x); return /^(bang tai (tron|gan|chu|v|b ?\d)|day bang|sube|su\b)/.test(z) && (!size || z.replace(/\s/g, '').indexOf(size) >= 0) ? 1 : 0; } } : matcher(a.tim)) : null, t = a.tinh_trang || 'tat_ca', R = [];
       L.forEach(function (x) { mats(x.o).forEach(function (v) {
         if (t === 'chua_ve' && have(v) || t === 'da_ve' && !have(v)) return; if (a.ncc && st(v.supplier).indexOf(st(a.ncc)) < 0) return;
@@ -230,7 +230,7 @@ module.exports = function (d) {
       if (!R.length) return 'Không có dòng vật tư nào khớp' + (a.don ? ' trong ' + L.map(function (x) { return code(x.o, x.id); }).join(', ') : '') + '.' + kho();
       const top = R.reduce(function (p, r) { return Math.max(p, r.s); }, 0), K = m ? R.filter(function (r) { return r.s === top; }) : R, by = {};
       K.forEach(function (r) { const k = code(r.x.o, r.x.id); by[k] = by[k] || [0, 0]; by[k][have(r.v) ? 0 : 1]++; });
-      const ks = Object.keys(by), head = (m && top < m.n ? 'KHÔNG có dòng khớp đủ chữ, đây là gần giống nhất. ' : '') + 'Tổng ' + K.length + ' dòng ở ' + ks.length + ' đơn.\nTheo đơn: ' + ks.map(function (k) { return k + ' đã về ' + by[k][0] + ', chưa về ' + by[k][1]; }).join('; ');
+      const ks = Object.keys(by), head = (su ? 'Đây là các dòng SU BĂNG TẢI (dây băng cao su), gồm cả "Băng tải trơn/gân" và "Sube băng tải"; nêu đủ cả đã về và chưa về. ' : '') + (m && top < m.n ? 'KHÔNG có dòng khớp đủ chữ, đây là gần giống nhất. ' : '') + 'Tổng ' + K.length + ' dòng ở ' + ks.length + ' đơn.\nTheo đơn: ' + ks.map(function (k) { return k + ' đã về ' + by[k][0] + ', chưa về ' + by[k][1]; }).join('; ');
       return head + '\n' + (K.length > 60 && !m && !a.don ? '(nhiều dòng, chỉ nêu theo đơn; tra từng đơn để xem tên)' : cut(K.map(function (r) { return code(r.x.o, r.x.id) + ' | ' + mLine(r.v); }), 60)) + (m && top < m.n ? kho() : '');
     },
     tra_kho: function (a) {
@@ -245,12 +245,12 @@ module.exports = function (d) {
       orders().forEach(function (x) { if (/da_giao|tam_hoan/.test(state(x.o))) return; (x.o.gcJobs || []).forEach(function (j) { if (j.result === 'xong' && !a.ca_viec_xong) return; R.push({ who: j.person || '', don: x.o.code || x.id, dl: '', txt: (x.o.code || x.id) + ' | gia công: ' + one(j.ten || j.sheet, 70) + ' | ' + (j.team || '') + ' ' + (j.person || 'chưa có người') + ' | ' + (j.result || 'chờ') }); }); });
       orders().forEach(function (x) { if (!ck(x.o) || state(x.o) !== 'dang_lam') return; tvRows(x.o).forEach(function (w) { w.steps.forEach(function (z) {
         if (z.done && !a.ca_viec_xong || !z.b && !(z.g === 'tk' && !z.done)) return; const nm = (TV_G.filter(function (g) { return g[0] === z.g; })[0] || [])[1] || '';
-        R.push({ who: z.who || '', don: x.o.code || x.id, dl: z.b, late: !!z.late, hm: x.id + w.key, txt: (x.o.code || x.id) + ' | ' + one(w.name, 60) + ' | ' + nm + (st(z.t) === st(nm) ? '' : ': ' + one(z.t, 60)) + ' | ' + (z.who || 'chưa có người') + (z.b ? ' | hạn ' + vn(z.b) : ' | chưa hẹn') + (z.late ? ' TRỄ ' + z.late + ' ngày' : '') + (z.lock ? ' | chờ bản vẽ' : '') + (z.done ? ' | xong' : '') });
+        R.push({ who: z.who || '', don: x.o.code || x.id, dl: z.b, late: !!z.late, kh: nm, hm: x.id + w.key, txt: (x.o.code || x.id) + ' | ' + one(w.name, 60) + ' | ' + nm + (st(z.t) === st(nm) ? '' : ': ' + one(z.t, 60)) + ' | ' + (z.who || 'chưa có người') + (z.b ? ' | hạn ' + vn(z.b) : ' | chưa hẹn') + (z.late ? ' TRỄ ' + z.late + ' ngày' : '') + (z.lock ? ' | chờ bản vẽ' : '') + (z.done ? ' | xong' : '') });
       }); }); });
       const L = R.filter(function (r) { return (!a.nguoi || (a.nguoi === 'chua_co' ? !r.who : st(r.who).indexOf(st(a.nguoi)) >= 0)) && (!a.don || st(r.don).indexOf(st(a.don)) >= 0) && (!a.qua_han || (r.dl && r.dl < t)); }).sort(function (p, q) { return (p.dl || '9') < (q.dl || '9') ? -1 : 1; }), c = {};
       L.forEach(function (r) { const k = r.who || 'chưa có người'; c[k] = (c[k] || 0) + 1; });
-      const hm = {}; L.forEach(function (r) { if (r.late) hm[r.hm] = 1; });
-      return L.length + ' việc' + (Object.keys(hm).length ? ' (tiến độ cơ khí: ' + Object.keys(hm).length + ' hạng mục trễ)' : '') + '. Theo người: ' + Object.keys(c).map(function (k) { return k + ' ' + c[k]; }).join(', ') + '\n' + cut(L.map(function (r) { return r.txt; }), 70);
+      const hm = {}, kh = {}; L.forEach(function (r) { if (r.late) { hm[r.hm] = 1; const g = kh[r.kh] = kh[r.kh] || [0, 0]; g[0]++; if (!r.who) g[1]++; } });
+      return L.length + ' việc' + (Object.keys(hm).length ? ' (tiến độ cơ khí: ' + Object.keys(hm).length + ' hạng mục trễ; việc trễ theo khâu: ' + Object.keys(kh).map(function (k) { return k + ' ' + kh[k][0] + ' (chưa có người ' + kh[k][1] + ')'; }).join(', ') + ')' : '') + '. Theo người: ' + Object.keys(c).map(function (k) { return k + ' ' + c[k]; }).join(', ') + '\n' + cut(L.map(function (r) { return r.txt; }), 70);
     },
     tra_phieu: function (a) {
       const m = a.tim ? matcher(a.tim) : null, P = d.loadColl(a.loai === 'yeu_cau_kho' ? 'xuathang' : 'purchase');
