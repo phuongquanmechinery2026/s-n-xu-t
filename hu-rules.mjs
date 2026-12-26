@@ -29,6 +29,9 @@ export const RATE = {
 export const CAT = { nn: 'Nhà nghỉ', xe: 'Tiền xe đi, về', vt: 'Vật tư phát sinh', kh: 'Khác' };
 export const NUA_MAX = 180000;
 export const BUA_REF = 60000;
+// Tạm ứng lương: chỉ lập ngày 20 hằng tháng, tối đa 40% mức lương
+export const LUONG_NGAY = 20;
+export const luongMax = (luong) => Math.floor(toInt(luong) * 40 / 100);
 export const DEFAULTS = { nguong: 5000000, han_muc: 8000000 };
 
 // ---------- Chuỗi ----------
@@ -126,11 +129,11 @@ export function docSo(n) {
 
 // ---------- Mã phiếu ----------
 // 26.PVQ.T-001: năm . chữ cái đầu tên nhân viên . T (tạm ứng) hoặc H (hoàn ứng) - lần thứ mấy của nhân viên đó
-export const codePrefix = (kind, abbr, date) => `${String(date).slice(2, 4)}.${abbr}.${kind === 'TU' ? 'T-' : 'H-'}`;
+export const codePrefix = (kind, abbr, date) => `${String(date).slice(2, 4)}.${abbr}.${{ TU: 'T-', TL: 'L-' }[kind] || 'H-'}`;
 export const shortCode = (id) => { // 26.TMT.HU-0001 -> "26 TMT HU0001"
   const n = String(id).match(/^([TH])-(\d+)$/);
   if (n) return `${n[1]}${n[2]}`;
-  const m = String(id).match(/^(\d\d)\.([A-Z0-9]+)\.(TU|HU|T|H)-(\d+)$/);
+  const m = String(id).match(/^(\d\d)\.([A-Z0-9]+)\.(TU|HU|T|H|L)-(\d+)$/);
   return m ? `${m[1]} ${m[2]} ${m[3]}${m[4]}` : noDau(id);
 };
 

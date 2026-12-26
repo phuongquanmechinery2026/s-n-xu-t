@@ -336,7 +336,8 @@ module.exports = function (ctx, auth) {
     const loai = r.RATE[b.loai] ? b.loai : 'ngoai', ngoai = loai === 'ngoai';
     const out = {
       proj: proj, ngay_di: ngay_di, ngay_ve: ngay_ve, loai: loai,
-      di_nua: ngoai && !!b.di_nua, ve_nua: ngoai && !!b.ve_nua, // so tien nua buoi do ke toan nhap khi duyet
+      di_nua: ngoai && !!b.di_nua, ve_nua: ngoai && !!b.ve_nua, // 26/12: nhan vien ghi so tien de xuat, ke toan bat buoc duyet lai
+      tien_di_nua: ngoai && b.di_nua ? Math.min(r.NUA_MAX, r.toInt(b.tien_di_nua)) : 0, tien_ve_nua: ngoai && b.ve_nua ? Math.min(r.NUA_MAX, r.toInt(b.tien_ve_nua)) : 0,
       nhan: b.nhan === 'tm' ? 'tm' : 'ck', ghi_chu: String(b.ghi_chu || '').trim().slice(0, 2000)
     };
     const items = Array.isArray(b.expenses) ? b.expenses : [];
@@ -384,6 +385,7 @@ module.exports = function (ctx, auth) {
     const v = await readSettlementInput(body);
     const submit = body.action === 'submit';
     if (submit && !v.ngay_ve) throw bad('Nhập ngày về trước khi kết phiếu', { code: 'ngay_ve' });
+    if (submit && ((v.di_nua && !v.tien_di_nua) || (v.ve_nua && v.ngay_ve > v.ngay_di && !v.tien_ve_nua))) throw bad('Nhập số tiền đề xuất nửa buổi', { code: 'nua' });
     return tx(async function (d) {
       let s = null;
       if (id) {
@@ -396,7 +398,7 @@ module.exports = function (ctx, auth) {
       if (!s) {
         id = await nextCode(d, 'HU', user, r.todayVN());
         s = { id: id, emp_id: user.id, emp_name: user.name, proj_text: v.proj, ma_ct: ma, ngay_di: v.ngay_di, ngay_ve: v.ngay_ve, loai: v.loai, pc_ok: null,
-          di_nua: v.di_nua, tien_di_nua: 0, tien_di_nua_de: null, ve_nua: v.ve_nua, tien_ve_nua: 0, tien_ve_nua_de: null, nua_ok: null, cong_ok: null,
+          di_nua: v.di_nua, tien_di_nua: v.tien_di_nua, tien_di_nua_de: null, ve_nua: v.ve_nua, tien_ve_nua: v.tien_ve_nua, tien_ve_nua_de: null, nua_ok: null, cong_ok: null,
           di_dem: false, ve_dem: false, sang_lam: false, nhan: v.nhan, ghi_chu: v.ghi_chu, status: submit ? 'kt' : 'nhap', created_at: nowIso(), paid_at: null,
           expenses: [], photos: [], advance_ids: [] };
         d.settlements.push(s);
@@ -407,9 +409,9 @@ module.exports = function (ctx, auth) {
       }
       const wasTc = s.status === 'tc';
       const reset = { nua_ok: s.nua_ok, tien_di_nua_de: s.tien_di_nua_de, tien_ve_nua_de: s.tien_ve_nua_de, pc_ok: s.pc_ok };
-      // Nhan vien doi lua chon nua buoi thi ke toan phai xet lai; so tien ke toan da nhap duoc giu neu khong doi
-      const tDi = v.di_nua && s.di_nua ? Number(s.tien_di_nua) || 0 : 0, tVe = v.ve_nua && s.ve_nua ? Number(s.tien_ve_nua) || 0 : 0;
-      if (v.di_nua !== s.di_nua || v.ve_nua !== s.ve_nua) {
+      // Nhan vien doi nua buoi / so tien, hoac gui lai: ke toan phai duyet lai
+      const tDi = v.tien_di_nua, tVe = v.tien_ve_nua;
+      if (submit || v.di_nua !== s.di_nua || v.ve_nua !== s.ve_nua || tDi !== (Number(s.tien_di_nua) || 0) || tVe !== (Number(s.tien_ve_nua) || 0)) {
         reset.nua_ok = null; reset.tien_di_nua_de = null; reset.tien_ve_nua_de = null;
       }
       if (v.loai !== s.loai) reset.pc_ok = null;
@@ -639,6 +641,7 @@ module.exports = function (ctx, auth) {
       const left = {}; d.advances.concat(d.settlements).forEach(function (x) { left[x.id] = 1; });
       d.logs = d.logs.filter(function (l) { return !kindOf(l.doc_id) || left[l.doc_id]; });
       d.code_seq = {}; d.code_map = {};
+      LG(d).phieu.forEach(function (x) { left[x.id] = 1; });
       Object.keys(left).forEach(function (id) { const m = /^(.*-)(\d+)$/.exec(id); if (m) d.code_seq[m[1]] = Math.max(d.code_seq[m[1]] || 0, Number(m[2])); });
       if (!Object.keys(left).length) d.code_abbr = {};
       addLog(d, 'CAI-DAT', user, 'Xoá phiếu chạy thử từ ngày ' + r.fmtD(from), A.length + ' tạm ứng, ' + H.length + ' hoàn ứng');
@@ -827,6 +830,144 @@ module.exports = function (ctx, auth) {
     const cong_trinh = Object.keys(byCt).map(function (k) { const t = byCt[k]; return Object.assign({}, t, { tong: t.phucap + t.chi }); }).sort(function (a, b) { return b.tong - a.tong; });
     const total = emps.reduce(function (s, e) { return { days: s.days + e.days, phucap: s.phucap + e.phucap, cong: s.cong + e.cong }; }, { days: 0, phucap: 0, cong: 0 });
     return { month: month, total: total, emps: emps, cong_trinh: cong_trinh, tickets: tickets };
+  }
+
+  /* ---------- Tam ung luong (26/12): so rieng, khong dinh tam ung / hoan ung cong trinh ----------
+     Nhan vien lap ngay 20 -> ke toan duyet va in -> ke toan tong ket, khoa so thang. Toi da 40% muc luong.
+     Muc luong: chi ke toan va chu nha may xem, sua. */
+  const LG = function (d) { return d.luong || (d.luong = { phieu: [], muc: {}, so: {} }); };
+  const isMonth = function (m) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(m || ''); };
+  const lgKhoa = function (d, thang) { const s = LG(d).so[thang]; return s && s.khoa ? s : null; };
+  function lgGet(d, id) { const x = LG(d).phieu.filter(function (p) { return p.id === id; })[0]; if (!x) throw notFound(); return x; }
+  function lgInput(r, b, max) {
+    const tien = r.toInt(b.tien);
+    if (!tien) throw bad('Nhập số tiền ứng lương');
+    if (tien > 1000000000) throw bad('Số tiền quá lớn');
+    if (max && tien > max) throw bad('Không ứng quá 40% lương. Tối đa ' + r.vnd(max));
+    return { tien: tien, nhan: b.nhan === 'tm' ? 'tm' : 'ck', ghi_chu: String(b.ghi_chu || '').trim().slice(0, 300) };
+  }
+  const lgMax = function (r, d, id) { return r.luongMax(LG(d).muc[id]); };
+  async function luongView(user, thang) {
+    const r = await rules(), d = db(), today = r.todayVN(), cur = today.slice(0, 7);
+    thang = thang || cur;
+    if (!isMonth(thang)) throw bad('Tháng không hợp lệ');
+    const L = LG(d), adm = isAdmin(user), all = user.role !== 'nv', so = L.so[thang] || null;
+    const pub = function (x) {
+      const o = Object.assign({}, x, { emp_name: nameOf(x.emp_id) });
+      if (adm) { o.toi_da = lgMax(r, d, x.emp_id); o.bank = bankOf(d, x.emp_id); }
+      return o;
+    };
+    const rows = L.phieu.filter(function (x) { return x.thang === thang; }).sort(function (a, b) { return nameOf(a.emp_id).localeCompare(nameOf(b.emp_id), 'vi'); });
+    const mine = L.phieu.filter(function (x) { return x.emp_id === user.id; }).sort(function (a, b) { return byStr(b.thang, a.thang); });
+    const ok = rows.filter(function (x) { return x.status === 'duyet'; });
+    const out = { thang: thang, cur: cur, mo: Number(today.slice(8)) === r.LUONG_NGAY && !lgKhoa(d, cur), khoa: so && so.khoa ? { at: so.at, by_name: so.by_name } : null,
+      toi_da: lgMax(r, d, user.id), mine: mine.map(function (x) { return Object.assign({}, x, { emp_name: nameOf(x.emp_id), khoa: !!lgKhoa(d, x.thang) }); }), lap: user.role !== 'gd', admin: adm, all: all };
+    if (all) {
+      out.rows = rows.map(pub);
+      out.tong = sum(ok); out.n = ok.length; out.cho = rows.filter(function (x) { return x.status === 'kt'; }).length;
+      out.mo_khoa = !!(so && so.khoa && (user.owner || so.by === user.id));
+    }
+    if (adm) out.muc = auth.huUsers().filter(function (u) { return u.role && u.role !== 'gd'; }).map(function (u) { return { id: u.username, name: u.name, luong: L.muc[u.username] || 0 }; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, 'vi'); });
+    return out;
+  }
+  async function luongLap(user, id, b) {
+    const r = await rules(), today = r.todayVN(), cur = today.slice(0, 7);
+    if (user.role === 'gd') throw forbidden('Giám Đốc chỉ xem, không lập phiếu');
+    return tx(async function (d) {
+      const v = lgInput(r, b, lgMax(r, d, user.id));
+      if (id) {
+        const x = lgGet(d, id);
+        if (x.emp_id !== user.id) throw forbidden();
+        if (x.status !== 'tc') throw bad('Chỉ sửa được phiếu bị trả lại');
+        if (lgKhoa(d, x.thang)) throw bad('Sổ ứng lương tháng này đã khoá');
+        Object.assign(x, v, { tien_de_nghi: v.tien, status: 'kt', ly_do_tra: '' });
+        addLog(d, 'LUONG', user, 'Sửa và gửi lại phiếu ứng lương ' + id, r.vnd(v.tien));
+        return { id: id };
+      }
+      if (lgKhoa(d, cur)) throw bad('Sổ ứng lương tháng này đã khoá');
+      if (Number(today.slice(8)) !== r.LUONG_NGAY) throw bad('Chỉ ứng lương vào ngày ' + r.LUONG_NGAY + ' hằng tháng', { code: 'ngay' });
+      if (LG(d).phieu.some(function (x) { return x.emp_id === user.id && x.thang === cur; })) throw bad('Tháng này bạn đã lập phiếu ứng lương');
+      const nid = await nextCode(d, 'TL', user, today);
+      LG(d).phieu.push(Object.assign({ id: nid, emp_id: user.id, emp_name: user.name, thang: cur, ngay: today, tien_de_nghi: v.tien, status: 'kt', created_at: nowIso(), duyet_at: null, duyet_by: null, duyet_name: '', ly_do_tra: '' }, v));
+      addLog(d, 'LUONG', user, 'Lập phiếu ứng lương ' + nid, r.vnd(v.tien));
+      return { id: nid };
+    });
+  }
+  async function luongXet(user, id, act, b) {
+    const r = await rules();
+    if (!isAdmin(user)) throw forbidden('Chỉ kế toán duyệt ứng lương');
+    return tx(async function (d) {
+      const x = lgGet(d, id);
+      if (lgKhoa(d, x.thang)) throw bad('Sổ ứng lương tháng này đã khoá');
+      if (x.emp_id === user.id && !user.owner) throw forbidden('Không tự duyệt phiếu của mình, nhờ người khác duyệt');
+      if (act === 'tra-lai') {
+        const note = String(b.note || '').trim().slice(0, 500);
+        if (!note) throw bad('Nhập lý do trả lại', { code: 'ly_do' });
+        if (['kt', 'duyet'].indexOf(x.status) < 0) throw bad('Phiếu đã trả lại rồi');
+        Object.assign(x, { status: 'tc', ly_do_tra: note, duyet_at: null, duyet_by: null, duyet_name: '' });
+        addLog(d, 'LUONG', user, 'Trả lại phiếu ứng lương ' + id, note, true);
+        return { id: id, status: 'tc' };
+      }
+      if (x.status !== 'kt') throw bad('Phiếu này không chờ duyệt');
+      const max = lgMax(r, d, x.emp_id);
+      if (!max) throw bad('Chưa nhập mức lương của ' + nameOf(x.emp_id) + ' nên chưa tính được 40%', { code: 'chua_luong' });
+      const tien = b.tien === undefined || b.tien === null || b.tien === '' ? x.tien : r.toInt(b.tien);
+      if (!tien) throw bad('Nhập số tiền duyệt');
+      if (tien > max) throw bad('Không ứng quá 40% lương. Tối đa ' + r.vnd(max), { code: 'qua_40' });
+      const old = x.tien;
+      Object.assign(x, { tien: tien, status: 'duyet', duyet_at: nowIso(), duyet_by: user.id, duyet_name: user.name });
+      addLog(d, 'LUONG', user, 'Duyệt phiếu ứng lương ' + id, old !== tien ? r.vnd(old) + ' → ' + r.vnd(tien) : r.vnd(tien));
+      return { id: id, status: 'duyet' };
+    });
+  }
+  async function luongMuc(user, b) {
+    const r = await rules();
+    if (!isAdmin(user)) throw forbidden('Chỉ kế toán sửa mức lương');
+    const id = String(b.id || ''), v = r.toInt(b.luong);
+    if (!auth.huUsers().some(function (u) { return u.username === id; })) throw notFound('Không tìm thấy người dùng');
+    if (v > 1000000000) throw bad('Mức lương quá lớn');
+    return tx(async function (d) {
+      const M = LG(d).muc;
+      if ((M[id] || 0) !== v) { if (v) M[id] = v; else delete M[id]; addLog(d, 'LUONG', user, 'Sửa mức lương của ' + nameOf(id)); } // khong ghi so luong vao lich su
+      return { ok: true };
+    });
+  }
+  async function luongKhoa(user, b) {
+    const r = await rules(), thang = String(b.thang || '');
+    if (!isAdmin(user)) throw forbidden('Chỉ kế toán khoá sổ');
+    if (!isMonth(thang)) throw bad('Tháng không hợp lệ');
+    return tx(async function (d) {
+      const L = LG(d), rows = L.phieu.filter(function (x) { return x.thang === thang; }), ok = rows.filter(function (x) { return x.status === 'duyet'; }), old = lgKhoa(d, thang);
+      if (b.khoa === false) {
+        if (!old) throw bad('Sổ tháng này chưa khoá');
+        if (!user.owner && old.by !== user.id) throw forbidden('Chỉ người đã khoá sổ hoặc chủ nhà máy mở lại được');
+        L.so[thang] = { khoa: false };
+        addLog(d, 'LUONG', user, 'Mở lại sổ ứng lương tháng ' + thang, '', true);
+        return { ok: true };
+      }
+      if (old) throw bad('Sổ tháng này đã khoá');
+      const cho = rows.filter(function (x) { return x.status === 'kt'; }).length;
+      if (cho) throw bad('Còn ' + cho + ' phiếu chưa duyệt. Duyệt hoặc trả lại hết rồi mới khoá sổ');
+      if (!ok.length) throw bad('Tháng này chưa có phiếu ứng lương nào được duyệt');
+      if (r.toInt(b.tong) !== sum(ok) || Number(b.n) !== ok.length) throw conflict('Số liệu vừa thay đổi, xem lại rồi khoá sổ');
+      L.so[thang] = { khoa: true, at: nowIso(), by: user.id, by_name: user.name, n: ok.length, tong: sum(ok) };
+      addLog(d, 'LUONG', user, 'Khoá sổ ứng lương tháng ' + thang, ok.length + ' phiếu, ' + r.vnd(sum(ok)));
+      return { ok: true };
+    });
+  }
+  // So viec nho tren menu: ke toan = phieu cho duyet, nguoi khac = phieu cua minh bi tra lai
+  function luongCount(user) {
+    const d = db();
+    return LG(d).phieu.filter(function (x) { return !lgKhoa(d, x.thang) && ((x.status === 'kt' && isAdmin(user) && (x.emp_id !== user.id || !!user.owner)) || (x.status === 'tc' && x.emp_id === user.id)); }).length;
+  }
+  async function luongXlsx(v, cfg) {
+    const r = await rules(), ok = v.rows.filter(function (x) { return x.status === 'duyet'; }), last = 4 + ok.length;
+    const rows = [[{ v: cfg.ten_cty, s: 1 }], [{ v: 'Bảng tạm ứng lương tháng ' + v.thang.split('-').reverse().join('/') + (v.khoa ? ' (đã khoá sổ)' : ' (chưa khoá sổ)'), s: 6 }], [],
+      ['STT', 'Mã phiếu', 'Nhân viên', 'Ngày', 'Số tiền ứng', 'Hình thức', 'Người duyệt', 'Ghi chú'].map(function (l) { return { v: l, s: 2 }; })];
+    ok.forEach(function (x, i) { rows.push([i + 1, x.id, x.emp_name, r.fmtD(x.ngay), { v: x.tien, s: 3 }, x.nhan === 'tm' ? 'Tiền mặt' : 'Chuyển khoản', x.duyet_name, x.ghi_chu]); });
+    if (ok.length) rows.push(['', '', { v: 'Tổng cộng', s: 1 }, '', { f: 'SUM(E5:E' + last + ')', v: v.tong, s: 4 }]);
+    return xlsxOne('Tạm ứng lương', rows, [6, 16, 28, 12, 18, 16, 24, 34]);
   }
 
   /* ---------- Nguoi dung, cai dat ---------- */
@@ -1034,6 +1175,28 @@ module.exports = function (ctx, auth) {
     });
     return x + '</sheetData></worksheet>';
   }
+  const XSTYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0&quot; đ&quot;"/></numFmts>' +
+      '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE9EEF5"/></patternFill></fill></fills>' +
+      '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+      '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
+      '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+      '<xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>' +
+      '<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+      '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  function xlsxOne(name, rows, widths) {
+    const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', O = 'http://schemas.openxmlformats.org/', S = O + 'spreadsheetml/2006/main', D = O + 'officeDocument/2006/relationships', P = O + 'package/2006/', C = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+    return zip([
+      { name: '[Content_Types].xml', data: X + '<Types xmlns="' + P + 'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + C + 'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="' + C + 'worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="' + C + 'styles+xml"/></Types>' },
+      { name: '_rels/.rels', data: X + '<Relationships xmlns="' + P + 'relationships"><Relationship Id="rId1" Type="' + D + '/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { name: 'xl/workbook.xml', data: X + '<workbook xmlns="' + S + '" xmlns:r="' + D + '"><sheets><sheet name="' + xe(name) + '" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+      { name: 'xl/_rels/workbook.xml.rels', data: X + '<Relationships xmlns="' + P + 'relationships"><Relationship Id="rId1" Type="' + D + '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + D + '/styles" Target="styles.xml"/></Relationships>' },
+      { name: 'xl/styles.xml', data: XSTYLES }, { name: 'xl/worksheets/sheet1.xml', data: sheetXml(rows, widths) }]);
+  }
   async function payrollXlsx(data, cfg) {
     const r = await rules();
     const ym = data.month.split('-'), y = ym[0], m = ym[1];
@@ -1049,19 +1212,7 @@ module.exports = function (ctx, auth) {
     data.cong_trinh.forEach(function (t) { s2.push([t.ma || 'Chưa gắn mã', t.ten, t.n, { v: t.phucap, s: 3 }, { v: t.chi, s: 3 }, { v: t.tong, s: 3 }]); });
     const s3 = [[T('x')[0]], [{ v: 'Chi tiết phiếu hoàn ứng tháng ' + m + '/' + y + ' (theo ngày về)', s: 6 }], [], H(['Mã phiếu', 'Nhân viên', 'Mã CT', 'Công trình', 'Ngày đi', 'Ngày về', 'Số ngày', 'Loại', 'Phụ cấp', 'Công', 'Chi trả lại', 'Trạng thái'])];
     data.tickets.forEach(function (t) { s3.push([t.id, t.emp_name, t.ma_ct || '', t.proj_text, r.fmtD(t.ngay_di), r.fmtD(t.ngay_ve), t.days, (r.RATE[t.loai] || {}).t, { v: t.phucap, s: 3 }, { v: t.cong, s: 5 }, { v: t.chi, s: 3 }, (r.STATUS[t.status] || {}).label]); });
-    const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-      '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0&quot; đ&quot;"/></numFmts>' +
-      '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts>' +
-      '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE9EEF5"/></patternFill></fill></fills>' +
-      '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders>' +
-      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
-      '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
-      '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
-      '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
-      '<xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>' +
-      '<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
-      '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+    const styles = XSTYLES;
     const names = ['Tổng hợp lương', 'Theo mã công trình', 'Chi tiết phiếu'];
     const files = [
       { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + names.map(function (n, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>' },
@@ -1102,7 +1253,7 @@ module.exports = function (ctx, auth) {
       const bank = bankOf(d, user.id);
       return send(200, { me: Object.assign({}, user, { bank: bank }), settings: Object.assign({}, d.settings), cong_trinh: d.cong_trinh.slice().sort(function (a, b) { return byStr(a.ma, b.ma); }).concat(allCt(d).slice(d.cong_trinh.length)),
         users: listUsers(user), pending: pendingCount(user), drafts: myDrafts(user), mine_tc: mineReturned(user),
-        open: openAdvances(d, user.id), banks: r.BANKS, today: r.todayVN(), audit: canAudit(user, d) });
+        open: openAdvances(d, user.id), banks: r.BANKS, luong_viec: luongCount(user), today: r.todayVN(), audit: canAudit(user, d) });
     }
     if (p === '/api/hu/me/bank' && method === 'PUT') { await setBank(user, user.id, await body()); return send(200, { ok: true }); }
     if (p === '/api/hu/docs' && method === 'GET') return send(200, await listDocs(user, ({ pending: 'pending', mine: 'mine' })[u.searchParams.get('scope')] || 'all'));
@@ -1154,6 +1305,18 @@ module.exports = function (ctx, auth) {
       res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="tong-hop-luong-' + month + '.xlsx"', 'Content-Length': buf.length });
       return res.end(buf);
     }
+    if (p === '/api/hu/luong' && method === 'GET') return send(200, await luongView(user, u.searchParams.get('thang')));
+    if (p === '/api/hu/luong' && method === 'POST') return send(201, await luongLap(user, null, await body()));
+    if (p === '/api/hu/luong/muc' && method === 'PUT') return send(200, await luongMuc(user, await body()));
+    if (p === '/api/hu/luong/so' && method === 'POST') return send(200, await luongKhoa(user, await body()));
+    if (p === '/api/hu/luong.xlsx' && method === 'GET') {
+      if (user.role === 'nv') throw forbidden();
+      const v = await luongView(user, u.searchParams.get('thang')), buf = await luongXlsx(v, db().settings);
+      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="tam-ung-luong-' + v.thang + '.xlsx"', 'Content-Length': buf.length });
+      return res.end(buf);
+    }
+    if ((m = p.match(/^\/api\/hu\/luong\/([^/]+)$/)) && method === 'PUT') return send(200, await luongLap(user, decodeURIComponent(m[1]), await body()));
+    if ((m = p.match(/^\/api\/hu\/luong\/([^/]+)\/(duyet|tra-lai)$/)) && method === 'POST') return send(200, await luongXet(user, decodeURIComponent(m[1]), m[2], await body()));
     if (p === '/api/hu/settings' && method === 'PUT') return send(200, await updateSettings(user, await body()));
     if (p === '/api/hu/cong-trinh' && method === 'POST') return send(201, await upsertCongTrinh(user, null, await body()));
     if (p === '/api/hu/cong-trinh/next' && method === 'GET') { if (!isAdmin(user)) throw forbidden(); return send(200, { ma: await suggestNextMa() }); }
