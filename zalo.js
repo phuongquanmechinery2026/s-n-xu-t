@@ -418,38 +418,16 @@ module.exports = function (ctx) {
 
 
   /* ---------------- HOI NHANH BANG AI (chi tra loi tu du lieu nha may) ---------------- */
-  function askSnapshot(q) {
-    const O = ctx.loadColl('orders'), T = ctx.loadColl('tasks'), P = ctx.loadColl('purchase');
-    const ord = [], mats = [];
-    Object.keys(O).forEach(function (id) {
-      const o = O[id]; if (!o || o.legacy) return;
-      const its = (o.items || []).filter(function (i) { return i && String(i.name || '').trim(); });
-      if (its.length && its.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return;
-      let due = ''; (o.progressSnapshots || []).forEach(function (sn) { if (sn && sn.deliveryDate && (!due || sn.deliveryDate < due)) due = sn.deliveryDate; });
-      let have = 0, need = 0;
-      (o.materials || []).forEach(function (m) {
-        if (!m || isSec(m) || !String(m.name || '').trim()) return;
-        if (/da co|da nhan|da mua|nhap kho|du kho|co tai kho/.test(stripD(m.status || ''))) have++;
-        else { need++; if (mats.length < 240) mats.push((o.code || id) + ': ' + String(m.name).replace(/\s+/g, ' ').slice(0, 70) + (m.spec ? ' ' + m.spec : '') + ' | ' + (m.qty != null ? m.qty : '') + ' ' + (m.unit || '') + ' | ' + (m.status || 'chưa xem') + (m.reqDate ? ' | cần ' + m.reqDate : '') + (m.supplier ? ' | NCC ' + m.supplier : '')); }
-      });
-      ord.push((o.code || id) + (o.dept === 'dien' ? ' [Điện]' : ' [Cơ khí]') + ' | ' + String(o.customerInfo || '').replace(/\s+/g, ' ').slice(0, 60) + ' | giao ' + (due ? due.slice(0, 10) : '?') + ' | hạng mục: ' + its.map(function (i) { return String(i.name).slice(0, 30) + '(' + (i.status || '-') + ')'; }).join('; ').slice(0, 220) + ' | VT: đã có ' + have + ', cần ' + need);
-    });
-    const tasks = [];
-    Object.keys(T).forEach(function (id) { const x = T[id]; if (x && x.status !== 'Xong' && tasks.length < 120) tasks.push((x.code || '') + ': ' + String(x.title || '').slice(0, 70) + ' | ' + (x.who || 'chưa có người') + (x.team ? ' (' + x.team + ')' : '') + (x.date ? ' | hạn ' + x.date : '') + ' | ' + (x.status || '')); });
-    const prs = Object.keys(P).sort().slice(-15).map(function (id) { const x = P[id]; return id + ' | ' + (x.status || '') + ' | ' + (x.date || '') + ' | ' + ((x.lines || []).length) + ' dòng | ' + (x.by || ''); });
-    let stock = [], kinfo = '';
-    try {
-      const K = ctx.loadColl('kho'), kr = khoRows();
-      kinfo = ['cokhi', 'dien'].map(function (k) { const d = K[k]; return d && d.rows ? (d.name || k) + ' ' + d.rows.length + ' dòng, cập nhật ' + (d.at || '?') : ''; }).filter(Boolean).join('; ');
-      const kx = {}; kr.forEach(function (r) { kx[r.wh + '|' + r.c] = r; });
-      stock = RULES.stockMatch(q, '', kr, true).map(function (x) { const r = kx[x.wh + '|' + x.c] || x; return (x.c ? x.c + ' · ' : '') + x.n + ' | còn dùng được ' + x.q + ' ' + (x.u || '') + (r.h ? ' (tồn MISA ' + r.q0 + ', đã giữ ' + r.h + ' cho đơn chưa giao)' : '') + ' | ' + x.wh; });
-    } catch (e) {}
-    return 'ĐƠN ĐANG LÀM (' + ord.length + '):\n' + ord.join('\n') + '\n\nVẬT TƯ CẦN MUA / CHƯA CÓ (' + mats.length + ' dòng đầu):\n' + mats.join('\n') + '\n\nVIỆC ĐANG MỞ (' + tasks.length + '):\n' + tasks.join('\n') + '\n\nPHIẾU ĐỀ NGHỊ MUA GẦN ĐÂY:\n' + prs.join('\n') + '\n\nTỒN KHO (MISA: ' + (kinfo || 'chưa có dữ liệu kho') + ') — dòng khớp câu hỏi:\n' + (stock.length ? stock.join('\n') : '(máy tra không thấy dòng nào khớp tên/mã trong câu hỏi)');
-  }
-  function aiAsk(q, history) {
+  // 26e: AI tu tra so qua hoi.js thay vi gui ca khoi du lieu
+  const HOI = require('./hoi.js')({
+    loadColl: ctx.loadColl, saveColl: ctx.saveColl, today: vnToday, isSec: isSec, khoRows: khoRows,
+    stock: function (q, rows) { return RULES.stockMatch(q, '', rows, true); },
+    khoInfo: function () { const K = ctx.loadColl('kho'); return ['cokhi', 'dien'].map(function (k) { const d = K[k]; return d && d.rows ? (d.name || k) + ' ' + d.rows.length + ' dòng, cập nhật ' + (d.at || '?') : ''; }).filter(Boolean).join('; '); }
+  });
+  async function aiAsk(q, history) {
     const c = cfg();
-    if (c.aiMock) return Promise.resolve({ answer: '[thử] ' + q, usage: { input: 0, output: 0, usd: 0 } });
-    if (!c.aiKey) return Promise.reject(new Error('Chua co ANTHROPIC_API_KEY'));
+    if (c.aiMock) return { answer: '[thử] ' + q, usage: { input: 0, output: 0, usd: 0 } };
+    if (!c.aiKey) throw new Error('Chua co ANTHROPIC_API_KEY');
     const msgs = [];
     (Array.isArray(history) ? history : []).slice(-6).forEach(function (h) {
       const role = h && h.role === 'assistant' ? 'assistant' : 'user'; const text = String((h && h.text) || '').slice(0, 800);
@@ -460,16 +438,16 @@ module.exports = function (ctx) {
     });
     if (msgs.length && msgs[msgs.length - 1].role === 'user') msgs.pop();
     msgs.push({ role: 'user', content: q });
-    const sys = 'Bạn là trợ lý hỏi đáp của Nhà máy Phương Quân (cơ khí và điện), trả lời cho anh Quốc (chủ) và nhân viên. Hôm nay là ' + vnToday() + '. Chỉ dựa vào DỮ LIỆU NHÀ MÁY bên dưới; không bịa; nếu dữ liệu không có thì nói rõ "không có trong dữ liệu". Hỏi kho còn/không: chỉ dựa vào mục TỒN KHO; có dòng khớp thì nêu mã, tên, số tồn, kho; không có dòng khớp thì nói "máy tra kho không thấy" (KHÔNG khẳng định kho không có) và nhắc ghi rõ mã (ví dụ UCP212) hoặc nhờ thủ kho kiểm. Trả lời tiếng Việt, ngắn gọn, đi thẳng vào ý, dạng gạch đầu dòng nếu có nhiều mục, kèm số liệu. Khi nhắc đơn thì viết mã dạng 2026-187. Không dùng bảng markdown.';
-    const payload = { model: c.model, max_tokens: 900, system: [{ type: 'text', text: sys }, { type: 'text', text: 'DỮ LIỆU NHÀ MÁY (lúc này):\n' + askSnapshot(q).slice(0, 60000), cache_control: { type: 'ephemeral' } }], messages: msgs };
-    return request(c.aiBase + '/v1/messages', { method: 'POST', timeout: 60000, headers: { 'content-type': 'application/json', 'x-api-key': c.aiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(payload) }).then(function (r) {
-      const j = jsonOf(r);
-      if (r.status !== 200 || !j) throw new Error('AI loi HTTP ' + r.status + ': ' + r.body.toString('utf8').slice(0, 200));
-      let txt = ''; (j.content || []).forEach(function (b2) { if (b2 && b2.type === 'text') txt += b2.text; });
-      const u = j.usage || {}; const pr = priceOf(c.model);
-      const inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1;
-      return { answer: txt.trim() || '(AI không trả lời)', usage: { input: u.input_tokens || 0, output: u.output_tokens || 0, usd: Math.round(((inTok * pr.i + (u.output_tokens || 0) * pr.o) / 1e6) * 100000) / 100000 } };
-    });
+    const pr = priceOf(c.model), t = { i: 0, o: 0, usd: 0 };
+    const add = function (u) { t.i += u.input_tokens || 0; t.o += u.output_tokens || 0; t.usd += (((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1) * pr.i + (u.output_tokens || 0) * pr.o) / 1e6; };
+    try {
+      const r = await HOI.ask(c.model, msgs, async function (payload) {
+        const x = await request(c.aiBase + '/v1/messages', { method: 'POST', timeout: 60000, headers: { 'content-type': 'application/json', 'x-api-key': c.aiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(payload) });
+        const j = jsonOf(x); if (x.status !== 200 || !j) throw new Error('AI loi HTTP ' + x.status + ': ' + x.body.toString('utf8').slice(0, 200));
+        add(j.usage || {}); return j;
+      });
+      return { answer: r.text || '(AI không trả lời)', usage: { input: t.i, output: t.o, usd: Math.round(t.usd * 100000) / 100000 } };
+    } catch (e) { e.usd = Math.round(t.usd * 100000) / 100000; throw e; }
   }
 
   /* ---------------- Yeu cau MUA: tu dien vao VT cua don + lap phieu de nghi mua ---------------- */
@@ -1902,8 +1880,9 @@ module.exports = function (ctx) {
       let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {}
       const q = String(b.q || '').trim().slice(0, 600);
       if (!q) { ctx.sendJson(res, 400, { ok: false, error: 'Chưa có câu hỏi' }); return true; }
-      const c0 = cfg(); if (!c0.aiKey && !c0.aiMock) { ctx.sendJson(res, 200, { ok: false, error: 'noai' }); return true; }
       const ident = identOfReq(req), owner = ownerMode(req);
+      const ts = authSession(req), day = HOI.teach(q, ts ? ts.role === 'owner' : owner, ident.name); if (day) { ctx.sendJson(res, 200, { ok: true, answer: day }); return true; }
+      const c0 = cfg(); if (!c0.aiKey && !c0.aiMock) { ctx.sendJson(res, 200, { ok: false, error: 'noai' }); return true; }
       const g = gate('msg', ident, owner); if (!g.ok) { ctx.sendJson(res, 200, { ok: false, error: g.reason, limit: true }); return true; }
       const capUsd = capOf(); if (capUsd && monthSpend() >= capUsd) { ctx.sendJson(res, 200, { ok: false, error: 'Đã dùng hết hạn mức AI tháng này (' + capUsd + ' USD)', limit: true }); return true; }
       if (!rateOk()) { ctx.sendJson(res, 200, { ok: false, error: 'Hỏi quá nhiều trong 1 giờ, thử lại sau', limit: true }); return true; }
@@ -1912,7 +1891,7 @@ module.exports = function (ctx) {
         addUsage(r.usage.usd, true); usageAdd(ident, 'ask', r.usage.usd, owner);
         askLog(ident, q, r.answer, r.usage.usd, true);
         ctx.sendJson(res, 200, { ok: true, answer: r.answer, usd: owner ? r.usage.usd : undefined });
-      } catch (e) { addUsage(0, false); askLog(ident, q, 'Lỗi: ' + String((e && e.message) || e), 0, false); ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); }
+      } catch (e) { const eu = (e && e.usd) || 0; addUsage(eu, false); if (eu) usageAdd(ident, 'ask', eu, owner); askLog(ident, q, 'Lỗi: ' + String((e && e.message) || e), eu, false); ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); }
       return true;
     }
 
