@@ -2133,7 +2133,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-22p-bang-mobi';
+  var BUILD_ID = '2026-12-26a-chen-dong';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2650,12 +2650,18 @@
       if (!qs.docs.length && Object.keys(STATE.orders||{}).length){
         fillMissingFromSeed({}); STATE.syncWarn = null; renderBanner(); return;
       }
+      // 26a: đang gõ trong 1 đơn mà đơn đó không có gì khác (chỉ là bản mình vừa lưu dội về) -> không vẽ lại, khỏi mất con trỏ
+      var keepTyping = false;
+      try {
+        var _cid = STATE.view==='order' ? STATE.currentOrderId : null, _old = _cid && STATE.orders ? STATE.orders[_cid] : null;
+        if (_old && next[_cid] && pqxTyping() && (next[_cid]===_old || JSON.stringify(next[_cid])===JSON.stringify(_old))){ next[_cid] = _old; keepTyping = true; }
+      } catch(e){}
       STATE.orders = next;
       STATE.dbReady = true;
       STATE.syncWarn = null;
       SUB_RETRIES = 0;
       lsPersist();
-      renderBanner(); renderAll();
+      renderBanner(); if (!keepTyping) renderAll();
       fillMissingFromSeed(next);
     }, function(err){
       // QUAN TRỌNG NHẤT: mất đồng bộ trực tiếp KHÔNG có nghĩa là không lưu được.
@@ -4250,6 +4256,8 @@
     var t = e.target, p = t && t.parentNode;
     if (t && t.tagName === 'INPUT' && p && p.classList && p.classList.contains('wmw') && p.firstChild) p.firstChild.textContent = t.value;
   }, true);
+  // 26a: dòng chèn bằng chuột phải giữ nhóm của dòng được bấm (cat0) khi tên chưa cho biết loại
+  function matCatOf(m){ var c = matCat(m); return (c === 'Khác' && m.cat0) ? m.cat0 : c; }
   function matCat(m){
     var n = stripDiacritics(String(m.name || '')).toLowerCase(), sp = stripDiacritics(String(m.spec || '')).toLowerCase();
     var t = n + ' ' + sp;
@@ -4918,7 +4926,7 @@
         html += '</tr>';
         return;
       }
-      var _cat = matCat(line);
+      var _cat = matCatOf(line);
       if (_cat !== lastCat){ lastCat = _cat; html += '<tr class="mat-cat'+(curHide?' mat-hide':'')+(curSkip?' mat-skip':'')+'"><td colspan="10">'+esc(_cat)+'</td></tr>'; }
       html += '<tr class="'+(curHide?'mat-hide':'')+(curSkip?' mat-skip':'')+'" data-line="'+idx+'" data-order="'+esc(o.id)+'"'+rowFmt(line)+'>';
       itemN++;
@@ -10370,8 +10378,18 @@
       m.appendChild(mk('🕘  Lịch sử dòng này', function(){ setTimeout(function(){ openRowHist(orderId, isMat, idx); }, 0); }));
       var sepH=document.createElement('div'); sepH.className='ctx-sep'; m.appendChild(sepH);
     }
-    m.appendChild(mk('⬆  Chèn dòng phía trên', function(){ var _b = JSON.parse(JSON.stringify(blank)); if (!isMat) tdInsertAlign(o, idx, false, _b); arr.splice(idx,0, _b); commit(); }));
-    m.appendChild(mk('⬇  Chèn dòng phía dưới', function(){ var _b = JSON.parse(JSON.stringify(blank)); if (!isMat) tdInsertAlign(o, idx, true, _b); arr.splice(idx+1,0, _b); commit(); }));
+    if (isMat && !isMatSection(target)){ var _c0 = matCatOf(target); if (_c0 !== 'Khác') blank.cat0 = _c0; }
+    var focusNew = function(at){
+      if (!isMat) return;
+      setTimeout(function(){
+        var r = document.querySelector('table.mat-table tbody tr[data-order="'+CSS.escape(orderId)+'"][data-line="'+at+'"]'); if (!r) return;
+        var fi = r.querySelector('input[data-f="name"]'); if (fi) fi.focus({preventScroll:true});
+        r.scrollIntoView({block:'nearest'});
+        r.classList.add('row-just-added'); setTimeout(function(){ r.classList.remove('row-just-added'); }, 1600);
+      }, 30);
+    };
+    m.appendChild(mk('⬆  Chèn dòng phía trên', function(){ var _b = JSON.parse(JSON.stringify(blank)); if (!isMat) tdInsertAlign(o, idx, false, _b); arr.splice(idx,0, _b); commit(); focusNew(idx); }));
+    m.appendChild(mk('⬇  Chèn dòng phía dưới', function(){ var _b = JSON.parse(JSON.stringify(blank)); if (!isMat) tdInsertAlign(o, idx, true, _b); arr.splice(idx+1,0, _b); commit(); focusNew(idx+1); }));
     if (isMat){
       m.appendChild(mk('▤  Chèn DÒNG TIÊU ĐỀ (cắt ngang cả bảng)', function(){
         vtInsertAlign(o, arr, idx); commit();
