@@ -218,17 +218,20 @@ module.exports = function (d) {
       let L = a.don ? findOrders(a.don).hit.slice(0, 6) : orders().filter(function (x) { return a.ca_don_da_giao || state(x.o) === 'dang_lam'; });
       if (a.don && !L.length) return 'Không thấy đơn "' + a.don + '".';
       if (a.bo_phan === 'dien' || a.bo_phan === 'cokhi') L = L.filter(function (x) { return (x.o.dept === 'dien') === (a.bo_phan === 'dien'); });
-      const m = a.tim ? matcher(a.tim) : null, t = a.tinh_trang || 'tat_ca', R = [];
+      // "su bang tai / day su / soi su" = day bang cao su: dong ten bat dau bang "Bang tai tron, gan..." va "Sube"
+      const su = /\b(su bang|day su|soi su|day bang|su tai)\b/.test(st(a.tim || '')), size = su ? (st(a.tim).match(/\bb\s?\d[\d.,]*/) || [''])[0].replace(/\s/g, '') : '';
+      const m = a.tim ? (su ? { n: 1, score: function (x) { const z = st(x); return /^(bang tai (tron|gan|chu|v|b ?\d)|day bang|sube|su\b)/.test(z) && (!size || z.replace(/\s/g, '').indexOf(size) >= 0) ? 1 : 0; } } : matcher(a.tim)) : null, t = a.tinh_trang || 'tat_ca', R = [];
       L.forEach(function (x) { mats(x.o).forEach(function (v) {
         if (t === 'chua_ve' && have(v) || t === 'da_ve' && !have(v)) return; if (a.ncc && st(v.supplier).indexOf(st(a.ncc)) < 0) return;
         const r = isoD(v.reqDate); if (a.can_tu && !(r && r >= a.can_tu) || a.can_den && !(r && r <= a.can_den)) return;
         const s = m ? m.score([v.name, v.spec, v.note].join(' ')) : 1; if (m && s < 1) return; R.push({ x: x, v: v, s: s });
       }); });
-      if (!R.length) return 'Không có dòng vật tư nào khớp' + (a.don ? ' trong ' + L.map(function (x) { return code(x.o, x.id); }).join(', ') : '') + '.';
+      const kho = a.tim && a.don ? function () { return '\nTRA THÊM TRONG KHO "' + a.tim + '": ' + FN.tra_kho({ tim: a.tim }).slice(0, 900); } : function () { return ''; };
+      if (!R.length) return 'Không có dòng vật tư nào khớp' + (a.don ? ' trong ' + L.map(function (x) { return code(x.o, x.id); }).join(', ') : '') + '.' + kho();
       const top = R.reduce(function (p, r) { return Math.max(p, r.s); }, 0), K = m ? R.filter(function (r) { return r.s === top; }) : R, by = {};
       K.forEach(function (r) { const k = code(r.x.o, r.x.id); by[k] = by[k] || [0, 0]; by[k][have(r.v) ? 0 : 1]++; });
       const ks = Object.keys(by), head = (m && top < m.n ? 'KHÔNG có dòng khớp đủ chữ, đây là gần giống nhất. ' : '') + 'Tổng ' + K.length + ' dòng ở ' + ks.length + ' đơn.\nTheo đơn: ' + ks.map(function (k) { return k + ' đã về ' + by[k][0] + ', chưa về ' + by[k][1]; }).join('; ');
-      return head + '\n' + (K.length > 60 && !m && !a.don ? '(nhiều dòng, chỉ nêu theo đơn; tra từng đơn để xem tên)' : cut(K.map(function (r) { return code(r.x.o, r.x.id) + ' | ' + mLine(r.v); }), 60));
+      return head + '\n' + (K.length > 60 && !m && !a.don ? '(nhiều dòng, chỉ nêu theo đơn; tra từng đơn để xem tên)' : cut(K.map(function (r) { return code(r.x.o, r.x.id) + ' | ' + mLine(r.v); }), 60)) + (m && top < m.n ? kho() : '');
     },
     tra_kho: function (a) {
       const all = d.khoRows(), ex = d.stock(a.tim || '', all), m = matcher(a.tim || ''), kx = {}; all.forEach(function (r) { kx[r.wh + '|' + r.c] = r; });
@@ -322,10 +325,14 @@ CÁCH DÙNG WEB
     const p = { model: model, max_tokens: 2000, system: sys, tools: TOOLS, messages: messages }; if (last) p.tool_choice = { type: 'none' }; return p;
   }
   async function ask(model, history, call) {
-    const ms = history.slice(), U = []; let trace = [];
+    const ms = history.slice(), U = []; let trace = [], nudged = false;
     for (let k = 0; k < 6; k++) {
       const j = await call(payload(model, ms, k === 5)); U.push(j.usage || {});
       const C = j.content || [], T = C.filter(function (x) { return x && x.type === 'tool_use'; });
+      // hoi nguoc lai ma chua tra gi -> bat tra truoc (1 lan)
+      if (!T.length && !trace.length && !nudged && C.length && /mã đơn|tên khách|cho em biết|cho biết|cụ thể hơn|cung cấp/i.test(C.map(function (x) { return x.text || ''; }).join(' ').normalize('NFC'))) {
+        nudged = true; ms.push({ role: 'assistant', content: C }); ms.push({ role: 'user', content: 'Đừng hỏi lại. Tra ngay bằng công cụ với chính những chữ trong câu hỏi, rồi trả lời theo kết quả tìm được, kể cả khi chỉ có đơn gần giống.' }); continue;
+      }
       if (j.stop_reason !== 'tool_use' || !T.length) { const t = C.filter(function (x) { return x && x.type === 'text'; }).map(function (x) { return x.text; }).join('').trim(); return { text: t + (j.stop_reason === 'max_tokens' ? '\n(Còn dài, hỏi hẹp hơn để xem tiếp.)' : ''), usage: U, trace: trace }; }
       ms.push({ role: 'assistant', content: C });
       ms.push({ role: 'user', content: T.map(function (x) { const r = run(x.name, x.input); trace.push(x.name + ' ' + JSON.stringify(x.input)); return { type: 'tool_result', tool_use_id: x.id, content: r.text, is_error: r.bad }; }) });
