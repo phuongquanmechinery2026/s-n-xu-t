@@ -280,6 +280,9 @@
   .kv-h{display:block;font-size:13px;color:#17508f;padding:4px 0;border-bottom:1px solid #dde5ee;} .kv-h span{font-weight:600;color:#44566c;} .kv-0{display:block;font-size:13px;color:#5b6b7f;padding:6px 0;}
   .tv .kv-i{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #edf1f6;padding:5px 0;font:inherit;font-size:13px;color:#1c2a3a;cursor:pointer;} .tv .kv-i:hover .n{text-decoration:underline;} .kv-i .n{overflow-wrap:anywhere;} .kv-i .d{white-space:nowrap;font-variant-numeric:tabular-nums;} .kv-i.late .d{color:#b3261e;font-weight:700;} .kv-i small{grid-column:1/-1;font-size:12px;color:#5b6b7f;line-height:1.35;}
   .tv .kv-m{background:none;border:0;padding:6px 0;font:inherit;font-size:13px;font-weight:600;color:#17508f;cursor:pointer;min-height:32px;} html.pq-m .kv-c.e{display:none;} html.pq-m .tv.kv{grid-template-columns:minmax(0,1fr);gap:8px;} html.pq-m .tv .kv-i,html.pq-m .tv .kv-m{min-height:44px;align-content:center;}
+  .kp-to{grid-column:2/-1;padding:0 0 8px;min-width:0;} .kp>.kp-to{padding:4px 14px 10px 58px;border-top:1px solid #dde5ee;} .tv .kp-tb{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:4px 0;min-height:30px;font:inherit;font-size:13px;font-weight:600;color:#17508f;cursor:pointer;}
+  .kp-to .gc-tbl{table-layout:fixed;border:1px solid #dde5ee;margin:0 !important;} .kp-to .gc-tbl thead{display:none;} .kp-to .gc-tbl td{vertical-align:middle;padding:5px 8px;overflow-wrap:anywhere;} .kp-to .gc-tbl tr:last-child td{border-bottom:0;} .kp-to .gc-tbl select{width:100%;min-height:32px;} .kp-to td:nth-child(1){width:112px;white-space:normal !important;} .kp-to td:nth-child(3){width:138px;} .kp-to td:nth-child(4){width:150px;} .kp-to td:nth-child(5){width:84px;} .kp-to td:nth-child(6){width:170px;} .kp-to td:nth-child(7){width:44px;}
+  html.pq-m .kp-to{grid-column:1/-1;} html.pq-m .kp>.kp-to{padding:4px 12px 10px;} html.pq-m .kp-tb{min-height:44px;} html.pq-m .kp-to .gc-tbl,html.pq-m .kp-to .gc-tbl tbody{display:block;} html.pq-m .kp-to .gc-tbl tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;padding:8px;border-bottom:1px solid #dde5ee;} html.pq-m .kp-to .gc-tbl td{display:block;width:auto;min-width:0 !important;padding:0;border:0;align-self:center;} html.pq-m .kp-to td:nth-child(2){grid-column:2/-1;} html.pq-m .kp-to td:nth-child(4){grid-column:2/-1;} html.pq-m .kp-to td:nth-child(6){grid-column:2/3;} html.pq-m .kp-to .gc-tbl select,html.pq-m .kp-to .gc-tbl .btn{width:100%;min-height:44px;font-size:16px;padding:4px;}
   .kp-n small{display:block;font-size:12.5px;font-weight:400;color:#5b6b7f;line-height:1.4;margin-top:1px;} .kp-nav .kp-ct{margin-left:auto;font-size:12px;font-weight:600;color:#44566c;} .kp-tt{margin:0 0 12px;font-size:20px;} .kp-tt span{font-size:14px;font-weight:500;color:#44566c;margin-left:6px;}
   .tv{container-type:inline-size;font-size:14px;color:#14253a;padding:0 10px 12px;} .tv.kpw{padding:0;}
   .tv button{font:inherit;color:inherit;min-height:0;cursor:pointer;}
@@ -2194,7 +2197,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-27b-tach-laser';
+  var BUILD_ID = '2026-12-27c-to-gia-cong';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3547,6 +3550,7 @@
     else if (a==='openall') tvRows(STATE.orders[id]).forEach(function(r, i, L){ STATE.tvOpen = STATE.tvOpen || {}; STATE.tvOpen[id+'|'+r.key] = f==='1'; if (i===L.length-1) renderAll(); });
     else if (a==='col') flip('kpCol', b.getAttribute('data-col'));
     else if (a==='kvmore'){ STATE.kvMore = STATE.kvMore || {}; STATE.kvMore[f] = !STATE.kvMore[f]; renderAll(); }
+    else if (a==='kpto'){ STATE.kpToX = STATE.kpToX || {}; STATE.kpToX[f] = !STATE.kpToX[f]; renderAll(); }
     else if (a==='colall'){ STATE.kpCol = STATE.kpCol || {}; kpData(TV_C.filter(function(x){ return x[0]===STATE.kpTab; })[0]).forEach(function(q){ STATE.kpCol[STATE.kpTab+'|'+q.o.id] = f==='1'; }); renderAll(); }
     else if (a==='tick') tvTick(id, key, b.getAttribute('data-g'), sid);
   });
@@ -3571,7 +3575,7 @@
   function kpWhen(dl){ var n = dl ? ltDiff(dl, pqxToday()) : null; return n===null ? 'chưa hẹn' : n<0 ? 'trễ '+(-n)+' ngày' : n===0 ? 'hôm nay' : 'còn '+n+' ngày'; }
   // 27a: việc chưa xong hiện ngay dưới từng đơn. Lắp ráp gồm cả phần cơ khí (cắt, hàn) để không sót hạng mục
   var KV_C = TV_C, KV_N = 5;
-  function kvSub(p){ return p.st.filter(function(s){ return !s.done && !/^(tk|ck0)$/.test(s.id) && s.t!=='Gia công'; }).map(function(s){ return s.t+(s.b ? ' '+ltDm(s.b) : ''); }); }
+  function kvSub(p){ return p.st.filter(function(s){ return !s.done && !/^(tk|ck0)$/.test(s.id) && s.t!=='Gia công' && !(s.id==='tien0'); }).map(function(s){ return s.t+(s.b ? ' '+ltDm(s.b) : ''); }); }
   function kvHtml(o){
     if (STATE.dept==='dien' || o.legacy) return '';
     var t = pqxToday(), R = tvRows(o), mo = STATE.kvMore || {};
@@ -3590,15 +3594,24 @@
         (L.length ? '' : '<span class="kv-0">'+(has ? 'Đã xong' : 'Không có việc')+'</span>')+'</div>';
     }).join('')+'</div>';
   }
+  // 27c: tờ gia công của hạng mục — dùng chung o.gcJobs và ô chọn của tab TD nên sửa bên nào bên kia đổi theo
+  function kpTo(o, idxs, key, tt){
+    if (!idxs.length) return '';
+    var k = o.id+'|'+key, op = (STATE.kpToX||{})[k]!==true, x = idxs.filter(function(i){ return gcRes(o.gcJobs[i])==='xong'; }).length, h = op ? gcNestHtml(o, idxs).split('>— chọn —<').join('>— kết quả —<') : '';
+    if (!tdckCanEdit()) h = h.replace(/<select /g, '<select disabled ').replace(/<td><button[^>]*data-gc-del[^]*?<\/button><\/td>/g, '<td></td>');
+    return '<div class="kp-to"><button type="button" class="kp-tb" data-tv="kpto" data-f="'+esc(k)+'" aria-expanded="'+op+'">'+tvIc(op?'chevron-down':'chevron-right','s')+(tt||'Tờ gia công')+': xong '+x+'/'+idxs.length+'</button>'+h+'</div>';
+  }
+  function kpToLe(o){ var u = gcUnmatched(o); return Object.keys(u).map(Number).filter(function(i){ return o.gcJobs[i]; }); }
   function kpHtml(c){
-    var t = pqxToday(), ed = tdckCanEdit(), L = kpData(c), col = STATE.kpCol || {};
+    var t = pqxToday(), ed = tdckCanEdit(), L = kpData(c), col = STATE.kpCol || {}, gc = c[0]==='tien';
+    if (gc) tdckOrders().forEach(function(o){ if (!L.some(function(q){ return q.o===o; }) && kpToLe(o).some(function(i){ return gcRes(o.gcJobs[i])!=='xong'; })) L.push({o:o, rows:[]}); });
     if (!L.length) return '<div class="tv kpw"><div class="panel kp-e">Hết việc ở khâu này.</div></div>';
     return '<div class="tv kpw"><div class="kp-tools"><button type="button" data-tv="colall" data-f="0">'+tvIc('chevrons-down','s')+'Mở tất cả</button><button type="button" data-tv="colall" data-f="1">'+tvIc('chevrons-up','s')+'Thu gọn tất cả</button></div>'+L.map(function(q){
       var ck = c[0]+'|'+q.o.id, cl = !!col[ck], sh = tdckShip(q.o);
       return '<div class="panel kp"><div class="kp-hw"><button type="button" class="kp-c" data-tv="col" data-col="'+esc(ck)+'" aria-expanded="'+!cl+'" aria-label="'+esc((cl?'Mở':'Thu gọn')+' đơn '+(q.o.code||''))+'">'+tvIc(cl?'chevron-right':'chevron-down')+'</button><button type="button" class="kp-h" data-tv="go" data-id="'+esc(q.o.id)+'" data-key=""><b>'+esc(q.o.code||'')+'</b> '+esc(orderTitle(q.o))+'<span>'+(cl ? q.rows.length+' việc · ' : '')+(sh ? 'Giao '+ltDm(sh) : '')+'</span></button></div>'+
         (cl ? '' : q.rows.map(function(w){ var r = w.r, p = w.p, late = p.dl && p.dl<t, tk = c[0]==='tk';
           return '<div class="kp-r'+(tk?' tk':'')+(late?' late':'')+'">'+(tk ? (ed ? '<button type="button" class="kp-b" data-bv-nap="'+esc(q.o.id)+'" data-itemidx="'+r.idx+'">'+tvIc('upload','s')+'Nạp bản vẽ</button>' : '<span></span>') : tvCkBox(q.o, r, c, p))+
-            '<button type="button" class="kp-n" data-tv="go" data-id="'+esc(q.o.id)+'" data-key="'+esc(r.key)+'">'+esc(r.no)+'. '+esc(r.name)+(kvSub(p).length ? '<small>'+esc(kvSub(p).join(' · '))+'</small>' : '')+'</button><span class="kp-w">'+esc(p.who)+'</span><span class="kp-d">'+tvDl(q.o, r, c, p)+(p.dl ? ' '+kpWhen(p.dl) : '')+'</span></div>'; }).join(''))+'</div>';
+            '<button type="button" class="kp-n" data-tv="go" data-id="'+esc(q.o.id)+'" data-key="'+esc(r.key)+'">'+esc(r.no)+'. '+esc(r.name)+(kvSub(p).length ? '<small>'+esc(kvSub(p).join(' · '))+'</small>' : '')+'</button><span class="kp-w">'+esc(p.who)+'</span><span class="kp-d">'+tvDl(q.o, r, c, p)+(p.dl ? ' '+kpWhen(p.dl) : '')+'</span>'+(gc && !r.orphan ? kpTo(q.o, gcIdxFor(q.o, r.it), r.key) : '')+'</div>'; }).join('')+(gc ? kpTo(q.o, kpToLe(q.o), '?', 'Tờ chưa đúng tên hạng mục nào trong đơn') : ''))+'</div>';
     }).join('')+'</div>';
   }
   /* Lịch tháng của Kế hoạch: chỉ xem, không tích ở đây */
