@@ -83,8 +83,8 @@ module.exports = function (d) {
   const have = function (m) { return matStatusClass(m.status) === 'mst-good'; };
   /* Chep nguyen tu app.html: tien do tung khau (bang Tien do co khi / Ke hoach) */
   const pqxToday = function () { return d.today(); };
-  var TV_G = [['tk','Thiết kế','#7F77DD'],['laser','Cắt laser','#D85A30'],['tien','Phay tiện','#1D9E75'],['ck','Hàn','#378ADD'],['lr','Lắp ráp','#2e9a5a']];
-  var TV_C = [['tk','Thiết kế',['tk']],['ck','Cơ khí',['laser','ck']],['tien','Gia công',['tien']],['lr','Lắp ráp',['lr']]];   // cột tích
+  var TV_G = [['tk','Thiết kế','#7F77DD'],['laser','Cắt laser','#D85A30'],['tien','Gia công','#1D9E75'],['ck','Lắp ráp (cơ khí)','#378ADD'],['lr','Lắp ráp (cơ khí)','#2e9a5a']];
+  var TV_C = [['tk','Thiết kế',['tk']],['laser','Cắt laser',['laser']],['tien','Gia công',['tien']],['ck','Lắp ráp (cơ khí)',['ck','lr']]];   // cột tích
   var TV_SOON = 7;
   function ltD(x){ return new Date(x+'T00:00:00Z'); }
   function ltDiff(a,b){ return Math.round((ltD(a)-ltD(b))/864e5); }
@@ -139,12 +139,11 @@ module.exports = function (d) {
       function has(gs){ return L.some(function(s){ return gs.indexOf(s.g)>=0; }); }
       var gj = i ? (o.gcJobs||[]).filter(function(j){ return j && j.item && gcNorm(j.item)===gcNorm(name); }) : [];
       var gAll = gj.length>0 && gj.every(function(j){ return gcRes(j)==='xong'; }), st = i ? [{id:'tk', g:'tk', t:'Thiết kế', who:i.tk.who, a:(rw.tk||{}).a||'', b:i.tk.dl, x:i.tk.ok}] : [];
-      if (i && !has(['laser','ck'])) st.push({id:'ck0', g:'ck', t:'Cơ khí', who:i.gc.who, b:i.gc.dl});
+      if (i && !has(['ck','lr'])) st.push({id:'ck0', g:'ck', t:'Lắp ráp (cơ khí)', who:i.lr.who||i.gc.who, b:i.lr.dl||i.gc.dl});
       st = st.concat(L);
       if (i && !has(['tien']) && (gj.length || /tiện|phay|bào/i.test((i.gc.loai||[]).join(' ')))) st.push({id:'tien0', g:'tien', t:gj.length ? gj.length+' tờ gia công trong đơn' : 'Gia công', x:(rw.tien||{}).x});
-      if (i && !L.length) st.push({id:'lr0', g:'lr', t:'Lắp ráp', who:i.lr.who, b:i.lr.dl, x:(rw.lr||{}).st==='xong'});
       st = st.map(function(s){
-        var d = !!(s.x || out || (fin && s.g!=='lr') || (fin && !s.b && (rw.gc||{}).st!=='xong') || (s.g==='tien' && gAll));
+        var d = !!(s.x || out || fin || (s.g==='tien' && gAll));
         return {id:s.id, g:s.g, t:s.t, who:s.who||'', a:s.a||s.b||'', b:s.b||'', done:d, man:!!(s.x || (s.g==='tien' && gAll)), xa:s.xa||'', key:key, item:name, no:no,
           lock: s.id!=='tk' && !!i && !i.tk.ok, late: !d && s.b && s.b<today ? ltDiff(today, s.b) : 0};
       });
@@ -158,7 +157,7 @@ module.exports = function (d) {
     var st = r.steps.filter(function(s){ return c[2].indexOf(s.g)>=0; }), left = st.filter(function(s){ return !s.done; }), who = {};
     left.forEach(function(s){ if (s.who) who[s.who] = 1; });
     var n = st.length, k = n-left.length; if (c[0]==='tien' && left.length && r.gx){ n = r.gn; k = r.gx; }
-    return {st:st, done:!left.length, auto:c[0]==='tien' && !left.length && !r.out && st.some(function(s){ return !s.man; }), late:Math.max.apply(null, [0].concat(left.map(function(s){ return s.late; }))), dl:left.map(function(s){ return s.b; }).filter(Boolean).sort()[0]||'', who:Object.keys(who).join(', '), n:n, k:k};
+    return {st:st, done:!left.length, auto:(c[0]==='tien' || c[0]==='laser') && !left.length && !r.out && st.some(function(s){ return !s.man; }), late:Math.max.apply(null, [0].concat(left.map(function(s){ return s.late; }))), dl:left.map(function(s){ return s.b; }).filter(Boolean).sort()[0]||'', who:Object.keys(who).join(', '), n:n, k:k};
   }
   const ck = function (o) { return o.dept !== 'dien' && !o.shop; };
   function khau(o) { // moi hang muc: cac khau chua xong, han, nguoi, tre
@@ -264,7 +263,7 @@ module.exports = function (d) {
     { name: 'liet_ke_don', description: 'Liệt kê đơn theo tình trạng hoặc khoảng ngày giao. Dùng cho: đơn trễ, đơn sắp giao, đơn sản xuất xong chờ giao, đơn tạm hoãn, đếm đơn.', input_schema: S({ tinh_trang: e(['chua_giao', 'dang_lam', 'tre', 'xong_cho_giao', 'tam_hoan', 'da_giao', 'tat_ca'], 'chua_giao gồm dang_lam và xong_cho_giao'), bo_phan: e(['tat_ca', 'cokhi', 'dien']), giao_tu: s('YYYY-MM-DD'), giao_den: s('YYYY-MM-DD') }, ['tinh_trang']) },
     { name: 'tra_vat_tu', description: 'Tra vật tư trong đơn: vật tư nào chưa về, đã về chưa, của nhà cung cấp nào, ngày cần. Bỏ trống "don" thì tra mọi đơn đang làm. Hỏi một món của một đơn: điền cả "tim" và "don".', input_schema: S({ tim: s('tên hoặc quy cách, ví dụ "xích líp trục fi 65", "băng tải B1200"'), don: s('mã đơn'), tinh_trang: e(['chua_ve', 'da_ve', 'tat_ca']), ncc: s('nhà cung cấp'), can_tu: s('ngày cần từ YYYY-MM-DD'), can_den: s('ngày cần đến YYYY-MM-DD'), bo_phan: e(['tat_ca', 'cokhi', 'dien']), ca_don_da_giao: b('tìm cả trong đơn đã giao, tạm hoãn, chờ giao') }) },
     { name: 'tra_kho', description: 'Tra tồn kho (số liệu MISA) theo tên hoặc mã hàng. Số "còn dùng được" đã trừ phần giữ cho đơn chưa giao.', input_schema: S({ tim: s('một món mỗi lần, ví dụ "UCP212"') }, ['tim']) },
-    { name: 'tra_viec', description: 'Tra việc đang mở theo người, theo đơn, quá hạn, chưa có người: việc nhỏ và từng khâu trong bảng Tiến độ cơ khí (thiết kế, cắt laser, hàn, phay tiện, lắp ráp), việc phân công, tờ gia công. Dùng cho "đơn X trễ việc gì", "ai làm", "hôm nay làm gì".', input_schema: S({ nguoi: s('tên người, hoặc "chua_co"'), don: s('mã đơn'), qua_han: b('chỉ việc quá hạn'), ca_viec_xong: b('kể cả việc đã xong') }) },
+    { name: 'tra_viec', description: 'Tra việc đang mở theo người, theo đơn, quá hạn, chưa có người: việc nhỏ và từng khâu trong bảng Tiến độ cơ khí (thiết kế, cắt laser, gia công = phay bào tiện, lắp ráp cơ khí = hàn + ráp + hoàn thiện), việc phân công, tờ gia công. Dùng cho "đơn X trễ việc gì", "ai làm", "hôm nay làm gì".', input_schema: S({ nguoi: s('tên người, hoặc "chua_co"'), don: s('mã đơn'), qua_han: b('chỉ việc quá hạn'), ca_viec_xong: b('kể cả việc đã xong') }) },
     { name: 'tra_phieu', description: 'Tra phiếu đề nghị mua, hoặc yêu cầu mua / xuất gửi kho qua Zalo.', input_schema: S({ loai: e(['de_nghi_mua', 'yeu_cau_kho']), tim: s('mã phiếu, mã đơn hoặc tên hàng; bỏ trống là mới nhất') }, ['loai']) }
   ];
   const RULES = `Bạn là trợ lý của Nhà máy Phương Quân (cơ khí và điện), trả lời anh Quốc (chủ) và nhân viên trên web quản lý sản xuất.
@@ -303,7 +302,7 @@ CÁCH DÙNG WEB
 - Xuất Excel hoặc in vật tư: mở đơn, mục Vật tư, bấm "Xuất Excel" hoặc "In danh sách". Nhiều đơn: vào "Vật tư cần mua" rồi bấm nút đó. Đang lọc thì chỉ ra các dòng đang hiện.
 - Lập phiếu mua: "Đề nghị mua", tích dòng cần mua, bấm "In phiếu".
 - Đổi ngày giao: "Công việc hiện tại", bấm "Đổi lịch". Tạm hoãn: "Kế hoạch", bấm "Tạm hoãn"; làm lại thì bấm "Tiếp tục".
-- Xem và tích việc: trang "Kế hoạch" chia mục Giao hàng, Thiết kế, Cơ khí, Gia công, Lắp ráp, Lịch tháng; tích ô vuông là xong, bấm nhầm có nút "Hoàn tác". Thiết kế xong khi nạp bản vẽ. Cơ khí xong là hạng mục Sản xuất xong. Bảng lịch của đơn: trang "Tiến độ cơ khí".
+- Xem và tích việc: menu trái, nhóm Kế hoạch có các mục Kế hoạch, Thiết kế, Cắt laser, Gia công (phay bào tiện), Lắp ráp (cơ khí); tích ô vuông là xong, bấm nhầm có nút "Hoàn tác". Thiết kế xong khi nạp bản vẽ. Lắp ráp xong là hạng mục Sản xuất xong. Bảng lịch của đơn: trang "Tiến độ cơ khí".
 - Tồn kho: mục "Kho". Đề ứng, hoàn ứng: nút "Hoàn ứng".
 - Phân quyền, người dùng, lịch sử chỉnh sửa: bấm tên mình ở góc trên, chỉ chủ có.
 - Hỏi cách dùng mà không có ở trên: nói thật là chưa có hướng dẫn, đừng đoán nút.`;
