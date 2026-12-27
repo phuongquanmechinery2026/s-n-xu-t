@@ -2197,7 +2197,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-27c-to-gia-cong';
+  var BUILD_ID = '2026-12-27d-bao-cao-theo-muc';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -3823,7 +3823,7 @@
     }).join('');
     var body = rows ? '<div class="tdwrap"><table class="tdall'+(cols.length>1?'':' one')+'"><thead><tr><th>Đơn hàng</th>'+cols.map(function(s){ return '<th>'+s[1]+'</th>'; }).join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'
       : '<div class="empty-note">Không có đơn nào khớp bộ lọc.</div>';
-    return '<div class="panel tdck"><div class="panel-head"><h2>Tiến độ cơ khí tại xưởng</h2></div><div class="panel-body">'+tkPanel()+ptPanel()+chips+tdckGcSum(f)+
+    return '<div class="panel tdck"><div class="panel-head"><h2>Tiến độ cơ khí tại xưởng</h2></div><div class="panel-body">'+chips+tdckGcSum(f)+
       '<p class="tdnote"><b>Có bản vẽ mới được gia công, lắp ráp.</b> Bấm mã đơn để mở hoặc thu gọn. Vàng = đang làm, xanh = xong, ô nét đứt = chờ bản vẽ.</p>'+body+'</div></div>';
   }
   function tdckNoWho(f){ return f==='vt' || f==='gc' || f==='lr'; }
@@ -6000,7 +6000,7 @@
   function renderPlan(){
     STATE.kpTab = KP_V[STATE.view] || '';
     var ck = STATE.dept==='cokhi', c = ck && TV_C.filter(function(x){ return x[0]===STATE.kpTab; })[0];
-    return (c ? '<h2 class="kp-tt">'+c[1]+' <span>'+kpData(c).reduce(function(n,q){ return n+q.rows.length; }, 0)+' việc chưa xong</span></h2>'+kpHtml(c) : renderPlan0() + holdSection() + weekPanel());
+    return (c ? '<h2 class="kp-tt">'+c[1]+' <span>'+kpData(c).reduce(function(n,q){ return n+q.rows.length; }, 0)+' việc chưa xong</span></h2>'+(c[0]==='tk' ? tkPanel() : c[0]==='tien' ? ptPanel() : '')+kpHtml(c) : renderPlan0() + holdSection() + weekPanel());
   }
   function renderPlan0(){
     var act = activeOrders().filter(function(o){ return !o.shop && rollupStatus(o)!=='ĐÃ GIAO' && !isPaused(o); });
@@ -12778,7 +12778,7 @@
   var PZ = {d:null, busy:false};
   function ptLoad(){ if (PZ.busy) return; PZ.busy = true; auApi('/api/zalo/remind/xuong').then(function(j){ PZ.busy = false; PZ.d = j && j.ok && j.pt ? j : {err:(j&&j.error)||'Không tải được'}; try { renderAll(); } catch(e){} }, function(){ PZ.busy = false; PZ.d = {err:'Không tải được'}; }); }
   function ptPanel(){
-    if (!(window.NMSX_AUTH && window.NMSX_AUTH.on) || !auOwner()) return '';
+    if (!auBc()) return '';
     if (!PZ.d){ ptLoad(); return ''; }
     var y = PZ.d, c = y.pt || {}, chats = y.tkChats || [], cur = c.chatId || '';
     var opts = '<option value="">— chọn nhóm Zalo Phay tiện —</option>'+chats.map(function(h){ return '<option value="'+esc(h.id)+'"'+(h.id===cur?' selected':'')+'>'+esc((h.type==='GROUP'?'Nhóm Zalo':'Chat riêng')+' · tin gần nhất của '+(h.last||'?')+' · …'+String(h.id).slice(-5))+'</option>'; }).join('');
@@ -12786,14 +12786,14 @@
     return '<div id="pzBox" style="border:1px solid var(--border,#dde1dd);border-radius:10px;padding:10px 14px;margin:0 0 12px;"><div style="font-weight:700;margin-bottom:4px;">🤖 Bot 3 — báo cáo nhắc việc Phay tiện</div>'+
       '<div class="pqd-cap" style="margin-bottom:8px;">'+st+(c.lastDate ? ' · lần gửi gần nhất '+esc(c.lastDate) : '')+(c.lastError ? '<br><span style="color:var(--bad,#c0362c);">Lỗi lần trước: '+esc(c.lastError)+'</span>' : '')+
       '<br>Hiện có <b>'+(c.items||0)+' tờ gia công chưa xong</b> ở '+(c.orders||0)+' đơn.'+
-      '<br><i>Nguồn số liệu:</i> tờ GC (mã tờ, tên chi tiết, Phay/Tiện, thợ, tình trạng) lấy từ bản vẽ PDF đã nạp trong tab TD của từng đơn; hạn gia công lấy từ bảng Tiến độ cơ khí; ngày xuất lấy từ lịch giao của đơn. Đơn đã giao hoặc tạm hoãn không hiện.'+(chats.length ? '' : '<br><b>Chưa thấy nhóm nào:</b> vào nhóm Zalo Phay tiện, tag bot 3 một lần rồi bấm "Tải lại".')+'</div>'+
-      '<div class="pqd-bar" style="padding:0;flex-wrap:wrap;gap:10px;"><select id="pzChat" class="pqd-inp" style="width:auto;max-width:100%;">'+opts+'</select>'+
+      '<br><i>Nguồn số liệu:</i> tờ GC (mã tờ, tên chi tiết, Phay/Tiện, thợ, tình trạng) lấy từ bản vẽ PDF đã nạp trong tab TD của từng đơn; hạn gia công lấy từ bảng Tiến độ cơ khí; ngày xuất lấy từ lịch giao của đơn. Đơn đã giao hoặc tạm hoãn không hiện.'+(chats.length || !auOwner() ? '' : '<br><b>Chưa thấy nhóm nào:</b> vào nhóm Zalo Phay tiện, tag bot 3 một lần rồi bấm "Tải lại".')+'</div>'+
+      (!auOwner() ? '<div class="pqd-bar" style="padding:0;"><button class="btn btn-sm" id="pzPrev" type="button">Xem trước (chữ + ảnh)</button>' : '<div class="pqd-bar" style="padding:0;flex-wrap:wrap;gap:10px;"><select id="pzChat" class="pqd-inp" style="width:auto;max-width:100%;">'+opts+'</select>'+
       '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="pzOn"'+(c.on?' checked':'')+'> Tự gửi 7:30 sáng thứ Hai</label>'+
-      '<button class="btn btn-primary btn-sm" id="pzSave" type="button">Lưu</button><button class="btn btn-sm" id="pzPrev" type="button">Xem trước (chữ + ảnh)</button><button class="btn btn-sm" id="pzReload" type="button">Tải lại</button><button class="btn btn-sm" id="pzNow" type="button">Gửi thử vào nhóm</button></div><div class="pqd-cap" id="pzMsg" style="min-height:18px;margin-top:6px;"></div></div>';
+      '<button class="btn btn-primary btn-sm" id="pzSave" type="button">Lưu</button><button class="btn btn-sm" id="pzPrev" type="button">Xem trước (chữ + ảnh)</button><button class="btn btn-sm" id="pzReload" type="button">Tải lại</button><button class="btn btn-sm" id="pzNow" type="button">Gửi thử vào nhóm</button>')+'</div><div class="pqd-cap" id="pzMsg" style="min-height:18px;margin-top:6px;"></div></div>';
   }
   /* 21e: BAO CAO THIET KE co khi (bot 3 -> nhom Thiet ke) — du nut nhu Phay tien: chon nhom, bat/tat, xem truoc, gui thu */
   function tkPanel(){
-    if (!(window.NMSX_AUTH && window.NMSX_AUTH.on) || !auOwner()) return '';
+    if (!auBc()) return '';
     if (!PZ.d){ ptLoad(); return ''; }
     var y = PZ.d, c = y.tk || {}, chats = y.tkChats || [], cur = c.chatId || '';
     var has = chats.some(function(h){ return h.id===cur; });
@@ -12803,15 +12803,15 @@
       '<div class="pqd-cap" style="margin-bottom:8px;">'+st+(c.lastDate ? ' · lần gửi gần nhất '+esc(c.lastDate) : '')+(c.lastError ? '<br><span style="color:var(--bad,#c0362c);">Lỗi lần trước: '+esc(c.lastError)+'</span>' : '')+
       '<br>Hiện có <b>'+(c.items||0)+' hạng mục chưa có bản vẽ</b> ở '+(c.orders||0)+' đơn.'+
       '<br><i>Nguồn số liệu:</i> "Có bản vẽ" tính giống cột Bản vẽ trong tab TD (có file bản vẽ hoặc đã tích Có); người vẽ và hạn vẽ lấy từ bảng Tiến độ cơ khí. Đơn đã giao hoặc tạm hoãn không hiện.</div>'+
-      '<div class="pqd-bar" style="padding:0;flex-wrap:wrap;gap:10px;"><select id="tkChat" class="pqd-inp" style="width:auto;max-width:100%;">'+opts+'</select>'+
+      (!auOwner() ? '<div class="pqd-bar" style="padding:0;"><button class="btn btn-sm" id="tkPrev" type="button">Xem trước (chữ + ảnh)</button>' : '<div class="pqd-bar" style="padding:0;flex-wrap:wrap;gap:10px;"><select id="tkChat" class="pqd-inp" style="width:auto;max-width:100%;">'+opts+'</select>'+
       '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="tkOn"'+(c.on?' checked':'')+'> Tự gửi 7:30 sáng thứ Hai</label>'+
-      '<button class="btn btn-primary btn-sm" id="tkSave" type="button">Lưu</button><button class="btn btn-sm" id="tkPrev" type="button">Xem trước (chữ + ảnh)</button><button class="btn btn-sm" id="tkReload" type="button">Tải lại</button><button class="btn btn-sm" id="tkNow" type="button">Gửi thử vào nhóm</button></div><div class="pqd-cap" id="tkMsg" style="min-height:18px;margin-top:6px;"></div></div>';
+      '<button class="btn btn-primary btn-sm" id="tkSave" type="button">Lưu</button><button class="btn btn-sm" id="tkPrev" type="button">Xem trước (chữ + ảnh)</button><button class="btn btn-sm" id="tkReload" type="button">Tải lại</button><button class="btn btn-sm" id="tkNow" type="button">Gửi thử vào nhóm</button>')+'</div><div class="pqd-cap" id="tkMsg" style="min-height:18px;margin-top:6px;"></div></div>';
   }
   document.addEventListener('click', function(e){
     var b = e.target.closest ? e.target.closest('#tkSave,#tkPrev,#tkNow,#tkReload') : null; if (!b) return;
     var $ = function(id){ return document.getElementById(id); };
     var msg = function(t, bad){ var m = $('tkMsg'); if (m){ m.style.color = bad ? 'var(--bad,#c0362c)' : 'var(--good,#1f8a4c)'; m.textContent = t; } };
-    var body = {kind:'tk', on:$('tkOn').checked, chatId:$('tkChat').value};
+    var body = {kind:'tk', on:!!($('tkOn')||{}).checked, chatId:($('tkChat')||{}).value||''};
     if (b.id==='tkReload'){ PZ.d = null; return ptLoad(); }
     if (b.id==='tkPrev'){
       msg('Đang lập báo cáo…');
@@ -12838,7 +12838,7 @@
     var b = e.target.closest ? e.target.closest('#pzSave,#pzPrev,#pzNow,#pzReload') : null; if (!b) return;
     var $ = function(id){ return document.getElementById(id); };
     var msg = function(t, bad){ var m = $('pzMsg'); if (m){ m.style.color = bad ? 'var(--bad,#c0362c)' : 'var(--good,#1f8a4c)'; m.textContent = t; } };
-    var body = {kind:'pt', on:$('pzOn').checked, chatId:$('pzChat').value};
+    var body = {kind:'pt', on:!!($('pzOn')||{}).checked, chatId:($('pzChat')||{}).value||''};
     if (b.id==='pzReload'){ PZ.d = null; return ptLoad(); }
     if (b.id==='pzPrev'){
       msg('Đang lập báo cáo…');
@@ -14970,6 +14970,8 @@
   /* ===== 08d: tài khoản đăng nhập, quản lý người dùng, lịch sử chỉnh sửa (chỉ bản web có đăng nhập) ===== */
   function auOn(){ return !!(window.NMSX_AUTH && window.NMSX_AUTH.on && window.NMSX_AUTH.user); }
   function auOwner(){ return auOn() && window.NMSX_AUTH.user.role === 'owner'; }
+  // 27/12: bảng báo cáo tiến độ chỉ anh Quốc (chủ) và Phan Duy Phương thấy; Phương chỉ xem, không bật/tắt, không gửi. Máy chủ (zalo.js) chặn cùng luật
+  function auBc(){ return auOwner() || (auOn() && window.NMSX_AUTH.user.username === 'dphuong'); }
   function auApi(path, opt){
     return fetch(path, opt||{}).then(function(r){ return r.json().catch(function(){ return {ok:false, error:'Lỗi máy chủ (HTTP '+r.status+')'}; }); })
       .catch(function(){ return {ok:false, error:'Không kết nối được máy chủ.'}; });
@@ -16381,15 +16383,15 @@ function stockMatch(name, spec, rows) {
   })();
   /* ===== 08y: BÁO CÁO TUẦN — bảng cài đặt (chỉ chủ, bản web) ở cuối trang Kế hoạch: chọn nhóm Zalo, bật/tắt, xem trước, gửi thử ===== */
   function weekPanel(){
-    if (!(window.NMSX_AUTH && window.NMSX_AUTH.on) || !auOwner()) return '';
-    if (!HM.d) return '';
+    if (!auBc()) return '';
+    if (!HM.d){ if (!auOwner()) holdLoad(); return ''; }
     var d = HM.d, w = d.week || {}, chats = d.chats || [], cur = w.chatId || '';
     var opts = '<option value="">— chọn nhóm Zalo nhận báo cáo —</option>'+chats.map(function(c){ return '<option value="'+esc(c.id)+'"'+(c.id===cur?' selected':'')+'>'+esc(c.name ? ('✅ '+c.name+' · …'+String(c.id).slice(-5)) : ((c.type==='GROUP'?'Nhóm Zalo':'Chat riêng')+' · tin gần nhất của '+(c.last||'?')+' · …'+String(c.id).slice(-5)))+'</option>'; }).join('');
     return '<div class="panel" style="margin-top:14px;padding:12px 14px;"><div class="panel-head" style="padding:0 0 8px;border:none;"><h2>📊 Báo cáo tuần — đăng nhóm Zalo 7:30 sáng thứ Hai</h2></div>'+
       '<div class="pqd-cap" style="margin-bottom:8px;">'+(w.on ? '<b style="color:var(--good,#1f8a4c);">ĐANG BẬT</b> — ' : '<b>ĐANG TẮT</b> — ')+'mỗi sáng thứ Hai 7:30 bot tự lấy dữ liệu và đăng lên nhóm: <b>ảnh dashboard tiến độ</b> + <b>1 tin tóm tắt lịch thử máy &amp; xuất hàng</b> (Cơ khí + Điện gộp chung) cho các công trình đến hạn trong 2 tuần tới. Đơn đã giao và đơn tạm dừng không đưa vào; ngày giao lấy theo lịch đã chốt ở "Đổi lịch". Bot chỉ thấy nhóm đã có người nhắn tên bot ít nhất 1 lần.</div>'+
-      '<div class="pqd-bar" style="padding:0;flex-wrap:wrap;gap:10px;"><select id="wkChat" class="pqd-inp" style="width:auto;max-width:420px;">'+opts+'</select>'+
+      (!auOwner() ? '<div class="pqd-bar" style="padding:0;"><button class="btn btn-sm" id="wkPrev" type="button">Xem trước báo cáo</button>' : '<div class="pqd-bar" style="padding:0;flex-wrap:wrap;gap:10px;"><select id="wkChat" class="pqd-inp" style="width:auto;max-width:420px;">'+opts+'</select>'+
       '<label class="pqd-cap" style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="wkOn"'+(w.on?' checked':'')+'> Bật báo cáo tự động</label>'+
-      '<button class="btn btn-primary btn-sm" id="wkSave" type="button">Lưu</button><button class="btn btn-sm" id="wkPrev" type="button">Xem trước báo cáo</button><button class="btn btn-sm" id="wkNow" type="button">Gửi thử ngay</button></div><div class="pqd-cap" id="wkMsg" style="min-height:18px;margin-top:6px;">'+esc(HM.wmsg||'')+'</div></div>';
+      '<button class="btn btn-primary btn-sm" id="wkSave" type="button">Lưu</button><button class="btn btn-sm" id="wkPrev" type="button">Xem trước báo cáo</button><button class="btn btn-sm" id="wkNow" type="button">Gửi thử ngay</button>')+'</div><div class="pqd-cap" id="wkMsg" style="min-height:18px;margin-top:6px;">'+esc(HM.wmsg||'')+'</div></div>';
   }
   document.addEventListener('click', function(e){
     var b = e.target.closest ? e.target.closest('#wkSave,#wkPrev,#wkNow') : null; if (!b) return;

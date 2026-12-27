@@ -296,6 +296,9 @@ module.exports = function (ctx) {
     if (ctx.authOn && ctx.authOn()) { const c1 = aiCfg(); return !!c1.ownerHash && pinOk(String(req.headers['x-owner-pin'] || '')); }
     const c = aiCfg(); if (!c.ownerHash) return true; return pinOk(String(req.headers['x-owner-pin'] || ''));
   }
+  // 27/12: bang bao cao tien do: chu + Phan Duy Phuong (chi XEM; khong bat/tat, khong doi nhom, khong gui)
+  function bcView(req) { const as = authSession(req); return !!as && as.username === 'dphuong'; }
+  const BC_GET = ['/api/zalo/remind', '/api/zalo/remind/xuong', '/api/zalo/remind/xuong/chart.png', '/api/zalo/remind/xuong/pt.png', '/api/zalo/remind/week/preview', '/api/zalo/remind/week/preview.png'];
   function identOfReq(req) {
     const as = authSession(req);
     if (as) return { key: 'w:' + (stripD(as.name).replace(/[^a-z0-9]/g, '') || 'khach'), name: as.name };
@@ -1710,7 +1713,7 @@ module.exports = function (ctx) {
     }
     if (p === '/api/zalo/remind/xuong/chart.png' && method === 'GET') {
       const c0 = aiCfg();
-      if (!((c0.ownerHash || (ctx.authOn && ctx.authOn())) && ownerMode(req))) { ctx.sendJson(res, 403, { ok: false }); return true; }
+      if (!((c0.ownerHash || (ctx.authOn && ctx.authOn())) && (ownerMode(req) || bcView(req)))) { ctx.sendJson(res, 403, { ok: false }); return true; }
       try { const png = tkChart(nextMon()); if (png) ctx.sendBytes(res, 200, 'image/png', png); else ctx.sendJson(res, 404, { ok: false, error: 'khong co muc cho thiet ke' }); } catch (e) { ctx.sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }); }
       return true;
     }
@@ -1721,7 +1724,7 @@ module.exports = function (ctx) {
     }
     if (p === '/api/zalo/remind/xuong/pt.png' && method === 'GET') {
       const c0 = aiCfg();
-      if (!((c0.ownerHash || (ctx.authOn && ctx.authOn())) && ownerMode(req))) { ctx.sendJson(res, 403, { ok: false }); return true; }
+      if (!((c0.ownerHash || (ctx.authOn && ctx.authOn())) && (ownerMode(req) || bcView(req)))) { ctx.sendJson(res, 403, { ok: false }); return true; }
       try { const png = ptChart(nextMon()); if (png) ctx.sendBytes(res, 200, 'image/png', png); else ctx.sendJson(res, 404, { ok: false, error: 'khong co to GC chua xong' }); } catch (e) { ctx.sendJson(res, 500, { ok: false, error: String((e && e.message) || e) }); }
       return true;
     }
@@ -1750,7 +1753,13 @@ module.exports = function (ctx) {
     // ---- Nhac viec tu dong (chi chu): /api/zalo/remind (GET xem, POST luu), /api/zalo/remind/now (POST gui thu ngay) ----
     if (p.indexOf('/api/zalo/remind') === 0) {
       const c = aiCfg();
-      if (!((c.ownerHash || (ctx.authOn && ctx.authOn())) && ownerMode(req))) { ctx.sendJson(res, 403, { ok: false, error: 'Chỉ chủ mới dùng được nhắc việc' }); return true; }
+      const isOwn = (c.ownerHash || (ctx.authOn && ctx.authOn())) && ownerMode(req), bcV = !isOwn && method === 'GET' && bcView(req) && BC_GET.indexOf(p) >= 0;
+      if (!isOwn && !bcV) { ctx.sendJson(res, 403, { ok: false, error: 'Chỉ chủ mới dùng được nhắc việc' }); return true; }
+      if (bcV && p === '/api/zalo/remind') { const w = remindCfg().week || {}; ctx.sendJson(res, 200, { ok: true, week: { on: !!w.on, lastDate: String(w.lastDate || '') } }); return true; }
+      if (bcV && p === '/api/zalo/remind/xuong') {   // nguoi chi xem: khong tra danh sach nhom, ma nhom, ma anh
+        const o2 = { ok: true, tkToken: !!cfg3().token }; ['tk', 'pt'].forEach(function (k) { const x = xuongCfg(k), B = xuongText(k, nextMon()); o2[k] = { on: x.on, lastDate: x.lastDate, lastError: x.lastError, parts: xuongParts(k, B, nextMon()), orders: B.orders, items: B.items }; });
+        ctx.sendJson(res, 200, o2); return true;
+      }
       if (p === '/api/zalo/remind/dien' && method === 'GET') { ctx.sendJson(res, 200, Object.assign({ ok: true }, dienStatus())); return true; }
       if (p === '/api/zalo/remind/dien/preview' && method === 'GET') { try { const B = dienBuild(nextMon()); ctx.sendJson(res, 200, { ok: true, parts: reportChunks(DIEN_TAG + B.text), count: B.D.P.length, base: B.D.base }); } catch (e) { ctx.sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); } return true; }
       if (p === '/api/zalo/remind/dien' && method === 'POST') { let b = {}; try { b = JSON.parse((await ctx.readBody(req)) || '{}'); } catch (e) {} try { ctx.sendJson(res, 200, Object.assign({ ok: true }, dienSet(b.on, b.chatId))); } catch (e) { ctx.sendJson(res, 400, { ok: false, error: String((e && e.message) || e) }); } return true; }
