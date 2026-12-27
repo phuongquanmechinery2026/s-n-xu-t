@@ -84,7 +84,7 @@ module.exports = function (d) {
   /* Chep nguyen tu app.html: tien do tung khau (bang Tien do co khi / Ke hoach) */
   const pqxToday = function () { return d.today(); };
   var TV_G = [['tk','Thiết kế','#7F77DD'],['laser','Cắt laser','#D85A30'],['tien','Phay tiện','#1D9E75'],['ck','Hàn','#378ADD'],['lr','Lắp ráp','#2e9a5a']];
-  var TV_C = [['tk','Thiết kế',['tk']],['ck','Cơ khí',['laser','ck']],['tien','Phay bào tiện',['tien']],['lr','Lắp ráp',['lr']]];   // cột tích
+  var TV_C = [['tk','Thiết kế',['tk']],['ck','Cơ khí',['laser','ck']],['tien','Gia công',['tien']],['lr','Lắp ráp',['lr']]];   // cột tích
   var TV_SOON = 7;
   function ltD(x){ return new Date(x+'T00:00:00Z'); }
   function ltDiff(a,b){ return Math.round((ltD(a)-ltD(b))/864e5); }
@@ -141,7 +141,7 @@ module.exports = function (d) {
       var gAll = gj.length>0 && gj.every(function(j){ return gcRes(j)==='xong'; }), st = i ? [{id:'tk', g:'tk', t:'Thiết kế', who:i.tk.who, a:(rw.tk||{}).a||'', b:i.tk.dl, x:i.tk.ok}] : [];
       if (i && !has(['laser','ck'])) st.push({id:'ck0', g:'ck', t:'Cơ khí', who:i.gc.who, b:i.gc.dl});
       st = st.concat(L);
-      if (i && !has(['tien']) && (gj.length || /tiện|phay|bào/i.test((i.gc.loai||[]).join(' ')))) st.push({id:'tien0', g:'tien', t:gj.length ? gj.length+' tờ gia công trong đơn' : 'Phay bào tiện', x:(rw.tien||{}).x});
+      if (i && !has(['tien']) && (gj.length || /tiện|phay|bào/i.test((i.gc.loai||[]).join(' ')))) st.push({id:'tien0', g:'tien', t:gj.length ? gj.length+' tờ gia công trong đơn' : 'Gia công', x:(rw.tien||{}).x});
       if (i && !L.length) st.push({id:'lr0', g:'lr', t:'Lắp ráp', who:i.lr.who, b:i.lr.dl, x:(rw.lr||{}).st==='xong'});
       st = st.map(function(s){
         var d = !!(s.x || out || (fin && s.g!=='lr') || (fin && !s.b && (rw.gc||{}).st!=='xong') || (s.g==='tien' && gAll));
@@ -303,7 +303,7 @@ CÁCH DÙNG WEB
 - Xuất Excel hoặc in vật tư: mở đơn, mục Vật tư, bấm "Xuất Excel" hoặc "In danh sách". Nhiều đơn: vào "Vật tư cần mua" rồi bấm nút đó. Đang lọc thì chỉ ra các dòng đang hiện.
 - Lập phiếu mua: "Đề nghị mua", tích dòng cần mua, bấm "In phiếu".
 - Đổi ngày giao: "Công việc hiện tại", bấm "Đổi lịch". Tạm hoãn: "Kế hoạch", bấm "Tạm hoãn"; làm lại thì bấm "Tiếp tục".
-- Xem và tích việc: trang "Kế hoạch" chia mục Giao hàng, Thiết kế, Cơ khí, Phay bào tiện, Lắp ráp, Lịch tháng; tích ô vuông là xong, bấm nhầm có nút "Hoàn tác". Thiết kế xong khi nạp bản vẽ. Cơ khí xong là hạng mục Sản xuất xong. Bảng lịch của đơn: trang "Tiến độ cơ khí".
+- Xem và tích việc: trang "Kế hoạch" chia mục Giao hàng, Thiết kế, Cơ khí, Gia công, Lắp ráp, Lịch tháng; tích ô vuông là xong, bấm nhầm có nút "Hoàn tác". Thiết kế xong khi nạp bản vẽ. Cơ khí xong là hạng mục Sản xuất xong. Bảng lịch của đơn: trang "Tiến độ cơ khí".
 - Tồn kho: mục "Kho". Đề ứng, hoàn ứng: nút "Hoàn ứng".
 - Phân quyền, người dùng, lịch sử chỉnh sửa: bấm tên mình ở góc trên, chỉ chủ có.
 - Hỏi cách dùng mà không có ở trên: nói thật là chưa có hướng dẫn, đừng đoán nút.`;
