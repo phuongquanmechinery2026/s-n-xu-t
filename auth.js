@@ -383,7 +383,7 @@ module.exports = function (ctx) {
         const tag = kind + ' "' + cur + '"', hit = []; let older = '';
         readable(e.ch).forEach(function (l) {
           if (l.indexOf(tag + ': ') === 0) {
-            const t = l.slice(tag.length + 2); if (want(t)) hit.push(t);
+            const t = plainLine(l.slice(tag.length + 2)); if (!techLine(t) && want(t)) hit.push(t);
             const m = /^Tên: (.+) → /.exec(t); if (m && m[1] !== '(trống)') older = m[1].replace(/…$/, '');
           } else if (l.indexOf('Thêm ' + tag) === 0) hit.push('Thêm dòng' + l.slice(('Thêm ' + tag).length));
           else if (l.indexOf('Xóa ' + tag) === 0) hit.push('Xóa dòng');
@@ -397,6 +397,9 @@ module.exports = function (ctx) {
     }
     return { items: out, more: more };
   }
+  // bo dong ky thuat, doi chu cho de hieu
+  function techLine(t) { return /^(Thêm |Xóa )?[a-z][A-Za-z]* "/.test(t) || /^(Hạng mục ".*?": )?[a-z][A-Za-z]*(: | đã thay đổi$)/.test(t); }
+  function plainLine(t) { return t.replace(/priDate(?=: | đã thay đổi$)/, 'Ngày giao riêng').replace(/^(Thêm |Xóa )?Hạng mục "\?"/, '$1Hạng mục (chưa đặt tên)'); }
   // lich su ca don (trang Don hang): own = truong cua don, item = truong cua hang muc; '*' = tat ca
   function orderHistory(id, own, item, max) {
     const out = [], files = auditFiles(), mark = '"id":' + JSON.stringify(String(id)); let more = false;
@@ -408,7 +411,8 @@ module.exports = function (ctx) {
         if (!lines[i] || lines[i].indexOf(mark) < 0) continue;
         let e; try { e = JSON.parse(lines[i]); } catch (er) { continue; }
         if (e.c !== 'orders' || e.id !== String(id)) continue;
-        const hit = e.op === 'tạo' ? ['Tạo đơn'] : readable(e.ch).filter(function (l) {
+        const hit = e.op === 'tạo' ? ['Tạo đơn'] : readable(e.ch).map(plainLine).filter(function (l) {
+          if (techLine(l)) return false;
           if (/^(Thêm |Xóa )?(VT|Dòng|Tiến độ) "/.test(l) || /^(tdx|gcJobs|bvMap|sched|gridx) đã thay đổi$/.test(l)) return false;
           const m = /^Hạng mục ".*?": (.+)$/.exec(l); if (m) return has(item, m[1]);
           if (/^(Thêm|Xóa) Hạng mục "/.test(l)) return item.indexOf('*') >= 0;
