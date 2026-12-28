@@ -358,7 +358,7 @@ module.exports = function (ctx) {
   }
 
   /* ---------- lich su 1 dong + nhat ky ngay (chi chu va vai Quan ly; chi doc khi co nguoi mo xem) ---------- */
-  function canHist(me) { return me.role === 'owner' || effective(users()[me.username]).roleId === 'quanly'; }
+  function canHist(me) { return me.role === 'owner'; }   // 28/12: anh Quoc: chi chu duoc xem lich su
   function auditFiles() { return fs.readdirSync(ctx.DATA_DIR).filter(function (f) { return /^audit-\d{4}-\d{2}\.jsonl$/.test(f); }).sort().reverse(); }
   function auditLines(f) { try { return fs.readFileSync(path.join(ctx.DATA_DIR, f), 'utf8').split('\n'); } catch (e) { return []; } }
   const AUTO_NAME = 'Tự động (đồng bộ / bot)';
@@ -368,7 +368,9 @@ module.exports = function (ctx) {
       .map(function (l) { return l.replace(/(^|": )(bv|vt): /, function (m, a, f) { return a + FIELD[f] + ': '; }); });
   }
   // cac thay doi GAN NHAT cua 1 dong vat tu / hang muc trong 1 don; lan theo ca lan doi ten
-  function rowHistory(id, kind, name, max) {
+  // fields: chi lay cac truong nay (trong = tat ca)
+  function rowHistory(id, kind, name, max, fields) {
+    const want = function (t) { return !fields || !fields.length || fields.some(function (f) { return t.indexOf(f + ': ') === 0 || t === f + ' đã thay đổi'; }); };
     const out = []; let cur = String(name || '').slice(0, 40), more = false;
     const files = auditFiles(), mark = '"id":' + JSON.stringify(String(id));
     if (!id || !cur) return { items: out, more: more };
@@ -381,7 +383,7 @@ module.exports = function (ctx) {
         const tag = kind + ' "' + cur + '"', hit = []; let older = '';
         readable(e.ch).forEach(function (l) {
           if (l.indexOf(tag + ': ') === 0) {
-            const t = l.slice(tag.length + 2); hit.push(t);
+            const t = l.slice(tag.length + 2); if (want(t)) hit.push(t);
             const m = /^Tên: (.+) → /.exec(t); if (m && m[1] !== '(trống)') older = m[1].replace(/…$/, '');
           } else if (l.indexOf('Thêm ' + tag) === 0) hit.push('Thêm dòng' + l.slice(('Thêm ' + tag).length));
           else if (l.indexOf('Xóa ' + tag) === 0) hit.push('Xóa dòng');
@@ -391,6 +393,28 @@ module.exports = function (ctx) {
           out.push({ t: e.t, n: e.n || AUTO_NAME, text: hit[k] });
         }
         if (older) cur = older.slice(0, 40);
+      }
+    }
+    return { items: out, more: more };
+  }
+  // lich su ca don (trang Don hang): own = truong cua don, item = truong cua hang muc; '*' = tat ca
+  function orderHistory(id, own, item, max) {
+    const out = [], files = auditFiles(), mark = '"id":' + JSON.stringify(String(id)); let more = false;
+    const has = function (L, t) { return L.some(function (f) { return f === '*' || t.indexOf(f + ': ') === 0 || t === f + ' đã thay đổi'; }); };
+    if (!id) return { items: out, more: more };
+    outer: for (let fi = 0; fi < files.length; fi++) {
+      const lines = auditLines(files[fi]);
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (!lines[i] || lines[i].indexOf(mark) < 0) continue;
+        let e; try { e = JSON.parse(lines[i]); } catch (er) { continue; }
+        if (e.c !== 'orders' || e.id !== String(id)) continue;
+        const hit = e.op === 'tạo' ? ['Tạo đơn'] : readable(e.ch).filter(function (l) {
+          if (/^(Thêm |Xóa )?(VT|Dòng|Tiến độ) "/.test(l) || /^(tdx|gcJobs|bvMap|sched|gridx) đã thay đổi$/.test(l)) return false;
+          const m = /^Hạng mục ".*?": (.+)$/.exec(l); if (m) return has(item, m[1]);
+          if (/^(Thêm|Xóa) Hạng mục "/.test(l)) return item.indexOf('*') >= 0;
+          return has(own, l);
+        });
+        for (let k = 0; k < hit.length; k++) { if (out.length >= max) { more = true; break outer; } out.push({ t: e.t, n: e.n || AUTO_NAME, text: hit[k] }); }
       }
     }
     return { items: out, more: more };
@@ -522,9 +546,9 @@ module.exports = function (ctx) {
     }
 
     if ((p === '/api/auth/rowhist' || p === '/api/auth/day') && method === 'GET') {
-      if (!canHist(me)) return err(res, 403, 'Chỉ vai Quản lý mới xem được lịch sử.');
+      if (!canHist(me)) return err(res, 403, 'Chỉ chủ nhà máy mới xem được lịch sử.');
       const g = function (k) { return String(u.searchParams.get(k) || ''); };
-      if (p === '/api/auth/rowhist') { const r = rowHistory(g('id'), g('kind') === 'item' ? 'Hạng mục' : 'VT', g('name'), 8); r.ok = true; return send(r); }
+      if (p === '/api/auth/rowhist') { const F = function (k) { return g(k).split('|').filter(Boolean).slice(0, 8); }; const r = g('kind') === 'order' ? orderHistory(g('id'), F('own'), F('f'), 20) : rowHistory(g('id'), g('kind') === 'item' ? 'Hạng mục' : 'VT', g('name'), 8, F('f')); r.ok = true; return send(r); }
       const date = /^\d{4}-\d{2}-\d{2}$/.test(g('date')) ? g('date') : vnDate();
       const r = dayReport(date, 30); r.ok = true; return send(r);
     }

@@ -2197,7 +2197,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-27d-bao-cao-theo-muc';
+  var BUILD_ID = '2026-12-28a-lich-su-don-hang';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -4423,7 +4423,7 @@
         });
         c += '</ul>';
       } else c += '<div class="m-note">Chưa có hạng mục.</div>';
-      c += '<footer><button class="btn btn-sm" data-goto-vt="'+esc(o.id)+'">Vật tư</button><button class="btn btn-sm" data-goto-td="'+esc(o.id)+'">Công việc</button><button class="btn btn-sm" data-edit-customer="'+esc(o.id)+'">Sửa</button>'+(showDone ? '<button class="btn btn-sm m-done" data-mark-order-done="'+esc(o.id)+'">✓ Hoàn tất đơn</button>' : '')+'</footer></article>';
+      c += '<footer><button class="btn btn-sm" data-goto-vt="'+esc(o.id)+'">Vật tư</button><button class="btn btn-sm" data-goto-td="'+esc(o.id)+'">Công việc</button><button class="btn btn-sm" data-edit-customer="'+esc(o.id)+'">Sửa</button>'+(canHist() ? '<button class="btn btn-sm" type="button" data-eh-all="'+esc(o.id)+'">🕘 Lịch sử</button>' : '')+(showDone ? '<button class="btn btn-sm m-done" data-mark-order-done="'+esc(o.id)+'">✓ Hoàn tất đơn</button>' : '')+'</footer></article>';
       return c;
     };
     grouped.coded.forEach(function(o){ h += card(o); });
@@ -4541,7 +4541,7 @@
     var _schedDone = false, _se = function(){ if (_schedDone || delivered) return false; _schedDone = true; return true; };
     var midColspan = esCols(7);
     flat.forEach(function(row, ridx){
-      html += '<tr'+(row.t==='item' && !delivered && isPriItem(row.it) ? ' class="pri-row"' : '')+'>';
+      html += '<tr data-eh="'+esc(o.id)+'"'+(row.t==='item' ? ' data-ehi="'+row.idx+'"' : '')+(row.t==='item' && !delivered && isPriItem(row.it) ? ' class="pri-row"' : '')+'>';
       if (!headerDone){
         html += '<td class="c-stt" rowspan="'+totalRows+'">'+stt+'</td>';
         html += '<td class="c-code" rowspan="'+totalRows+'">'+ (o.legacy
@@ -9222,7 +9222,7 @@
   });
 
   /* ---- BUILD 2026-12-02c: LỊCH SỬ 1 DÒNG (chuột phải) và NHẬT KÝ NGÀY — chủ + vai Quản lý; chỉ tải khi mở xem ---- */
-  function canHist(){ if (!auOn()) return false; var u = window.NMSX_AUTH.user; return u.role==='owner' || !!(u.perm && u.perm.roleId==='quanly'); }
+  function canHist(){ if (!auOn()) return false; var u = window.NMSX_AUTH.user; return u.role==='owner'; }
   function nkText(t){ return String(t||'').replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3/$2/$1'); }
   function nkHM(t){ var d = new Date(t + 7*3600000); return d.toISOString().slice(11,16); }
   function nkDM(t){ var s = new Date(t + 7*3600000).toISOString(); return s.slice(8,10)+'/'+s.slice(5,7)+' '+s.slice(11,16); }
@@ -9247,6 +9247,40 @@
       }).join('')+'</tbody></table>'+(j.more ? '<div class="pqd-cap" style="margin-top:6px;">Chỉ hiện '+j.items.length+' thay đổi gần nhất.</div>' : '');
     });
   }
+  /* ---- 28/12: LỊCH SỬ Ở TRANG ĐƠN HÀNG — chuột phải vào ô bất kỳ (giống VT, TD); điện thoại: nút Lịch sử trong thẻ đơn ---- */
+  // [lớp ô, tên cột, kiểu: i = theo hạng mục, o = theo cả đơn, d = lịch giao, trường của hạng mục, trường của đơn]
+  var EH_C = [['c-equip','Thiết bị / Hạng mục','i','Tên',''],['c-req','Yêu cầu','i','Yêu cầu',''],['c-ketqua','Kết quả','i','Trạng thái',''],['c-note','Ghi chú','i','Ghi chú',''],
+    ['c-code','Mã đơn','o','','Mã'],['c-customer','Thông tin khách hàng','o','','Khách hàng'],['c-pct','Tiến độ','o','Tích bản vẽ|Tích vật tư|Trạng thái',''],['c-date','Ngày giao','d'],['c-done','Hoàn tất','o','Trạng thái','']];
+  function ehText(t){ return nkText(t).replace(/(CHƯA SẢN XUẤT|ĐANG SẢN XUẤT|SẢN XUẤT XONG|GIA CÔNG NGOÀI|ĐÃ GIAO|TẠM HOÃN|THEO HỢP ĐỒNG|ƯU TIÊN)/g, function(m){ return STATUS_LABEL[m] || (m.charAt(0)+m.slice(1).toLowerCase()); }); }
+  function ehOpen(orderId, idx, c){
+    var o = STATE.orders[orderId]; if (!o) return;
+    var it = idx!==null && (o.items||[])[idx], name = it ? String(it.name||'').slice(0,40) : '', same = name ? o.items.filter(function(x){ return String(x.name||'').slice(0,40)===name; }).length : 0;
+    var bd = auModal('<h3 style="margin:0 0 2px;">🕘 Lịch sử'+(c ? ' cột '+esc(c[1]) : it ? ' dòng' : ' đơn')+(it ? ': '+esc(it.name||'(chưa có tên)') : '')+'</h3><div class="pqd-cap">Đơn '+esc(o.code||o.id)+'</div>'+
+      (same>1 ? '<div class="pqd-cap" style="color:var(--warn,#b45309);margin-top:4px;">Đơn này có '+same+' dòng cùng tên, lịch sử bên dưới gồm cả các dòng đó.</div>' : '')+
+      '<div id="ehBody" style="margin:12px 0;max-height:60vh;overflow:auto;">Đang tải…</div><div class="modal-actions"><button class="btn btn-ghost" id="ehX" type="button">Đóng</button></div>', false);
+    bd.querySelector('.modal').style.maxWidth = '640px'; bd.querySelector('#ehX').onclick = function(){ bd.remove(); };
+    var body = bd.querySelector('#ehBody');
+    if (it && !name){ body.textContent = 'Dòng chưa có tên nên chưa có lịch sử.'; return; }
+    auApi('/api/auth/rowhist?id='+encodeURIComponent(orderId)+(it ? '&kind=item&name='+encodeURIComponent(name) : '&kind=order&own='+encodeURIComponent(c ? c[4] : '*'))+'&f='+encodeURIComponent(c ? c[3] : it ? '' : '*')).then(function(j){
+      if (!j.ok){ body.textContent = j.error || 'Không tải được.'; return; }
+      if (!j.items.length){ body.innerHTML = '<div class="empty-note">Chưa ghi nhận thay đổi nào.</div>'; return; }
+      body.innerHTML = '<table class="mrp-table pqd-table eh-t" style="width:100%;"><tbody>'+j.items.map(function(x){ return '<tr><td class="pqd-cap" style="white-space:nowrap;vertical-align:top;">'+nkDM(x.t)+'</td><td style="vertical-align:top;"><b>'+esc(x.n)+'</b></td><td style="white-space:normal;">'+esc(ehText(x.text))+'</td></tr>'; }).join('')+'</tbody></table>'+(j.more ? '<div class="pqd-cap" style="margin-top:6px;">Chỉ hiện '+j.items.length+' thay đổi gần nhất.</div>' : '');
+    });
+  }
+  document.addEventListener('contextmenu', function(e){
+    var tr = e.target.closest && e.target.closest('table.esheet tr[data-eh]'), td = tr && e.target.closest('td'); if (!td || !canHist()) return;
+    var id = tr.getAttribute('data-eh'), i = tr.hasAttribute('data-ehi') ? +tr.getAttribute('data-ehi') : null, c = EH_C.filter(function(x){ return td.classList.contains(x[0]); })[0];
+    e.preventDefault(); closeRowMenu();
+    var m = document.createElement('div'); m.className = 'ctx-menu'; m.id = 'rowMenu';
+    var add = function(t, fn){ var b = document.createElement('button'); b.type = 'button'; b.textContent = '🕘  '+t; b.onmousedown = function(x){ x.preventDefault(); x.stopPropagation(); closeRowMenu(); setTimeout(fn, 0); }; m.appendChild(b); };
+    if (c && (c[2]!=='i' || i!==null)) add('Lịch sử cột '+c[1], function(){ if (c[2]==='d') schedOpen(id, true); else ehOpen(id, c[2]==='i' ? i : null, c); });
+    if (i!==null && (!c || c[2]==='i')) add('Lịch sử dòng này', function(){ ehOpen(id, i, null); });
+    else add('Lịch sử cả đơn', function(){ ehOpen(id, null, null); });
+    document.body.appendChild(m);
+    m.style.left = Math.max(4, Math.min(e.clientX, window.innerWidth-m.offsetWidth-8))+'px'; m.style.top = Math.max(4, Math.min(e.clientY, window.innerHeight-m.offsetHeight-8))+'px';
+    setTimeout(function(){ document.addEventListener('mousedown', _rowMenuOutside, true); }, 0);
+  });
+  document.addEventListener('click', function(e){ var b = e.target.closest && e.target.closest('[data-eh-all]'); if (b) ehOpen(b.getAttribute('data-eh-all'), null, null); });
   var NK = {date:'', key:'', data:null, err:'', open:{}};
   function nkLoad(){
     var d = NK.date; NK.key = d; NK.data = null; NK.err = ''; NK.open = {};
@@ -9264,11 +9298,11 @@
     return '<div style="display:flex;gap:12px;padding:5px 0;border-top:1px solid var(--border,#eceeec);"><span class="num pqd-cap" style="min-width:44px;">'+nkHM(it.t)+'</span><span style="flex:1;min-width:0;overflow-wrap:anywhere;">'+head+esc(nkText(it.text))+'</span></div>';
   }
   function renderNhatKy(){
-    if (!canHist()) return '<div class="empty-note">Chỉ vai Quản lý mới xem được nhật ký.</div>';
+    if (!canHist()) return '<div class="empty-note">Chỉ chủ nhà máy mới xem được nhật ký.</div>';
     if (!NK.date) NK.date = nkToday();
     if (NK.key !== NK.date) nkLoad();
     var j = NK.data, today = nkToday();
-    var h = '<h2 style="margin:0 0 4px;">Nhật ký ngày</h2><div class="hint-txt" style="margin-bottom:12px;">Ai đã làm gì trong ngày (cả Cơ khí và Điện). Chỉ vai Quản lý xem được.</div>'+
+    var h = '<h2 style="margin:0 0 4px;">Nhật ký ngày</h2><div class="hint-txt" style="margin-bottom:12px;">Ai đã làm gì trong ngày (cả Cơ khí và Điện). Chỉ chủ nhà máy xem được.</div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">'+
       '<button class="btn" data-nk-step="-1" aria-label="Ngày trước">‹</button><b style="font-size:16px;">'+nkTitle(NK.date)+'</b><button class="btn" data-nk-step="1" aria-label="Ngày sau"'+(NK.date>=today?' disabled':'')+'>›</button>'+
       '<input type="date" class="pqd-inp" data-nk-date value="'+NK.date+'" max="'+today+'" style="width:auto;">'+
