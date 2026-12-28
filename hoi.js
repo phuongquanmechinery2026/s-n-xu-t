@@ -29,7 +29,8 @@ module.exports = function (d) {
     if (kn.length && kn.every(function (i) { return i.status === 'ĐÃ GIAO'; })) return 'da_giao'; if ((o.hold && o.hold.since) || (kn.length && kn.every(function (i) { return i.status === 'TẠM HOÃN'; }))) return 'tam_hoan'; if (all(['ĐÃ GIAO', 'SẢN XUẤT XONG'])) return 'xong_cho_giao'; return 'dang_lam';
   }
   const ST = { da_giao: 'ĐÃ GIAO', tam_hoan: 'TẠM HOÃN', xong_cho_giao: 'đã sản xuất xong, chờ giao', dang_lam: 'đang làm' };
-  function dueT(o) { const x = due(o); if (!x) return 'chưa có ngày giao'; const n = days(x), s = state(o); return 'giao ' + vn(x) + (s === 'da_giao' || s === 'tam_hoan' ? '' : n < 0 ? ' (trễ ' + -n + ' ngày)' : ' (còn ' + n + ' ngày)'); }
+  function outOnly(o) { const it = items(o); return it.some(function (i) { return i.status === 'GIA CÔNG NGOÀI'; }) && it.every(function (i) { return ['GIA CÔNG NGOÀI', 'SẢN XUẤT XONG', 'ĐÃ GIAO'].indexOf(i.status) >= 0; }); }
+  function dueT(o) { const x = due(o); if (!x) return 'chưa có ngày giao'; const n = days(x), s = state(o); return 'giao ' + vn(x) + (s === 'da_giao' || s === 'tam_hoan' ? '' : outOnly(o) ? ' (gia công ngoài, không nhắc lịch)' : n < 0 ? ' (trễ ' + -n + ' ngày)' : ' (còn ' + n + ' ngày)'); }
   /* Chep nguyen tu app.html de dem dung nhu cac trang vat tu tren web */
   function stripDiacritics(s){ return String(s===null||s===undefined?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/gi,'d').toLowerCase(); }
   function isMatSection(line){
@@ -208,7 +209,7 @@ module.exports = function (d) {
       const t = a.tinh_trang || 'dang_lam', L = orders().filter(function (x) {
         if (a.bo_phan && a.bo_phan !== 'tat_ca' && (x.o.dept === 'dien') !== (a.bo_phan === 'dien')) return false;
         const s = state(x.o), u = due(x.o); if (x.o.shop) return false;
-        if (t === 'tre' ? !((s === 'dang_lam' || s === 'xong_cho_giao') && u && days(u) < 0) : t !== 'tat_ca' && !(t === 'chua_giao' ? (s === 'dang_lam' || s === 'xong_cho_giao') : s === t)) return false;
+        if (t === 'tre' ? !(!outOnly(x.o) && (s === 'dang_lam' || s === 'xong_cho_giao') && u && days(u) < 0) : t !== 'tat_ca' && !(t === 'chua_giao' ? (s === 'dang_lam' || s === 'xong_cho_giao') : s === t)) return false;
         return !(a.giao_tu && !(u && u >= a.giao_tu)) && !(a.giao_den && !(u && u <= a.giao_den));
       }).sort(function (x, y) { return (due(x.o) || '9') < (due(y.o) || '9') ? -1 : 1; });
       return L.length + ' đơn:\n' + cut(L.map(brief), 60);
@@ -287,6 +288,7 @@ QUY TẮC CỦA XƯỞNG
 - Một công trình có thể có hai đơn cùng mã: Cơ khí và Điện. Hỏi theo mã thì xem cả hai.
 - Tình trạng hạng mục: CHƯA SẢN XUẤT, ĐANG SẢN XUẤT, GIA CÔNG NGOÀI, SẢN XUẤT XONG, ĐÃ GIAO. Đơn chỉ là đã giao khi mọi hạng mục ĐÃ GIAO. Mọi hạng mục xong mà chưa giao là "chờ giao", không nhắc mua vật tư nữa.
 - Đơn tạm hoãn không tính vào đơn đang làm, đơn trễ, vật tư cần mua.
+- Hạng mục GIA CÔNG NGOÀI không tính là đang sản xuất, không tính trễ.
 - Ngày giao là ngày thử máy kiêm xuất hàng. Có đổi lịch thì lấy lịch mới nhất.
 - Vật tư ĐÃ VỀ: Đã có, Đã nhận, Có tại kho. CHƯA VỀ gồm mọi cái còn lại: Chưa xem, để trống, Yêu cầu đặt, Đặt hàng, Đã đặt (đặt rồi nhưng hàng chưa tới), Check, Kho hết. "Chưa về", "chưa có", "còn thiếu", "cần mua" là cùng một ý.
 - Hỏi "khi nào về": lấy ngày cần và ghi chú; không có ngày thì nói rõ chưa ghi ngày về, kèm tình trạng đang là gì.

@@ -2197,7 +2197,7 @@
   var GSHEET_FILE_ID = '1Bv52mTMVe81_rxulBOW-Vdoj7bVyvAArbqEdmW7Y9fU';
 
   /* ===== BẢN DỰNG — để biết máy anh đang chạy đúng bản mới hay bản cũ bị trình duyệt lưu tạm ===== */
-  var BUILD_ID = '2026-12-28a-lich-su-don-hang';
+  var BUILD_ID = '2026-12-28b-gia-cong-ngoai';
 
   /* ===== LƯU DỰ PHÒNG NGAY TRÊN MÁY NÀY (localStorage) =====
      Dù kho dữ liệu chung (db) có trục trặc gì, MỌI thay đổi vẫn ghi ngay vào
@@ -2422,6 +2422,7 @@
     if (st==='ĐÃ GIAO') return '<span class="pill pill-good"><span class="pill-dot"></span>Đã giao</span>';
     if (isHeld(o)) return '<span class="pill pill-neutral">⏸ Tạm hoãn</span>';
     if (orderProdDone(o)) return '<span class="pill pill-good"><span class="pill-dot"></span>Đã xong</span>';
+    if (orderOutOnly(o)) return '<span class="pill pill-neutral">Gia công ngoài</span>';
     var snap = headlineSnapshot(o);
     var dr = snap ? daysRemaining(snap.deliveryDate) : null;
     if (dr===null) return '<span class="pill pill-neutral">—</span>';
@@ -2594,6 +2595,9 @@
   // Đơn đã SẢN XUẤT XONG toàn bộ hạng mục (chưa giao hoặc đã giao): vẫn nằm ở Kế hoạch / Đơn hàng để nhắc việc giao,
   // nhưng vật tư của đơn đó KHÔNG còn nhắc mua/về nữa.
   function orderProdDone(o){ var its = (o.items||[]).filter(function(it){ return (it.name||'').trim(); }); return its.length>0 && its.every(function(it){ return it.status==='SẢN XUẤT XONG' || it.status==='ĐÃ GIAO'; }); }
+  // 28/12: hạng mục GIA CÔNG NGOÀI không tính đang sản xuất, không nhắc lịch. Đơn chỉ còn gia công ngoài thì cả đơn không nhắc
+  function itemOut(it){ return !!it && it.status==='GIA CÔNG NGOÀI'; }
+  function orderOutOnly(o){ var its = (o.items||[]).filter(function(it){ return (it.name||'').trim(); }); return its.some(itemOut) && its.every(function(it){ return itemOut(it) || itemDone(it); }); }
   function matOrders(){ return currentWorkOrders().filter(function(o){ return !orderProdDone(o); }).concat(shopOrders()); }
 
   function saveOrder(order){
@@ -3167,9 +3171,9 @@
     });
   }
   function tdckCounts(items){
-    var c = {dang:0, chua:0, xong:0};
-    items.forEach(function(i){ if (i.hold) return; if (i.done) c.xong++; else if (i.sx==='ĐANG SẢN XUẤT' || i.ngoai) c.dang++; else c.chua++; });
-    return [c.dang ? c.dang+' đang SX' : '', c.chua ? c.chua+' chưa làm' : '', c.xong ? c.xong+' xong' : ''].filter(Boolean).join(' · ');
+    var c = {dang:0, chua:0, xong:0, ngoai:0};
+    items.forEach(function(i){ if (i.hold) return; if (i.done) c.xong++; else if (i.ngoai) c.ngoai++; else if (i.sx==='ĐANG SẢN XUẤT') c.dang++; else c.chua++; });
+    return [c.dang ? c.dang+' đang SX' : '', c.chua ? c.chua+' chưa làm' : '', c.ngoai ? c.ngoai+' gia công ngoài' : '', c.xong ? c.xong+' xong' : ''].filter(Boolean).join(' · ');
   }
   function tdckBox(o, f, v){
     var ed = tdckCanEdit(), cls = v.st==='xong' ? 'g' : v.st==='dang' ? 'y' : v.st==='lock' ? 'lk' : '';
@@ -3337,7 +3341,7 @@
     var x = o.tdx || {}, v = x.v || {}, raw = x.it || {}, today = pqxToday(), used = {}, ref = {};
     tdckKeys(o).forEach(function(k){ ref[k.key] = k.it; });
     function mk(key, name, no, i){
-      var it = ref[key] || {}, rw = raw[key] || {}, out = it.status==='ĐÃ GIAO', fin = !!(i && i.done), L = v[key] || [];
+      var it = ref[key] || {}, rw = raw[key] || {}, ng = itemOut(it), out = it.status==='ĐÃ GIAO', fin = !!(i && i.done), L = v[key] || [];
       function has(gs){ return L.some(function(s){ return gs.indexOf(s.g)>=0; }); }
       var gj = i ? (o.gcJobs||[]).filter(function(j){ return j && j.item && gcNorm(j.item)===gcNorm(name); }) : [];
       var gAll = gj.length>0 && gj.every(function(j){ return gcRes(j)==='xong'; }), st = i ? [{id:'tk', g:'tk', t:'Thiết kế', who:i.tk.who, a:(rw.tk||{}).a||'', b:i.tk.dl, x:i.tk.ok}] : [];
@@ -3347,9 +3351,9 @@
       st = st.map(function(s){
         var d = !!(s.x || out || fin || (s.g==='tien' && gAll));
         return {id:s.id, g:s.g, t:s.t, who:s.who||'', a:s.a||s.b||'', b:s.b||'', done:d, man:!!(s.x || (s.g==='tien' && gAll)), xa:s.xa||'', key:key, item:name, no:no,
-          lock: s.id!=='tk' && !!i && !i.tk.ok, late: !d && s.b && s.b<today ? ltDiff(today, s.b) : 0};
+          lock: s.id!=='tk' && !!i && !i.tk.ok, late: !d && !ng && s.b && s.b<today ? ltDiff(today, s.b) : 0};
       });
-      return {key:key, name:name, no:no, steps:st, fl:(x.fl||{})[key]||'', orphan:!i, finished:fin, out:out, it:it, idx:(o.items||[]).indexOf(it), gn:gj.length, gx:gj.filter(function(j){ return gcRes(j)==='xong'; }).length};
+      return {key:key, name:name, no:no, steps:st, fl:(x.fl||{})[key]||'', orphan:!i, finished:fin, out:out, ngoai:ng, it:it, idx:(o.items||[]).indexOf(it), gn:gj.length, gx:gj.filter(function(j){ return gcRes(j)==='xong'; }).length};
     }
     var res = tdckNumbered(o).filter(function(i){ used[i.key]=1; return !i.hold; }).map(function(i){ return mk(i.key, i.name, i.no, i); });
     Object.keys(v).forEach(function(k){ if (!used[k] && (v[k]||[]).length) res.push(mk(k, (x.nm||{})[k]||k, '?', null)); });
@@ -3409,7 +3413,7 @@
       (ed && !/^(tk|ck0|tien0|lr0)$/.test(s.id) ? '<button type="button" class="tv-m tv-mb" title="Bấm để sửa ngày" data-tv="edit"'+at+'>' : '<span class="tv-m">')+esc([tvCol(s.g)[1], s.who, s.b ? (s.a&&s.a!==s.b?ltDm(s.a)+' - ':'')+ltDm(s.b) : ''].filter(Boolean).join(' · '))+(ed && !/^(tk|ck0|tien0|lr0)$/.test(s.id) ? tvIc('chevron-down','s')+'</button>' : '</span>')+
       '<div class="tv-t">'+grid+tvBar(sp, s.a, s.b, s.done?'dn':s.late?'lt':'', s.late ? 'trễ '+s.late : '')+'</div></div>';
   }
-  function tvHas(r, f){ return f==='all' || (f==='late' ? r.steps.some(function(s){ return s.late; }) : TV_C.some(function(c){ var p = tvPart(r, c), n = p.dl ? ltDiff(p.dl, pqxToday()) : -1; return n>=0 && n<=TV_SOON; })); }
+  function tvHas(r, f){ return f==='all' || !r.ngoai && (f==='late' ? r.steps.some(function(s){ return s.late; }) : TV_C.some(function(c){ var p = tvPart(r, c), n = p.dl ? ltDiff(p.dl, pqxToday()) : -1; return n>=0 && n<=TV_SOON; })); }
   function tvAll(o, rows, f, prn){
     var sp = tvSpan(o, rows), grid = tvGrid(o, sp), op = prn ? {} : STATE.tvOpen || {}, ed = tdckCanEdit();
     var h = rows.filter(function(r){ return tvHas(r,f); }).map(function(r){
@@ -3563,7 +3567,7 @@
   /* ============ 26e: KẾ HOẠCH — tổng việc của mọi đơn, tách theo khâu, dùng chung dữ liệu với đơn hàng và bảng tiến độ ============ */
   function kpData(c){
     return tdckOrders().map(function(o){
-      var ship = tdckShip(o)||'9999', rows = tvRows(o).map(function(r){ return {r:r, p:tvPart(r, c)}; }).filter(function(q){ return q.p.st.length && !q.p.done; });
+      var ship = tdckShip(o)||'9999', rows = tvRows(o).filter(function(r){ return !r.ngoai; }).map(function(r){ return {r:r, p:tvPart(r, c)}; }).filter(function(q){ return q.p.st.length && !q.p.done; });
       rows.sort(function(a,b){ return (a.p.dl||'9999').localeCompare(b.p.dl||'9999') || (parseInt(a.r.no,10)||99)-(parseInt(b.r.no,10)||99); });
       return {o:o, rows:rows, k:rows.length ? (rows[0].p.dl||'9999')+'|'+ship : ''};
     }).filter(function(q){ return q.rows.length; }).sort(function(a,b){ return a.k.localeCompare(b.k); });
@@ -3578,7 +3582,7 @@
   function kvSub(p){ return p.st.filter(function(s){ return !s.done && !/^(tk|ck0)$/.test(s.id) && s.t!=='Gia công' && !(s.id==='tien0'); }).map(function(s){ return s.t+(s.b ? ' '+ltDm(s.b) : ''); }); }
   function kvHtml(o){
     if (STATE.dept==='dien' || o.legacy) return '';
-    var t = pqxToday(), R = tvRows(o), mo = STATE.kvMore || {};
+    var t = pqxToday(), R = tvRows(o).filter(function(r){ return !r.ngoai; }), mo = STATE.kvMore || {};
     return '<div class="tv kv">'+KV_C.map(function(c){
       var has = 0, L = R.map(function(r){ var p = tvPart(r, c); if (p.st.length) has = 1; return {r:r, p:p}; }).filter(function(q){ return q.p.st.length && !q.p.done; });
       L.sort(function(a,b){ return (a.p.dl||'9999').localeCompare(b.p.dl||'9999') || (parseInt(a.r.no,10)||99)-(parseInt(b.r.no,10)||99); });
@@ -3639,7 +3643,7 @@
   function kdPick(d, k, id, key){
     var L = [];
     if (k==='vt') currentWorkOrders().forEach(function(o){ if ((!id || o.id===id) && !orderProdDone(o)) (o.materials||[]).forEach(function(m, i){ if ((!key || String(i)===key) && m && String(m.reqDate||'').slice(0,10)===d && isRealMaterial(m) && matStatusClass(m.status)!=='mst-good') L.push({o:o, m:i}); }); });
-    else if (k==='giao') currentWorkOrders().forEach(function(o){ if ((!id || o.id===id) && tdckShip(o)===d) L.push({o:o}); });
+    else if (k==='giao') currentWorkOrders().forEach(function(o){ if ((!id || o.id===id) && tdckShip(o)===d && !orderOutOnly(o)) L.push({o:o}); });
     else kpData(TV_C.filter(function(c){ return c[0]===k; })[0]).forEach(function(q){ q.rows.forEach(function(w){ if (w.p.dl===d && (!id || (q.o.id===id && (!key || w.r.key===key)))) L.push({o:q.o, r:w.r, p:w.p}); }); });
     return L;
   }
@@ -3817,7 +3821,7 @@
       if ((f==='tien'||f==='phay'||f==='laser') && !tdckPick(items, f, false).length) return '';
       var sec = prev===tdckIsDL(o) ? '' : tdckSecRow(o, cols.length+1); prev = tdckIsDL(o);
       return sec+'<tr class="ord'+(on?' open':'')+'"><td class="o"><button type="button" class="tdcode" data-td="open" data-id="'+esc(o.id)+'"><span class="tdar">'+(on?'▾':'▸')+'</span>'+esc(o.code||'—')+'</button>'+
-        '<span>'+esc(orderTitle(o))+'</span><span class="due">Giao '+(tdckD(ship)||'—')+' '+tdckLeft(ship,false)+'</span><span class="cnt">'+tdckCounts(items)+'</span></td>'+
+        '<span>'+esc(orderTitle(o))+'</span><span class="due">Giao '+(tdckD(ship)||'—')+' '+tdckLeft(ship,orderOutOnly(o))+'</span><span class="cnt">'+tdckCounts(items)+'</span></td>'+
         cols.map(function(s){ return '<td>'+tdckBox(o, s[0], tdckHead(o, s[0], items))+'</td>'; }).join('')+'</tr>'+
         (on ? '<tr class="det"><td colspan="'+(cols.length+1)+'">'+tdckDetail(o)+'</td></tr>' : '');
     }).join('');
@@ -3898,7 +3902,7 @@
         if (!gi || tdckIsDL(groups[gi-1].o)!==tdckIsDL(o)) head = tdckSecRow(o, ncol);
         var ship = tdckShip(o);
         head += '<tr class="grp"><td colspan="'+ncol+'"><button type="button" class="tdcode" data-td="open" data-id="'+esc(o.id)+'">'+esc(o.code||'—')+'</button>'+
-          '<b>'+esc(orderTitle(o))+'</b><span>Giao '+(tdckD(ship)||'—')+' '+tdckLeft(ship,false)+'</span><span>'+tdckCounts(tdckItems(o))+'</span></td></tr>';
+          '<b>'+esc(orderTitle(o))+'</b><span>Giao '+(tdckD(ship)||'—')+' '+tdckLeft(ship,orderOutOnly(o))+'</span><span>'+tdckCounts(tdckItems(o))+'</span></td></tr>';
       }
       return head + g.items.map(function(i){
         var gcx = stages.indexOf('gc') >= 0 && !i.hold && i.tk && i.tk.ok, gcxOpen = gcx && (STATE.tdGcx || {})[o.id+'|'+i.key];
@@ -3999,7 +4003,7 @@
     var noDl = !TDCK_STAGES.some(function(s){ return tdckHead(o, s[0], items).dl; });
     return '<div class="panel tdck"><div class="panel-head"><h2>'+esc(o.code||'')+' · '+esc(orderTitle(o))+'</h2></div><div class="panel-body">'+
       '<div class="tdbar"><button type="button" class="btn btn-sm" data-td="back">← Quay lại</button>'+
-      '<span>'+esc(o.customerInfo||'')+' · <b>Giao '+(tdckD(ship)||'—')+'</b> '+tdckLeft(ship,false)+' · '+tdckCounts(items)+'</span>'+
+      '<span>'+esc(o.customerInfo||'')+' · <b>Giao '+(tdckD(ship)||'—')+'</b> '+tdckLeft(ship,orderOutOnly(o))+' · '+tdckCounts(items)+'</span>'+
       (ed && noDl && ship ? '<button type="button" class="btn btn-sm btn-primary" data-td="split" data-id="'+esc(o.id)+'">⏱ Chia hạn từ hôm nay</button>' : '')+'</div>'+
       (tvOn(o) ? tvHtml(o) : '<div class="tdsum">'+TDCK_STAGES.map(function(s,n){ return '<div><span>'+(n+1)+'. '+s[1]+'</span>'+tdckBox(o, s[0], tdckHead(o, s[0], items))+'</div>'; }).join('')+'</div>'+
       (items.length ? tdckTable([{o:o, items:items}], ['tk','gc'], false) : '<div class="empty-note">Đơn chưa có hạng mục.</div>'))+
@@ -4106,11 +4110,11 @@
   function renderDashboard(){
     var act = activeOrders();
     var withStatus = act.map(function(o){ return {o:o, st: rollupStatus(o)}; });
-    var producing = withStatus.filter(function(x){return x.st==='ĐANG SẢN XUẤT'||x.st==='GIA CÔNG NGOÀI';}).length;
+    var producing = withStatus.filter(function(x){return x.st==='ĐANG SẢN XUẤT';}).length;
     var notStarted = withStatus.filter(function(x){return x.st==='CHƯA SẢN XUẤT';}).length;
     var delivered = withStatus.filter(function(x){return x.st==='ĐÃ GIAO';}).length;
     var onHold = withStatus.filter(function(x){return x.st==='TẠM HOÃN' || (isHeld(x.o) && x.st!=='ĐÃ GIAO');}).length;
-    var withHead = act.map(function(o){ return {o:o, snap: headlineSnapshot(o)}; }).filter(function(x){return x.snap && x.snap.deliveryDate;});
+    var withHead = act.map(function(o){ return {o:o, snap: headlineSnapshot(o)}; }).filter(function(x){return x.snap && x.snap.deliveryDate && !orderOutOnly(x.o);});
     var overdue = withHead.filter(function(x){ var d=daysRemaining(x.snap.deliveryDate); return d!==null && d<0 && rollupStatus(x.o)!=='ĐÃ GIAO'; });
     var soon = withHead.filter(function(x){ var d=daysRemaining(x.snap.deliveryDate); return d!==null && d>=0 && d<=7 && rollupStatus(x.o)!=='ĐÃ GIAO'; });
     var attn = overdue.concat(soon).sort(function(a,b){ return daysRemaining(a.snap.deliveryDate)-daysRemaining(b.snap.deliveryDate); }).slice(0,8);
@@ -4172,13 +4176,14 @@
   }
   function renderVolumePanel(){
     var cur = currentWorkOrders();
-    var totalItems = 0, inProg = 0, doneWait = 0, notStarted = 0, onHold = 0;
+    var totalItems = 0, inProg = 0, ngoai = 0, doneWait = 0, notStarted = 0, onHold = 0;
     var clusterSet = {};
     cur.forEach(function(o){
       (o.items||[]).forEach(function(it){
         totalItems++;
         var st = it.status || 'CHƯA SẢN XUẤT';
-        if (st==='ĐANG SẢN XUẤT'||st==='GIA CÔNG NGOÀI') inProg++;
+        if (st==='ĐANG SẢN XUẤT') inProg++;
+        else if (st==='GIA CÔNG NGOÀI') ngoai++;
         else if (st==='SẢN XUẤT XONG' || st==='ĐÃ GIAO') doneWait++;
         else if (st==='TẠM HOÃN') onHold++;
         else notStarted++;
@@ -4190,7 +4195,7 @@
     var wk = weekRangeNow();
     var weekList = cur.filter(function(o){
       var snap = headlineSnapshot(o);
-      if (!snap || !snap.deliveryDate) return false;
+      if (!snap || !snap.deliveryDate || orderOutOnly(o)) return false;
       var d = new Date(snap.deliveryDate);
       return !isNaN(d) && d>=wk.mon && d<=wk.sun;
     });
@@ -4201,6 +4206,7 @@
     var segs = [
       {v:doneWait,    color:'var(--st-xuatxong-bg)', label:'Xong / chờ giao'},
       {v:inProg,      color:'var(--st-dangsx-bg)',   label:'Đang sản xuất'},
+      {v:ngoai,       color:'var(--st-gcngoai-dot)', label:'Gia công ngoài'},
       {v:notStarted,  color:'var(--st-chuasx-bg)',   label:'Chưa sản xuất'},
       {v:onHold,      color:'var(--st-tamhoan-bg)',  label:'Tạm hoãn'}
     ];
@@ -4302,11 +4308,11 @@
   function renderCurrentWorkReport(){
     var list = currentWorkOrders();
     var items = [];
-    list.forEach(function(o){ (o.items||[]).forEach(function(it){ if (it.status!=='ĐÃ GIAO') items.push(it); }); });
+    list.forEach(function(o){ (o.items||[]).forEach(function(it){ if (it.status!=='ĐÃ GIAO' && !itemOut(it)) items.push(it); }); });
     var byStatus = {};
     STATUS_OPTIONS.forEach(function(s){ byStatus[s[0]]=0; });
     items.forEach(function(it){ if (it.status && byStatus.hasOwnProperty(it.status)) byStatus[it.status]++; });
-    var withHead = list.map(function(o){ return {o:o, snap: headlineSnapshot(o)}; }).filter(function(x){return x.snap && x.snap.deliveryDate;});
+    var withHead = list.map(function(o){ return {o:o, snap: headlineSnapshot(o)}; }).filter(function(x){return x.snap && x.snap.deliveryDate && !orderOutOnly(x.o);});
     var overdue = withHead.filter(function(x){ var d=daysRemaining(x.snap.deliveryDate); return d!==null && d<0; }).length;
     var soon = withHead.filter(function(x){ var d=daysRemaining(x.snap.deliveryDate); return d!==null && d>=0 && d<=7; }).length;
     // Rút gọn chỉ còn 4 số cốt lõi cho trang này — số liệu chia theo trạng thái
@@ -4330,7 +4336,7 @@
       if (STATE.statusFilter==='OVERDUE'){
         var snap = headlineSnapshot(o);
         var d = snap ? daysRemaining(snap.deliveryDate) : null;
-        if (!(d!==null && d<0 && st!=='ĐÃ GIAO')) return false;
+        if (!(d!==null && d<0 && st!=='ĐÃ GIAO' && !orderOutOnly(o))) return false;
       } else if (STATE.statusFilter!=='ALL'){
         if (st !== STATE.statusFilter) return false;
       }
@@ -4411,9 +4417,9 @@
     var card = function(o){
       var ap = avgProgress(o) || {}, hs = headlineSnapshot(o), due = hs && hs.deliveryDate, dr = due ? daysRemaining(due) : null;
       var st = rollupStatus(o), items = o.items || [];
-      var c = '<article class="m-card'+(dr!==null && dr<0 && st!=='ĐÃ GIAO' && !orderProdDone(o) ? ' late' : '')+'">';
+      var c = '<article class="m-card'+(dr!==null && dr<0 && st!=='ĐÃ GIAO' && !orderProdDone(o) && !orderOutOnly(o) ? ' late' : '')+'">';
       c += '<header><button class="m-code num" data-goto-vt="'+esc(o.id)+'">'+esc(o.legacy ? 'Đơn cũ' : (o.code||o.id))+'</button>';
-      c += '<span class="m-due">'+(due ? esc(fmtDate(due)) : 'Chưa có ngày giao')+(st==='ĐÃ GIAO' ? ' · <b>Đã giao</b>' : (orderProdDone(o) ? ' · <b>Đã xong</b>' : (dr===null ? '' : (dr<0 ? ' · <b class="neg">Trễ '+(-dr)+'</b>' : ' · còn '+dr+' ngày'))))+'</span></header>';
+      c += '<span class="m-due">'+(due ? esc(fmtDate(due)) : 'Chưa có ngày giao')+(st==='ĐÃ GIAO' ? ' · <b>Đã giao</b>' : (orderProdDone(o) ? ' · <b>Đã xong</b>' : orderOutOnly(o) ? ' · Gia công ngoài' : (dr===null ? '' : (dr<0 ? ' · <b class="neg">Trễ '+(-dr)+'</b>' : ' · còn '+dr+' ngày'))))+'</span></header>';
       c += '<button class="m-cust" data-goto-td="'+esc(o.id)+'">'+esc(o.customerInfo||'(chưa có thông tin)')+'</button>';
       c += '<div class="m-prog"><span>Bản vẽ <b class="num">'+pc(ap.banve)+'</b></span><span>Vật tư <b class="num">'+pc(ap.vattu)+'</b></span><span>Tiện <b class="num">'+pc(ap.tien)+'</b></span></div>';
       if (items.length){
@@ -4463,6 +4469,7 @@
     var clTxt = dr===null ? '—' : (dr<0 ? ('Trễ '+Math.abs(dr)) : (dr+' ngày'));
     if (delivered){ clCls = ' cl-done'; clTxt = 'Đã giao'; }
     else if (o && orderProdDone(o)){ clCls = ' cl-done'; clTxt = 'Đã xong'; }
+    else if (o && orderOutOnly(o)){ clCls = ''; clTxt = 'Gia công<br>ngoài'; }
     var rs = ' rowspan="'+rowspan+'"';
     function pl3(t, v){
       var p = snap && typeof v==='number' ? Math.round(v*100) : null;
@@ -6007,7 +6014,8 @@
     // Đơn đã sản xuất xong, chờ giao: đưa xuống cuối trang, việc cần làm nằm trên.
     var waiting = act.filter(orderProdDone).map(function(o){ return {o:o, snap: headlineSnapshot(o)}; });
     waiting.sort(function(a,b){ var da = a.snap && a.snap.deliveryDate ? a.snap.deliveryDate : '9999', db2 = b.snap && b.snap.deliveryDate ? b.snap.deliveryDate : '9999'; return da<db2 ? -1 : (da>db2 ? 1 : 0); });
-    act = act.filter(function(o){ return !orderProdDone(o); });
+    var outs = act.filter(orderOutOnly).map(function(o){ return {o:o, snap: headlineSnapshot(o)}; });
+    act = act.filter(function(o){ return !orderProdDone(o) && !orderOutOnly(o); });
     var withHead = act.map(function(o){ return {o:o, snap: headlineSnapshot(o)}; });
     var buckets = {}; var noDate = [];
     withHead.forEach(function(x){
@@ -6038,10 +6046,17 @@
       });
       html += '</div></div>';
     }
-    if (!keys.length && !noDate.length && !waiting.length){
+    if (!keys.length && !noDate.length && !waiting.length && !outs.length){
       html += '<div class="panel"><div class="empty-note">Không có đơn nào đang chạy để lập kế hoạch.</div></div>';
     } else if (!keys.length && !noDate.length){
       html += '<div class="panel"><div class="empty-note">Không còn việc sản xuất nào cần làm. Các đơn bên dưới đã làm xong, chỉ chờ giao.</div></div>';
+    }
+    if (outs.length){
+      html += '<div class="plan-week"><div class="plan-week-head">Gia công ngoài · không nhắc lịch <span style="font-weight:600;opacity:.85;">('+outs.length+' mục)</span></div><div class="plan-week-body"><div class="plan-cols"><span>Mã</span><span>Đơn · Khách</span><span>Ngày giao</span><span>Hạn</span><span>Thao tác</span></div>';
+      outs.forEach(function(x){
+        html += '<div class="plan-row" data-goto-td="'+esc(x.o.id)+'"><span class="code">'+esc(x.o.code||'—')+'</span><span class="title">'+esc(orderTitle(x.o))+planCust(x.o)+'</span><span class="pc-ship">'+(x.snap && x.snap.deliveryDate ? '<span class="pill pill-neutral">Giao '+esc(fmtDate(x.snap.deliveryDate))+'</span> ' : '')+schedPill(x.o)+'</span><span class="pc-left">'+remainingPillForOrder(x.o)+'</span><span class="pc-act">'+holdBtn(x.o)+'</span></div>';
+      });
+      html += '</div></div>';
     }
     if (waiting.length){
       html += '<div class="plan-week"><div class="plan-week-head">Đã sản xuất xong · chờ giao <span style="font-weight:600;opacity:.85;">('+waiting.length+' mục)</span></div><div class="plan-week-body"><div class="plan-cols"><span>Mã</span><span>Đơn · Khách</span><span>Ngày giao</span><span>Hạn</span><span>Thao tác</span></div>';
@@ -6092,7 +6107,7 @@
     var byDay = {};
     var monOrders = {}, monMatRows = 0, monMatDone = 0;
     currentWorkOrders().forEach(function(o){
-      lichSnaps(o).forEach(function(s){
+      if (!orderOutOnly(o)) lichSnaps(o).forEach(function(s){
         if (!s.deliveryDate || !_inMonth(s.deliveryDate, y, m)) return;
         var d = s.deliveryDate.slice(0,10);
         (byDay[d] = byDay[d] || {ords:[], mats:[]}).ords.push({o:o, cluster:s.cluster||null});
@@ -6109,7 +6124,7 @@
     var monItems = 0, monDone = 0;
     Object.keys(monOrders).forEach(function(id){
       var o = STATE.orders[id]; if (!o) return;
-      (o.items||[]).forEach(function(it){ if (!(it.name||'').trim()) return; monItems++; if (itemDone(it)) monDone++; });
+      (o.items||[]).forEach(function(it){ if (!(it.name||'').trim() || itemOut(it)) return; monItems++; if (itemDone(it)) monDone++; });
     });
 
     var SH = STATE.lichShow || (STATE.lichShow = {prog:true, mat:true});
@@ -6218,14 +6233,14 @@
     var today = new Date(); today.setHours(0,0,0,0);
     var act = activeOrders();
     // đơn "trong kỳ": ngày giao (headline) nằm trong cửa sổ
-    var inWin = [], allItems=0, doneItems=0, runItems=0;
+    var inWin = [], allItems=0, doneItems=0, runItems=0, outItems=0;
     act.forEach(function(o){
       var hs = headlineSnapshot(o); var dd = hs && hs.deliveryDate ? _dParse(hs.deliveryDate) : null;
-      if (dd && dd>=W.start && dd<=W.end) inWin.push({o:o, dd:dd});
+      if (dd && dd>=W.start && dd<=W.end && !orderOutOnly(o)) inWin.push({o:o, dd:dd});
     });
     currentWorkOrders().forEach(function(o){
       (o.items||[]).forEach(function(it){ if (!(it.name||'').trim()) return; allItems++;
-        if (itemDone(it)) doneItems++; else if (it.status==='ĐANG SẢN XUẤT'||it.status==='GIA CÔNG NGOÀI') runItems++; });
+        if (itemDone(it)) doneItems++; else if (itemOut(it)) outItems++; else if (it.status==='ĐANG SẢN XUẤT') runItems++; });
     });
     var deliveredInWin = act.filter(function(o){
       if (rollupStatus(o)!=='ĐÃ GIAO') return false;
@@ -6233,7 +6248,7 @@
       return dd && dd>=W.start && dd<=W.end;
     }).length;
     var overdueInWin = inWin.filter(function(x){ return x.dd<today && rollupStatus(x.o)!=='ĐÃ GIAO'; }).length;
-    var waitItems = Math.max(0, allItems - doneItems - runItems);
+    var waitItems = Math.max(0, allItems - doneItems - runItems - outItems);
 
     var html = '<div class="lich-bar">';
     ['week','month','year'].forEach(function(p){
@@ -6258,6 +6273,7 @@
     var segs = [
       {v:doneItems, color:'var(--good)', label:'Đã xong'},
       {v:runItems,  color:'var(--info)', label:'Đang làm'},
+      {v:outItems,  color:'var(--st-gcngoai-dot)', label:'Gia công ngoài'},
       {v:waitItems, color:'var(--st-chuasx-bg)', label:'Chưa làm'}
     ];
     html += '<div class="panel" style="overflow:visible;margin-bottom:14px;"><div class="panel-head"><h2>Tình trạng công việc hiện tại</h2><span style="font-size:12px;color:var(--text-muted);">'+allItems+' hạng mục · các đơn chưa giao</span></div>';
@@ -12023,7 +12039,7 @@
     var dien = STATE.dept==='dien', A, B;
     if (!dien){
       var n = 0, a0 = 0, b0 = 0;
-      try { tdckOrders().forEach(function(o){ tdckItems(o).forEach(function(i){ if (i.hold) return; n++; if (!i.tk.ok) a0++; if (i.gc.st !== 'xong') b0++; }); }); } catch(e){}
+      try { tdckOrders().forEach(function(o){ tdckItems(o).forEach(function(i){ if (i.hold || i.ngoai) return; n++; if (!i.tk.ok) a0++; if (i.gc.st !== 'xong') b0++; }); }); } catch(e){}
       A = ['Chưa thiết kế xong', a0, n, 'hạng mục', 'go-tdck', 'M6 3h8l4 4v14H6zM14 3v5h4'];
       B = ['Chưa gia công xong', b0, n, 'hạng mục', 'go-tdck', 'M13 2L4 14h7l-1 8 9-12h-7z'];
     } else {
@@ -12043,8 +12059,8 @@
   function renderDashboardPQ(){
     pqxInit(); pqdKpiLoad();
     var act = activeOrders(), cur = currentWorkOrders();
-    var producing = cur.filter(function(o){ var r = rollupStatus(o); return r==='ĐANG SẢN XUẤT'||r==='GIA CÔNG NGOÀI'; }).length;
-    var withDate = cur.map(function(o){ return {o:o, d:pqdHeadDate(o)}; }).filter(function(x){ return x.d; });
+    var producing = cur.filter(function(o){ var r = rollupStatus(o); return r==='ĐANG SẢN XUẤT'; }).length;
+    var withDate = cur.map(function(o){ return {o:o, d:pqdHeadDate(o)}; }).filter(function(x){ return x.d && !orderOutOnly(x.o); });
     var overdue = withDate.filter(function(x){ var r = daysRemaining(x.d); return r!==null && r<0; }).sort(function(a,b){ return daysRemaining(a.d)-daysRemaining(b.d); });
     var wk = weekRangeNow();
     var thisWeek = withDate.filter(function(x){ var dt = pqdParse(x.d); return dt && dt>=wk.mon && dt<=wk.sun; });
@@ -15451,6 +15467,7 @@ function stockMatch(name, spec, rows) {
     var cur = currentWorkOrders();
     cur.forEach(function(o){
       if (orderProdDone(o)){ wait.push(o); return; }
+      if (orderOutOnly(o)) return;
       var sn = headlineSnapshot(o), dr = sn && sn.deliveryDate ? daysRemaining(sn.deliveryDate) : null;
       if (dr===null){ nodate++; return; }
       var x = {o:o, dr:dr, sn:sn};
@@ -16357,7 +16374,7 @@ function stockMatch(name, spec, rows) {
   // ô "Ngày giao" có nút Đổi lịch (chỉ ô đầu của đơn chưa giao)
   function schedCell(o, snap, rs){
     var s = o.sched, eff = String((s && s.ship) || (snap && snap.deliveryDate) || '').slice(0,10);
-    var dr = eff ? daysRemaining(eff) : null, late = dr!==null && dr<0 && !orderProdDone(o);
+    var dr = eff ? daysRemaining(eff) : null, late = dr!==null && dr<0 && !orderProdDone(o) && !orderOutOnly(o);
     var h = '<td'+rs+' class="c-date c-sched"><div class="sched-d'+(late ? ' late' : '')+'">'+(eff ? esc(fmtDate(eff)) : '—')+'</div>'+
       '<button type="button" class="sched-btn" data-sched-edit="'+esc(o.id)+'" title="Đổi ngày thử máy kiêm xuất hàng sau họp tiến độ">📅 Đổi lịch</button>';
     if (s && s.ship) h += '<div class="sched-rev" data-sched-hist="'+esc(o.id)+'" title="Bấm để xem lịch sử các lần đổi lịch">Lần '+(s.rev || 1)+' · gốc '+esc(fmtDate(schedOrig(o)).slice(0,5))+'</div>';

@@ -1287,7 +1287,7 @@ module.exports = function (ctx) {
     const days = function (iso) { const n = dayDiff(iso, today); return n < 0 ? 'trễ ' + (-n) + ' ngày' : 'còn ' + n + ' ngày'; };
     // 22/12: bản gọn — chỉ liệt kê việc còn tồn, đánh số, không tên khách, không khối TỔNG KẾT
     O.forEach(function (o) {
-      const rows = o.rows.filter(function (r) { return r.st !== 'TẠM HOÃN' && (kind === 'tk' ? !r.ok : (!r.done && r.st !== 'GIA CÔNG NGOÀI')); });
+      const rows = o.rows.filter(function (r) { return r.st !== 'TẠM HOÃN' && r.st !== 'GIA CÔNG NGOÀI' && (kind === 'tk' ? !r.ok : !r.done); });
       if (!rows.length) return;
       nOrd++; nItem += rows.length;
       if (o.dl && !dlHead) { dlHead = true; L.push('', '— ĐƠN DL —'); }
@@ -1365,7 +1365,7 @@ module.exports = function (ctx) {
   function tkChartPath() { return path.join(DATA_DIR, 'tk_chart.png'); }
   function tkChart(today) {
     today = today || vnToday();
-    const list = xuongOrders().map(function (o) { return { code: o.code, title: o.name + (o.cust ? ' — ' + o.cust : ''), due: o.due, rows: o.rows.filter(function (r) { return !r.ok && r.st !== 'TẠM HOÃN'; }) }; }).filter(function (o) { return o.rows.length; });
+    const list = xuongOrders().map(function (o) { return { code: o.code, title: o.name + (o.cust ? ' — ' + o.cust : ''), due: o.due, rows: o.rows.filter(function (r) { return !r.ok && r.st !== 'TẠM HOÃN' && r.st !== 'GIA CÔNG NGOÀI'; }) }; }).filter(function (o) { return o.rows.length; });
     return list.length ? REPORT.designPng(list, today) : null;
   }
   async function tkSendChart(chatId, day, demo) {

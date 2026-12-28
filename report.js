@@ -32,7 +32,10 @@ function buildData(orders, tasks, baseIso) {
     const code = o.code || o.id;
     if ((o.hold && o.hold.since) || its.every(function (i) { return i.status === 'TẠM HOÃN' || i.status === 'ĐÃ GIAO'; })) { if (!heldCodes[code]) { heldCodes[code] = 1; held++; } return; }
     let sn = ''; (o.progressSnapshots || []).forEach(function (s) { const d = isoOf(s && s.deliveryDate); if (d && (!sn || d < sn)) sn = d; });
-    const rec = { o: o, its: its, code: code, dien: o.dept === 'dien', eff: isoOf(o.sched && o.sched.ship) || sn, sn: sn };
+    // 28/12: gia công ngoài không tính vào báo cáo, không nhắc lịch
+    const vn = its.filter(function (i) { return i.status !== 'GIA CÔNG NGOÀI'; });
+    if (vn.length < its.length && vn.every(function (i) { return /XONG|GIAO/.test(i.status || ''); })) return;
+    const rec = { o: o, its: its, vn: vn, code: code, dien: o.dept === 'dien', eff: isoOf(o.sched && o.sched.ship) || sn, sn: sn };
     (G[code] = G[code] || []).push(rec);
   });
   const P = [], pending = []; let over = 0;
@@ -43,7 +46,7 @@ function buildData(orders, tasks, baseIso) {
     const o = main.o, its = main.its;
     let nIt = 0, nDone = 0, nWork = 0, tkOpen = 0, tkLate = 0; const who = {};
     recs.forEach(function (r) {
-      nIt += r.its.length; nDone += r.its.filter(function (i) { return /XONG|GIAO/.test(i.status || ''); }).length; nWork += r.its.filter(function (i) { return i.status === 'ĐANG SẢN XUẤT'; }).length;
+      nIt += r.vn.length; nDone += r.vn.filter(function (i) { return /XONG|GIAO/.test(i.status || ''); }).length; nWork += r.its.filter(function (i) { return i.status === 'ĐANG SẢN XUẤT'; }).length;
       Object.keys(tasks || {}).map(function (k) { return tasks[k]; }).filter(function (t) { return t && t.orderId === r.o.id && t.status !== 'Xong'; }).forEach(function (t) { tkOpen++; if (t.date && isoOf(t.date) < baseIso) tkLate++; if (t.who) who[t.who] = 1; });
     });
     const late = !!eff && eff < baseIso, allDone = nIt > 0 && nDone === nIt;
