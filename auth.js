@@ -119,7 +119,7 @@ module.exports = function (ctx) {
     giacong: { name: 'Nhân viên gia công', view: BOTH, edit: ['cokhi'], perms: std([], ENG) },
     dien: { name: 'Điện (kỹ sư)', view: BOTH, edit: ['dien'], perms: std(['dt_dien', 'hc_dien'], ENG) },
     ketoan: { name: 'Kế toán', view: BOTH, edit: BOTH, perms: std(['dt_ck', 'dt_dien', 'hs_mark'], ['edit_orders', 'purchase', 'warehouse', 'ask_ai', 'hu_kt']) },
-    congnhan: { name: 'Công nhân (chỉ dùng Hoàn ứng)', view: [], edit: [], perms: std([], ['hu_only']) },
+    congnhan: { name: 'Nhân viên (chỉ dùng Hoàn ứng)', view: [], edit: [], perms: std([], ['hu_only']) },
     giamdoc: { name: 'Giám đốc', view: BOTH, edit: BOTH, perms: Object.assign(permsOf(true), { hu_gd: true }) },
     thuquy: { name: 'Thủ quỹ', view: BOTH, edit: [], perms: std([], ['hu_tq']) },
     xem: { name: 'Chờ xếp vai (chỉ xem)', view: BOTH, edit: [], perms: std([], []) }
@@ -150,6 +150,8 @@ module.exports = function (ctx) {
     }
     if (saved && !c.hu && !R.congnhan) R = Object.assign({}, R, { congnhan: DEFAULT_ROLES.congnhan });
     if (saved && !c.hu2) { const add = {}; ['ketoan', 'giamdoc', 'thuquy'].forEach(function (id) { if (!R[id]) add[id] = DEFAULT_ROLES[id]; }); R = Object.assign({}, R, add); }
+    // 02/01/2027: anh Quoc doi ten vai 'Cong nhan' thanh 'Nhan vien' (ma vai va quyen giu nguyen)
+    if (R.congnhan && /^Công nhân/.test(R.congnhan.name || '')) R = Object.assign({}, R, { congnhan: Object.assign({}, R.congnhan, { name: R.congnhan.name.replace(/^Công nhân/, 'Nhân viên') }) });
     const dbd = Object.assign({ cokhi: 'xem', dien: 'xem', kho: 'xem', khac: 'xem' }, saved ? c.defaultByDept || {} : {});
     return { autoApprove: c.autoApprove !== false, roles: R, defaultByDept: dbd };
   }
